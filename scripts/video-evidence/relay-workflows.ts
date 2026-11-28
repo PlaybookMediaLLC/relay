@@ -38,7 +38,7 @@ type RawWallCue = {
   audioPath: string;
   audioDurationSec: number;
   startWallSec: number;
-  endWallSec: number;
+  highlightWallSec: number;
 };
 
 type ScenarioRunResult = {
@@ -72,9 +72,11 @@ function anchorCuesToFirstFrame(
 ): ScheduledAudioCue[] {
   return rawCues.map((item) => {
     const startSec = Math.max(0, item.startWallSec - firstFrameTimeSec);
-    const endSec = Math.max(
-      startSec + item.audioDurationSec,
-      item.endWallSec - firstFrameTimeSec,
+    // Match caption end time strictly to actual speech end so captions never linger in silence.
+    const endSec = startSec + item.audioDurationSec;
+    const highlightSec = Math.max(
+      startSec + 0.2,
+      item.highlightWallSec - firstFrameTimeSec,
     );
     return {
       id: item.beat.id,
@@ -86,6 +88,7 @@ function anchorCuesToFirstFrame(
       acceptanceCriterionId: item.beat.acceptanceCriterionId,
       highlightLabel: item.beat.highlightLabel,
       audioPath: item.audioPath,
+      highlightSec: Number(highlightSec.toFixed(3)),
     };
   });
 }
@@ -97,9 +100,10 @@ async function runSynchronizedBeat(params: {
   audioDurationSec: number;
   getWallTimeSec: () => number;
   rawCues: RawWallCue[];
+  prepare?: () => Promise<void>;
   action: () => Promise<void>;
   leadInMs?: number;
-  tailPadMs?: number;
+  postHighlightHoldMs?: number;
 }): Promise<void> {
   const {
     page,
@@ -108,31 +112,33 @@ async function runSynchronizedBeat(params: {
     audioDurationSec,
     getWallTimeSec,
     rawCues,
+    prepare,
     action,
     leadInMs = 150,
-    tailPadMs = 450,
+    postHighlightHoldMs = 2400,
   } = params;
 
+  if (prepare) {
+    await prepare();
+  }
   await pause(page, leadInMs);
   const startWallSec = getWallTimeSec();
   await action();
+  // Capture the timestamp right after the final highlight/zoom is visible.
+  const highlightWallSec = getWallTimeSec() + 0.5;
   const elapsedActionSec = getWallTimeSec() - startWallSec;
   const remainingMs = Math.max(
-    tailPadMs,
-    Math.ceil((audioDurationSec - elapsedActionSec) * 1000) + tailPadMs,
+    postHighlightHoldMs,
+    Math.ceil((audioDurationSec - elapsedActionSec) * 1000) + 600,
   );
   await pause(page, remainingMs);
-  const endWallSec = Math.max(
-    startWallSec + audioDurationSec,
-    getWallTimeSec(),
-  );
 
   rawCues.push({
     beat,
     audioPath,
     audioDurationSec,
     startWallSec,
-    endWallSec,
+    highlightWallSec,
   });
 }
 
@@ -155,7 +161,7 @@ const GROWTH_WORKFLOW_BEATS: readonly ScenarioBeatSpec[] = [
     route: "/projects -> /p/:projectId/settings",
     highlightLabel: "AC-1: Invalid domain rejected & input preserved",
     narration:
-      "First, we verify project creation and validation error handling in an isolated local environment. Submitting an invalid domain is rejected inline with a clear message while preserving the typed input.",
+      "We're starting in a fresh isolated project on Project Settings. If I enter an invalid domain and hit Save changes, Relay blocks the update, shows an inline error, and keeps what I typed so nothing gets lost.",
   },
   {
     id: "beat-2-integrations",
@@ -165,7 +171,7 @@ const GROWTH_WORKFLOW_BEATS: readonly ScenarioBeatSpec[] = [
     route: "/p/:projectId/settings/integrations",
     highlightLabel: "AC-2: Search Console & GitHub connected",
     narration:
-      "Next, we connect Google Search Console and the target GitHub repository using Relay's isolated provider fixtures, confirming both integrations persist cleanly without external network side effects.",
+      "Search Console is already linked to our fixture property. Now I'm connecting the demo GitHub repository through Relay's local provider fake, so we verify real persistence without touching external APIs.",
   },
   {
     id: "beat-3-detect-and-approve",
@@ -175,7 +181,7 @@ const GROWTH_WORKFLOW_BEATS: readonly ScenarioBeatSpec[] = [
     route: "/p/:projectId/opportunities",
     highlightLabel: "AC-3: Evidence-backed opportunity approved",
     narration:
-      "On Opportunities, Relay analyzes connected search data and surfaces an evidence-backed striking-distance query. We inspect the finding, mark it reviewed, and explicitly approve proposal preparation.",
+      "Over on Opportunities, Relay analyzes our search data and flags a striking-distance query on the About page. I'll open it, mark it reviewed, and explicitly approve proposal preparation.",
   },
   {
     id: "beat-4-proposal-diff",
@@ -185,7 +191,7 @@ const GROWTH_WORKFLOW_BEATS: readonly ScenarioBeatSpec[] = [
     route: "/p/:projectId/opportunities/:id",
     highlightLabel: "AC-4: Verified metadata diff preview",
     narration:
-      "Here we prepare a title and meta description update for the About page. Relay verifies the repository file and renders the exact resulting title preview before allowing pull request creation.",
+      "Next, I'm preparing a title and description update for the About page file. Relay checks the real file and renders the exact resulting title preview before letting anyone open a pull request.",
   },
   {
     id: "beat-5-pr-and-experiment",
@@ -195,7 +201,7 @@ const GROWTH_WORKFLOW_BEATS: readonly ScenarioBeatSpec[] = [
     route: "/p/:projectId/experiments/:id",
     highlightLabel: "AC-5: PR opened & tracked in Experiments",
     narration:
-      "After explicit sign-off on the exact diff, Relay opens the pull request and transitions to Experiments. Refreshing GitHub status confirms the pull request is open and tracked end to end.",
+      "Once I confirm the exact diff, Relay opens pull request number one and moves us into Experiments. Hitting Refresh GitHub status confirms the pull request is open and tracked end to end.",
   },
 ];
 
@@ -248,12 +254,28 @@ export async function runGrowthWorkflowScenario(params: {
   let projectId = "";
 
   try {
-    await page.goto(`${params.origin}/app`, {
+    // Set up the fresh isolated project and navigate to Project Settings BEFORE
+    // starting screencast capture so the video opens immediately at 00:00 on AC-1.
+    await page.goto(`${params.origin}/projects`, {
       waitUntil: "networkidle",
       timeout: 60_000,
     });
-    await page.waitForURL(/\/p\/[^/]+/);
     await dismissTransients(page);
+    await page.getByRole("button", { name: "New project" }).click();
+    await page
+      .getByRole("dialog")
+      .getByLabel("Name", { exact: true })
+      .fill(`PR Evidence ${Date.now()}`);
+    await page
+      .getByRole("button", { name: "Create project", exact: true })
+      .click();
+    await page.waitForURL(/\/p\/[^/]+\/?$/);
+    projectId = /\/p\/([^/?#]+)/.exec(page.url())?.[1] ?? "";
+    expect(projectId.length).toBeGreaterThan(0);
+    await dismissTransients(page);
+    await page.goto(`${params.origin}/p/${projectId}/settings`, {
+      waitUntil: "networkidle",
+    });
 
     const recording = await recordScreencast(
       page,
@@ -267,7 +289,10 @@ export async function runGrowthWorkflowScenario(params: {
       async (getWallTimeSec) => {
         const runBeat = async (
           index: number,
-          action: (beat: ScenarioBeatSpec) => Promise<void>,
+          spec: {
+            prepare?: () => Promise<void>;
+            action: (beat: ScenarioBeatSpec) => Promise<void>;
+          },
         ) => {
           const beat = GROWTH_WORKFLOW_BEATS[index];
           const audio = audioById.get(beat.id);
@@ -279,250 +304,233 @@ export async function runGrowthWorkflowScenario(params: {
             audioDurationSec: audio.durationSec,
             getWallTimeSec,
             rawCues,
-            action: () => action(beat),
+            prepare: spec.prepare,
+            action: () => spec.action(beat),
           });
           await clearAnnotations(page);
         };
 
-        // Beat 1: Isolated project creation + invalid domain validation error state
-        await runBeat(0, async (beat) => {
-          await page.goto(`${params.origin}/projects`, {
-            waitUntil: "networkidle",
-          });
-          await dismissTransients(page);
-          const newProjectBtn = page.getByRole("button", {
-            name: "New project",
-          });
-          await highlightLocator(page, newProjectBtn, {
-            calloutNumber: 1,
-            label: "Create isolated project",
-            arrow: true,
-          });
-          await glideClick(page, newProjectBtn, { waitForNetworkIdle: false });
-          const nameInput = page
-            .getByRole("dialog")
-            .getByLabel("Name", { exact: true });
-          await nameInput.fill(`PR Evidence ${Date.now()}`);
-          await glideClick(
-            page,
-            page.getByRole("button", {
-              name: "Create project",
-              exact: true,
-            }),
-          );
-          await page.waitForURL(/\/p\/[^/]+\/?$/);
-          projectId = /\/p\/([^/?#]+)/.exec(page.url())?.[1] ?? "";
-          expect(projectId.length).toBeGreaterThan(0);
-          await dismissTransients(page);
-
-          await page.goto(`${params.origin}/p/${projectId}/settings`, {
-            waitUntil: "networkidle",
-          });
-          const domainField = page.getByLabel(/^Domain/);
-          await glideHover(page, domainField);
-          await domainField.fill("not a domain!!");
-          await glideClick(
-            page,
-            page.getByRole("button", { name: "Save changes" }),
-            { waitForNetworkIdle: false },
-          );
-          const errorBanner = page.getByText(
-            "Enter a valid domain, like acme.com.",
-          );
-          await expect(errorBanner).toBeVisible();
-          await expect(domainField).toHaveValue("not a domain!!");
-          // Zoom first so highlight bounding box aligns cleanly with post-zoom coordinates.
-          await zoomLocator(page, domainField, 1.24);
-          await highlightLocator(page, errorBanner, {
-            calloutNumber: 1,
-            label: beat.highlightLabel,
-            spotlight: true,
-            arrow: true,
-          });
+        // Beat 1: Invalid domain validation error state & preserved input
+        await runBeat(0, {
+          action: async (beat) => {
+            const domainField = page.getByLabel(/^Domain/);
+            await glideHover(page, domainField);
+            await domainField.fill("not a domain!!");
+            await glideClick(
+              page,
+              page.getByRole("button", { name: "Save changes" }),
+              { waitForNetworkIdle: false },
+            );
+            const errorBanner = page.getByText(
+              "Enter a valid domain, like acme.com.",
+            );
+            await expect(errorBanner).toBeVisible();
+            await expect(domainField).toHaveValue("not a domain!!");
+            await zoomLocator(page, domainField, 1.22);
+            await highlightLocator(page, errorBanner, {
+              calloutNumber: 1,
+              label: beat.highlightLabel,
+              spotlight: true,
+              arrow: true,
+            });
+          },
         });
 
         // Beat 2: Search Console & GitHub repository integration
-        await runBeat(1, async (beat) => {
-          await page.goto(
-            `${params.origin}/p/${projectId}/settings/integrations`,
-            { waitUntil: "networkidle" },
-          );
-          await dismissTransients(page);
-          const connectBtn = page
-            .getByRole("button", { name: "Connect", exact: true })
-            .first();
-          await highlightLocator(page, connectBtn, {
-            calloutNumber: 2,
-            label: "Connect Search Console fixture",
-            arrow: true,
-          });
-          await glideClick(page, connectBtn);
-          await glideClick(page, page.getByText("Select a property…"), {
-            waitForNetworkIdle: false,
-          });
-          await glideClick(
-            page,
-            page
+        await runBeat(1, {
+          prepare: async () => {
+            await page.goto(
+              `${params.origin}/p/${projectId}/settings/integrations`,
+              { waitUntil: "networkidle" },
+            );
+            await dismissTransients(page);
+            const selectProperty = page.getByText("Select a property…");
+            if (!(await selectProperty.isVisible().catch(() => false))) {
+              await page
+                .getByRole("button", { name: "Connect", exact: true })
+                .first()
+                .click();
+            }
+            await selectProperty.click();
+            await page
               .getByRole("region", { name: "Google properties" })
-              .getByText("sc-domain:example.com"),
-            { waitForNetworkIdle: false },
-          );
-          await glideClick(
-            page,
-            page.getByRole("button", { name: "Save property" }),
-          );
-          await expect(page.getByText("sc-domain:example.com")).toBeVisible();
-
-          await page.getByLabel("Repository owner").fill("acme");
-          await page.getByLabel("Repository name").fill("site");
-          await page
-            .getByLabel("Fine-grained token")
-            .fill(FAKE_E2E_GITHUB_TOKEN);
-          await glideClick(
-            page,
-            page.getByRole("checkbox", { name: /I authorize access/ }),
-            { waitForNetworkIdle: false },
-          );
-          await glideClick(
-            page,
-            page.getByRole("button", { name: "Connect repository" }),
-          );
-          const connectedRepo = page.getByText("acme/site");
-          await expect(connectedRepo).toBeVisible();
-          await highlightLocator(page, connectedRepo, {
-            calloutNumber: 2,
-            label: beat.highlightLabel,
-            spotlight: true,
-          });
+              .getByText("sc-domain:example.com")
+              .click();
+            await page.getByRole("button", { name: "Save property" }).click();
+            await expect(page.getByText("sc-domain:example.com")).toBeVisible();
+          },
+          action: async (beat) => {
+            await page.getByLabel("Repository owner").fill("acme");
+            await page.getByLabel("Repository name").fill("site");
+            await page
+              .getByLabel("Fine-grained token")
+              .fill(FAKE_E2E_GITHUB_TOKEN);
+            await glideClick(
+              page,
+              page.getByRole("checkbox", { name: /I authorize access/ }),
+              { waitForNetworkIdle: false },
+            );
+            await glideClick(
+              page,
+              page.getByRole("button", { name: "Connect repository" }),
+            );
+            const connectedRepo = page.getByText("acme/site");
+            await expect(connectedRepo).toBeVisible();
+            await highlightLocator(page, connectedRepo, {
+              calloutNumber: 2,
+              label: beat.highlightLabel,
+              spotlight: true,
+            });
+          },
         });
 
         // Beat 3: Detect opportunity, mark reviewed, approve proposal preparation
-        await runBeat(2, async (beat) => {
-          await page.goto(`${params.origin}/p/${projectId}/opportunities`, {
-            waitUntil: "networkidle",
-          });
-          await dismissTransients(page);
-          await glideClick(
-            page,
-            page.getByText("Find opportunities", { exact: true }),
-            { waitForNetworkIdle: false },
-          );
-          await glideClick(
-            page,
-            page.getByRole("button", {
-              name: "Analyze connected search data",
-            }),
-          );
-          const savedNotice = page.getByText(/Saved 1 evidence-backed/);
-          await expect(savedNotice).toBeVisible();
-          const opportunityRow = page.getByRole("row", {
-            name: /example\.com\/about/,
-          });
-          await highlightLocator(page, opportunityRow, {
-            calloutNumber: 3,
-            label: "Evidence-backed opportunity detected",
-            spotlight: true,
-          });
-          await pause(page, 600);
-          await glideClick(
-            page,
-            opportunityRow.getByRole("link", {
-              name: "Review a striking-distance query",
-            }),
-          );
-          await glideClick(
-            page,
-            page.getByRole("button", { name: "Mark reviewed" }),
-            { waitForNetworkIdle: false },
-          );
-          await confirmAlertDialog(page, "Mark reviewed");
-          await pause(page, 400);
-          const approvePrepBtn = page.getByRole("button", {
-            name: "Approve proposal preparation",
-          });
-          await highlightLocator(page, approvePrepBtn, {
-            calloutNumber: 3,
-            label: beat.highlightLabel,
-            arrow: true,
-          });
-          await glideClick(page, approvePrepBtn, { waitForNetworkIdle: false });
-          await confirmAlertDialog(page, "Approve proposal preparation");
+        await runBeat(2, {
+          prepare: async () => {
+            await page.goto(`${params.origin}/p/${projectId}/opportunities`, {
+              waitUntil: "networkidle",
+            });
+            await dismissTransients(page);
+          },
+          action: async (beat) => {
+            await glideClick(
+              page,
+              page.getByText("Find opportunities", { exact: true }),
+              { waitForNetworkIdle: false },
+            );
+            await glideClick(
+              page,
+              page.getByRole("button", {
+                name: "Analyze connected search data",
+              }),
+            );
+            const savedNotice = page.getByText(/Saved 1 evidence-backed/);
+            await expect(savedNotice).toBeVisible();
+            const opportunityRow = page.getByRole("row", {
+              name: /example\.com\/about/,
+            });
+            await highlightLocator(page, opportunityRow, {
+              calloutNumber: 3,
+              label: "Evidence-backed opportunity detected",
+              spotlight: true,
+            });
+            await pause(page, 600);
+            await glideClick(
+              page,
+              opportunityRow.getByRole("link", {
+                name: "Review a striking-distance query",
+              }),
+            );
+            await glideClick(
+              page,
+              page.getByRole("button", { name: "Mark reviewed" }),
+              { waitForNetworkIdle: false },
+            );
+            await confirmAlertDialog(page, "Mark reviewed");
+            await pause(page, 400);
+            const approvePrepBtn = page.getByRole("button", {
+              name: "Approve proposal preparation",
+            });
+            await highlightLocator(page, approvePrepBtn, {
+              calloutNumber: 3,
+              label: beat.highlightLabel,
+              arrow: true,
+            });
+            await glideClick(page, approvePrepBtn, {
+              waitForNetworkIdle: false,
+            });
+            await confirmAlertDialog(page, "Approve proposal preparation");
+            const fileInput = page.getByLabel(
+              "Existing page file (repository-relative)",
+            );
+            await expect(fileInput).toBeVisible();
+            await highlightLocator(page, fileInput, {
+              calloutNumber: 3,
+              label: beat.highlightLabel,
+              spotlight: true,
+              arrow: true,
+            });
+          },
         });
 
         // Beat 4: Prepare verified metadata diff proposal with restrained zoom
-        await runBeat(3, async (beat) => {
-          await page
-            .getByLabel("Existing page file (repository-relative)")
-            .fill("app/about/page.tsx");
-          await page
-            .getByLabel("Your replacement title (optional)")
-            .fill("About us");
-          await page
-            .getByLabel("Your replacement description (optional)")
-            .fill("Example builds useful software for small teams.");
-          await glideClick(
-            page,
-            page.getByRole("button", { name: "Prepare verified proposal" }),
-          );
-          const preview = page.getByText(
-            '"About us | Example" (18 characters)',
-          );
-          await expect(preview).toBeVisible();
-          await zoomLocator(page, preview, 1.28);
-          await highlightLocator(page, preview, {
-            calloutNumber: 4,
-            label: beat.highlightLabel,
-            spotlight: true,
-            arrow: true,
-          });
+        await runBeat(3, {
+          action: async (beat) => {
+            await page
+              .getByLabel("Existing page file (repository-relative)")
+              .fill("app/about/page.tsx");
+            await page
+              .getByLabel("Your replacement title (optional)")
+              .fill("About us");
+            await page
+              .getByLabel("Your replacement description (optional)")
+              .fill("Example builds useful software for small teams.");
+            await glideClick(
+              page,
+              page.getByRole("button", { name: "Prepare verified proposal" }),
+            );
+            const preview = page.getByText(
+              '"About us | Example" (18 characters)',
+            );
+            await expect(preview).toBeVisible();
+            await zoomLocator(page, preview, 1.28);
+            await highlightLocator(page, preview, {
+              calloutNumber: 4,
+              label: beat.highlightLabel,
+              spotlight: true,
+              arrow: true,
+            });
+          },
         });
 
         // Beat 5: Sign off diff, create PR, track experiment & refresh GitHub status
-        await runBeat(4, async (beat) => {
-          await smoothScroll(page, 260);
-          await glideClick(
-            page,
-            page.getByRole("checkbox", {
-              name: /I reviewed this exact diff/,
-            }),
-            { waitForNetworkIdle: false },
-          );
-          await glideClick(
-            page,
-            page.getByRole("button", {
-              name: "Approve and create pull request",
-            }),
-            { waitForNetworkIdle: false },
-          );
-          await confirmAlertDialog(page, "Approve and create pull request");
-          const viewPrBtn = page.getByRole("button", {
-            name: /View pull request #\d+/,
-          });
-          await expect(viewPrBtn).toBeVisible();
-          await highlightLocator(page, viewPrBtn, {
-            calloutNumber: 5,
-            label: "PR created after diff sign-off",
-            arrow: true,
-          });
-          await pause(page, 700);
-          await glideClick(
-            page,
-            page.getByRole("button", { name: "Track results" }),
-          );
-          await page.waitForURL(/\/experiments\//);
-          await glideClick(
-            page,
-            page.getByRole("button", { name: "Refresh GitHub status" }),
-          );
-          const statusText = page.getByText(
-            "GitHub reports this pull request is open.",
-          );
-          await expect(statusText).toBeVisible();
-          await highlightLocator(page, statusText, {
-            calloutNumber: 5,
-            label: beat.highlightLabel,
-            spotlight: true,
-          });
+        await runBeat(4, {
+          action: async (beat) => {
+            await smoothScroll(page, 260);
+            await glideClick(
+              page,
+              page.getByRole("checkbox", {
+                name: /I reviewed this exact diff/,
+              }),
+              { waitForNetworkIdle: false },
+            );
+            await glideClick(
+              page,
+              page.getByRole("button", {
+                name: "Approve and create pull request",
+              }),
+              { waitForNetworkIdle: false },
+            );
+            await confirmAlertDialog(page, "Approve and create pull request");
+            const viewPrBtn = page.getByRole("button", {
+              name: /View pull request #\d+/,
+            });
+            await expect(viewPrBtn).toBeVisible();
+            await highlightLocator(page, viewPrBtn, {
+              calloutNumber: 5,
+              label: "PR created after diff sign-off",
+              arrow: true,
+            });
+            await pause(page, 700);
+            await glideClick(
+              page,
+              page.getByRole("button", { name: "Track results" }),
+            );
+            await page.waitForURL(/\/experiments\//);
+            await glideClick(
+              page,
+              page.getByRole("button", { name: "Refresh GitHub status" }),
+            );
+            const statusText = page.getByText(
+              "GitHub reports this pull request is open.",
+            );
+            await expect(statusText).toBeVisible();
+            await highlightLocator(page, statusText, {
+              calloutNumber: 5,
+              label: beat.highlightLabel,
+              spotlight: true,
+            });
+          },
         });
       },
     );

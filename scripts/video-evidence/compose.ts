@@ -16,6 +16,7 @@ const EVIDENCE_FPS = 30;
 
 export type ScheduledAudioCue = NarrationCue & {
   audioPath: string;
+  highlightSec?: number;
 };
 
 type ComposedVideoResult = {
@@ -108,7 +109,7 @@ function buildAss(cues: readonly NarrationCue[]): string {
     "",
     "[V4+ Styles]",
     "Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding",
-    "Style: Caption,DejaVu Sans,30,&H00F8FAFC,&H000000FF,&H400F172A,&HC80F172A,0,0,0,0,100,100,0,0,3,10,0,2,80,80,34,1",
+    "Style: Caption,DejaVu Sans,30,&H00F8FAFC,&H000000FF,&H401A140F,&HC81A140F,0,0,0,0,100,100,0,0,3,10,0,2,80,80,34,1",
     "",
     "[Events]",
     "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text",
@@ -323,11 +324,11 @@ export async function composeEvidenceVideo(params: {
     throw new Error("Encoded video has zero duration.");
   }
 
-  // 6. Extract representative keyframes at the midpoint of each cue for review.
+  // 6. Extract representative keyframes at the highlighted verification moment of each cue.
   const keyframePaths: string[] = [];
   for (const [index, cue] of cues.entries()) {
     const sampleTime = Math.min(
-      Math.max(0.1, (cue.startSec + cue.endSec) / 2),
+      Math.max(0.1, cue.highlightSec ?? cue.endSec - 0.8),
       Math.max(0.1, probe.durationSeconds - 0.1),
     );
     const framePath = join(

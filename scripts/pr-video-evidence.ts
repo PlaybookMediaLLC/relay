@@ -520,7 +520,7 @@ async function main(): Promise<void> {
         url: args["video-url"],
       },
       cues: scenarioResult.scheduledCues.map(
-        ({ audioPath: _unused, ...cue }) => cue,
+        ({ audioPath: _unusedAudio, highlightSec: _unusedHl, ...cue }) => cue,
       ),
       artifacts: {
         rawFootagePath: rel(composed.rawFootagePath),

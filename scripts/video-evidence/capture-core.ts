@@ -395,12 +395,19 @@ export async function highlightLocator(
   if (!box) {
     throw new Error(`Cannot highlight missing element: ${target.toString()}`);
   }
-  await page.evaluate(
+  const highlighted = await page.evaluate(
     ({ rect, opts }) => {
-      window.__relayEvidence?.highlight(rect, opts);
+      if (!window.__relayEvidence) return false;
+      window.__relayEvidence.highlight(rect, opts);
+      return true;
     },
     { rect: box, opts: options },
   );
+  if (!highlighted) {
+    throw new Error(
+      "Capture overlay API (window.__relayEvidence) is not mounted.",
+    );
+  }
 }
 
 /**
@@ -452,21 +459,28 @@ type DemoOverlayConfig = {
  * Installs the visible cursor (since CDP screencast does not capture the OS cursor)
  * and, when `enableAnnotations` is true, installs click indicators, element bounding
  * boxes, numbered callouts, arrows, spotlights, and restrained camera zoom helpers.
+ *
+ * Passed as a raw JS string (`{ content }`) so tsx/esbuild `--keep-names` helper
+ * wrappers (`__name`) are never serialized into the browser context.
  */
 export async function installCaptureOverlay(
   page: Page,
   config: DemoOverlayConfig,
 ): Promise<void> {
-  await page.addInitScript((opts: DemoOverlayConfig) => {
+  const serializedConfig = JSON.stringify({
+    forceDarkTheme: Boolean(config.forceDarkTheme),
+    enableAnnotations: Boolean(config.enableAnnotations),
+  });
+
+  const content = `(() => {
+    const opts = ${serializedConfig};
     if (opts.forceDarkTheme) {
       try {
         localStorage.setItem("theme-preference", "dark");
-      } catch {
-        // Ignore opaque origins such as about:blank.
-      }
+      } catch {}
     }
 
-    const mount = () => {
+    function mount() {
       if (document.getElementById("__relay_capture_root")) return;
 
       const root = document.createElement("div");
@@ -480,17 +494,10 @@ export async function installCaptureOverlay(
       });
 
       const style = document.createElement("style");
-      style.textContent = `
-        @keyframes __relay_ripple {
-          0% { transform: translate(-50%, -50%) scale(0.35); opacity: 0.95; }
-          100% { transform: translate(-50%, -50%) scale(1.9); opacity: 0; }
-        }
-        @keyframes __relay_box_in {
-          0% { opacity: 0; transform: scale(0.985); }
-          100% { opacity: 1; transform: scale(1); }
-        }
-      `;
-      document.head?.appendChild(style);
+      style.textContent =
+        "@keyframes __relay_ripple { 0% { transform: translate(-50%, -50%) scale(0.35); opacity: 0.95; } 100% { transform: translate(-50%, -50%) scale(1.9); opacity: 0; } }" +
+        "@keyframes __relay_box_in { 0% { opacity: 0; transform: scale(0.985); } 100% { opacity: 1; transform: scale(1); } }";
+      if (document.head) document.head.appendChild(style);
 
       const cursor = document.createElement("div");
       cursor.innerHTML =
@@ -506,7 +513,7 @@ export async function installCaptureOverlay(
       });
       root.appendChild(cursor);
 
-      let highlightLayer: HTMLDivElement | null = null;
+      let highlightLayer = null;
       if (opts.enableAnnotations) {
         highlightLayer = document.createElement("div");
         Object.assign(highlightLayer.style, {
@@ -519,13 +526,23 @@ export async function installCaptureOverlay(
 
       document.documentElement.appendChild(root);
 
-      const pulseClick = (x: number, y: number) => {
+      function ensureMounted() {
+        if (!style.isConnected && document.head) {
+          document.head.appendChild(style);
+        }
+        if (!root.isConnected) {
+          document.documentElement.appendChild(root);
+        }
+      }
+
+      function pulseClick(x, y) {
         if (!opts.enableAnnotations) return;
+        ensureMounted();
         const ring = document.createElement("div");
         Object.assign(ring.style, {
           position: "fixed",
-          left: `${x}px`,
-          top: `${y}px`,
+          left: x + "px",
+          top: y + "px",
           width: "34px",
           height: "34px",
           borderRadius: "9999px",
@@ -533,84 +550,76 @@ export async function installCaptureOverlay(
           background: "rgba(56, 189, 248, 0.22)",
           pointerEvents: "none",
           zIndex: "2147483647",
-          animation:
-            "__relay_ripple 480ms cubic-bezier(0.22, 1, 0.36, 1) forwards",
+          animation: "__relay_ripple 480ms cubic-bezier(0.22, 1, 0.36, 1) forwards",
         });
         root.appendChild(ring);
         setTimeout(() => ring.remove(), 520);
-      };
+      }
 
-      const clearHighlight = () => {
+      function clearHighlight() {
         if (highlightLayer) highlightLayer.innerHTML = "";
-      };
+      }
 
-      const highlight = (
-        rect: HighlightRect,
-        highlightOpts: HighlightOptions = {},
-      ) => {
+      function highlight(rect, highlightOpts) {
         if (!highlightLayer) return;
+        ensureMounted();
+        const o = highlightOpts || {};
         highlightLayer.innerHTML = "";
-        const pad = highlightOpts.padding ?? 8;
+        const pad = o.padding != null ? o.padding : 8;
         const left = Math.max(4, rect.x - pad);
         const top = Math.max(4, rect.y - pad);
-        const width = Math.min(
-          window.innerWidth - left - 4,
-          rect.width + pad * 2,
-        );
-        const height = Math.min(
-          window.innerHeight - top - 4,
-          rect.height + pad * 2,
-        );
+        const width = Math.min(window.innerWidth - left - 4, rect.width + pad * 2);
+        const height = Math.min(window.innerHeight - top - 4, rect.height + pad * 2);
 
         const box = document.createElement("div");
         Object.assign(box.style, {
           position: "fixed",
-          left: `${left}px`,
-          top: `${top}px`,
-          width: `${width}px`,
-          height: `${height}px`,
+          left: left + "px",
+          top: top + "px",
+          width: width + "px",
+          height: height + "px",
           border: "2.5px solid #38bdf8",
           borderRadius: "10px",
-          boxShadow: highlightOpts.spotlight
+          boxShadow: o.spotlight
             ? "0 0 0 9999px rgba(2, 6, 23, 0.42), 0 0 0 4px rgba(56, 189, 248, 0.28)"
             : "0 0 0 4px rgba(56, 189, 248, 0.24)",
           animation: "__relay_box_in 220ms ease-out forwards",
         });
         highlightLayer.appendChild(box);
 
-        if (highlightOpts.label || highlightOpts.calloutNumber !== undefined) {
-          const placeAbove = top > 52;
+        if (o.label || o.calloutNumber !== undefined) {
+          const placeAbove = top > 56;
           const badgeTop = placeAbove
-            ? Math.max(8, top - 38)
-            : Math.min(window.innerHeight - 110, top + height + 10);
+            ? Math.max(8, top - 40)
+            : Math.min(window.innerHeight - 130, top + height + 10);
           const badgeLeft = Math.min(
             Math.max(12, left),
-            Math.max(12, window.innerWidth - 380),
+            Math.max(12, window.innerWidth - 420),
           );
 
           const callout = document.createElement("div");
           Object.assign(callout.style, {
             position: "fixed",
-            left: `${badgeLeft}px`,
-            top: `${badgeTop}px`,
+            left: badgeLeft + "px",
+            top: badgeTop + "px",
             display: "inline-flex",
             alignItems: "center",
             gap: "8px",
-            padding: "5px 11px",
+            padding: "6px 12px",
             borderRadius: "8px",
-            background: "rgba(15, 23, 42, 0.94)",
-            border: "1px solid rgba(56, 189, 248, 0.7)",
+            background: "rgba(15, 23, 42, 0.96)",
+            border: "1.5px solid rgba(56, 189, 248, 0.85)",
             color: "#f8fafc",
             fontFamily: "system-ui, -apple-system, sans-serif",
             fontSize: "13px",
             fontWeight: "600",
             letterSpacing: "0.01em",
-            boxShadow: "0 6px 20px rgba(0, 0, 0, 0.35)",
+            boxShadow: "0 6px 20px rgba(0, 0, 0, 0.45)",
           });
 
-          if (highlightOpts.calloutNumber !== undefined) {
+          if (o.calloutNumber !== undefined) {
             const num = document.createElement("span");
-            num.textContent = String(highlightOpts.calloutNumber);
+            num.textContent = String(o.calloutNumber);
             Object.assign(num.style, {
               display: "inline-flex",
               alignItems: "center",
@@ -626,13 +635,13 @@ export async function installCaptureOverlay(
             callout.appendChild(num);
           }
 
-          if (highlightOpts.label) {
+          if (o.label) {
             const text = document.createElement("span");
-            text.textContent = highlightOpts.label;
+            text.textContent = o.label;
             callout.appendChild(text);
           }
 
-          if (highlightOpts.arrow) {
+          if (o.arrow) {
             const arrow = document.createElement("span");
             arrow.textContent = placeAbove ? "↓" : "↑";
             Object.assign(arrow.style, {
@@ -644,10 +653,10 @@ export async function installCaptureOverlay(
 
           highlightLayer.appendChild(callout);
         }
-      };
+      }
 
-      let resetTimer: number | null = null;
-      const zoom = (cx: number, cy: number, scale: number) => {
+      let resetTimer = null;
+      function zoom(cx, cy, scale) {
         if (!opts.enableAnnotations || !document.body) return;
         if (resetTimer !== null) {
           clearTimeout(resetTimer);
@@ -657,16 +666,15 @@ export async function installCaptureOverlay(
         const clampedY = Math.max(120, Math.min(window.innerHeight - 120, cy));
         document.body.style.transition =
           "transform 400ms cubic-bezier(0.22, 1, 0.36, 1)";
-        document.body.style.transformOrigin = `${clampedX}px ${clampedY}px`;
-        document.body.style.transform = `scale(${scale})`;
-      };
+        document.body.style.transformOrigin = clampedX + "px " + clampedY + "px";
+        document.body.style.transform = "scale(" + scale + ")";
+      }
 
-      const resetZoom = () => {
+      function resetZoom() {
         if (!document.body || !document.body.style.transform) return;
         document.body.style.transition =
           "transform 360ms cubic-bezier(0.22, 1, 0.36, 1)";
         document.body.style.transform = "scale(1)";
-        // Clear transform completely once settled so position:fixed dialogs keep viewport anchoring.
         resetTimer = window.setTimeout(() => {
           if (document.body) {
             document.body.style.transform = "";
@@ -675,12 +683,12 @@ export async function installCaptureOverlay(
           }
           resetTimer = null;
         }, 380);
-      };
+      }
 
-      const clearAll = () => {
+      function clearAll() {
         clearHighlight();
         resetZoom();
-      };
+      }
 
       window.__relayEvidence = {
         highlight,
@@ -693,7 +701,9 @@ export async function installCaptureOverlay(
       addEventListener(
         "mousemove",
         (event) => {
-          cursor.style.transform = `translate(${event.clientX - 4}px, ${event.clientY - 2}px)`;
+          ensureMounted();
+          cursor.style.transform =
+            "translate(" + (event.clientX - 4) + "px, " + (event.clientY - 2) + "px)";
         },
         true,
       );
@@ -706,12 +716,14 @@ export async function installCaptureOverlay(
           true,
         );
       }
-    };
+    }
 
     if (document.readyState === "loading") {
       addEventListener("DOMContentLoaded", mount, { once: true });
     } else {
       mount();
     }
-  }, config);
+  })();`;
+
+  await page.addInitScript({ content });
 }

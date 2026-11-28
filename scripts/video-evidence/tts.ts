@@ -135,7 +135,7 @@ async function synthesizeWithKokoro(
       text: cue.text,
       outPath: join(options.outDir, `${cue.id}.wav`),
       voice,
-      speed: 1.04,
+      speed: 1.0,
       lang: "en-us",
     })),
   };
