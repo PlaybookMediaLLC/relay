@@ -11,7 +11,7 @@
 
 **Also place the Playbook Elmo fork inside Relay as a Git submodule**, initially under `vendor/elmo`, to expose an exact reviewed source revision to maintainers and deployment automation. A submodule is **a reference to a commit**, not automatic source mirroring: `branch = main` in `.gitmodules` allows tracking the branch during explicit `git submodule update --remote` but cannot make gitlinks advance on its own.
 
-To receive Elmo changes automatically **without silently importing untested code**, add a scheduled and manually dispatchable update workflow which fetches the fork's `main`, detects a changed gitlink, runs compatibility/safety checks and opens or refreshes a **single Relay pull request**. It is automated *discovery and proposed update*, not automatic merge, execution or deployment. The maintainer reviews the commit/contract changes and merges the pinned SHA when safe. See [#294](https://github.com/PlaybookMediaLLC/relay/issues/294).
+To receive Elmo changes automatically **without silently importing untested code**, add a scheduled and manually dispatchable update workflow which fetches the fork's `main`, detects a changed gitlink, runs compatibility/safety checks and opens or refreshes a **single Relay pull request**. It is automated _discovery and proposed update_, not automatic merge, execution or deployment. The maintainer reviews the commit/contract changes and merges the pinned SHA when safe. See [#294](https://github.com/PlaybookMediaLLC/relay/issues/294).
 
 No generalized Relay-owned GEO dashboard, second auth stack, external Elmo user account or direct Elmo-to-GitHub write path is authorized by this milestone.
 
@@ -20,6 +20,7 @@ No generalized Relay-owned GEO dashboard, second auth stack, external Elmo user 
 [M13](https://github.com/PlaybookMediaLLC/relay/milestone/13) integrates the first existing-page acquisition opportunity, owner-approved GitHub PR and independently verified production result. [M14](https://github.com/PlaybookMediaLLC/relay/milestone/14) asks whether AI-search findings produce an additional credible founder action.
 
 **M20 is the engineering integration contract for one evidence source**, not a new product-line ambition. It carries:
+
 1. reproducible Elmo runtime/deployment and provider cost;
 2. reviewed gitlink and automated source-update proposals;
 3. secure read-only API and Relay project-to-brand mapping;
@@ -31,15 +32,15 @@ The first buyer remains an independent software founder. Do not schedule M20 ahe
 
 ## What Elmo already implements and what Relay already owns
 
-| Problem | Elmo fork has | Relay fork has | Boundary |
-| --- | --- | --- | --- |
-| Buyer-relevant AI prompts | Brand onboarding, competitor suggestions, tracked prompts and tags | Prompt Explorer, AI tracking research and founder project context | Elmo collects a scoped prompt sample; Relay chooses buyer intent and owns founder context |
-| Answer observations | Configurable scraped/API AI providers, scheduled worker, raw answer storage, retry/analysis stages | DataForSEO AI observations, scheduled tracking and spend admission | Compare existing data first; do not pay twice for identical prompt sets |
-| Brand and competitor judgments | Name/domain aliases, Jev-based mention/sentiment evidence, run-level records | Brand matching, citations, source-backed results and trends | Treat models, denominators and sampling as **non-equivalent** until normalized |
-| Citation/source gaps | URL/domain categorization, competitor/third-party summaries and candidate opportunities | AI-search cited sources, general opportunities and ownership checks | Elmo suggests; Relay validates before showing an approved action |
-| Query fan-out | Stores provider-exposed searches from supported consumer surfaces | Query/keyword research and prompt exploration | Distinguish **unavailable** from **zero actual searches**; no invented query strings |
-| Source-controlled execution | No Relay-specific customer publishing contract | Exact-change approval, safe supported Next.js metadata/copy edits, GitHub PR, customer deployment and verification | Only Relay can request owner-approved execution |
-| Customer outcome | Observed prompts/mentions/citations | GSC/GA4 acquisition observations, experiment/verification and founder history | AI citations are exposure observations, not causal signups or revenue |
+| Problem                        | Elmo fork has                                                                                      | Relay fork has                                                                                                     | Boundary                                                                                  |
+| ------------------------------ | -------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------- |
+| Buyer-relevant AI prompts      | Brand onboarding, competitor suggestions, tracked prompts and tags                                 | Prompt Explorer, AI tracking research and founder project context                                                  | Elmo collects a scoped prompt sample; Relay chooses buyer intent and owns founder context |
+| Answer observations            | Configurable scraped/API AI providers, scheduled worker, raw answer storage, retry/analysis stages | DataForSEO AI observations, scheduled tracking and spend admission                                                 | Compare existing data first; do not pay twice for identical prompt sets                   |
+| Brand and competitor judgments | Name/domain aliases, Jev-based mention/sentiment evidence, run-level records                       | Brand matching, citations, source-backed results and trends                                                        | Treat models, denominators and sampling as **non-equivalent** until normalized            |
+| Citation/source gaps           | URL/domain categorization, competitor/third-party summaries and candidate opportunities            | AI-search cited sources, general opportunities and ownership checks                                                | Elmo suggests; Relay validates before showing an approved action                          |
+| Query fan-out                  | Stores provider-exposed searches from supported consumer surfaces                                  | Query/keyword research and prompt exploration                                                                      | Distinguish **unavailable** from **zero actual searches**; no invented query strings      |
+| Source-controlled execution    | No Relay-specific customer publishing contract                                                     | Exact-change approval, safe supported Next.js metadata/copy edits, GitHub PR, customer deployment and verification | Only Relay can request owner-approved execution                                           |
+| Customer outcome               | Observed prompts/mentions/citations                                                                | GSC/GA4 acquisition observations, experiment/verification and founder history                                      | AI citations are exposure observations, not causal signups or revenue                     |
 
 Evidence sources: [Elmo provider registry](https://github.com/PlaybookMediaLLC/elmo/blob/main/packages/lib/src/providers/index.ts), [Elmo API routes](https://github.com/PlaybookMediaLLC/elmo/tree/main/apps/web/src/routes/api/v1), [Elmo worker](https://github.com/PlaybookMediaLLC/elmo/blob/main/apps/worker/src/jobs/process-prompt.ts), [Relay AI visibility](https://github.com/PlaybookMediaLLC/relay/tree/develop/src/server/features/ai-visibility), [Relay publishing](https://github.com/PlaybookMediaLLC/relay/tree/develop/src/server/features/publishing).
 
@@ -58,7 +59,7 @@ flowchart TB
     A -->|Independent permitted check| L
 ```
 
-Prefer **two App Platform components** from one approved, pinned Elmo commit: an API/web service and a worker. Use the upstream repository's distinct `docker/Dockerfile` targets (`web`, `worker`, `migrate`) only after confirming their behavior against the Playbook fork and selecting deployment commands. Postgres is mandatory for Elmo's `pg-boss` queue and application tables. Reuse an existing credited *PostgreSQL cluster* only with an isolated database, role and migrations. Do not point Elmo's migrations at Relay's D1 or its existing Postgres schema.
+Prefer **two App Platform components** from one approved, pinned Elmo commit: an API/web service and a worker. Use the upstream repository's distinct `docker/Dockerfile` targets (`web`, `worker`, `migrate`) only after confirming their behavior against the Playbook fork and selecting deployment commands. Postgres is mandatory for Elmo's `pg-boss` queue and application tables. Reuse an existing credited _PostgreSQL cluster_ only with an isolated database, role and migrations. Do not point Elmo's migrations at Relay's D1 or its existing Postgres schema.
 
 Relay operates on **Cloudflare Workers**. Cloudflare cannot directly reach an App Platform-only private hostname; use a tightly restricted public HTTPS endpoint or a vetted service-to-service networking arrangement. Expose only what Relay's backend requires. Elmo's dashboard remains an operational internal UI, not part of Relay customer onboarding.
 
@@ -100,6 +101,7 @@ git commit -m "chore: track Playbook Elmo source as git submodule"
 ```
 
 The resulting commit needs:
+
 - `.gitmodules` entry with `path = vendor/elmo`, URL `https://github.com/PlaybookMediaLLC/elmo.git` and `branch = main`;
 - an **actual Git tree entry of mode `160000`** at `vendor/elmo` with the intended fork commit SHA, not a nested full directory;
 - fresh-clone guidance: `git submodule update --init --recursive`, plus no-submodules/sparse-checkout behavior for Relay's normal lightweight Cloudflare build;
@@ -126,15 +128,15 @@ Implement a GitHub Actions workflow in Relay, initially **scheduled daily** and 
 
 Use **Elmo REST API** for routine server-to-server requests and retain MCP for developer investigation. The fork already implements versioned endpoints and scoped bearer-key access. Use one separate Elmo organization/brand for the test and a read-only organization key restricted to its brand where supported.
 
-| Elmo REST endpoint | What Relay consumes | Constraints |
-| --- | --- | --- |
-| `GET /api/v1/me` | Validate org, brand restriction and read-only key capabilities | A key with `admin` reach must not be used by the normal Relay integration |
-| `GET /api/v1/brands/{brandId}/analytics` | Visibility and competitive summary | Requires explicit `start`, `end` ISO timestamps; metrics are provider- and method-specific |
-| `GET /api/v1/brands/{brandId}/prompt-performance` | Prompt-level gap and run coverage | Never invent absent buyer demand |
-| `GET /api/v1/brands/{brandId}/citations/urls` | Cited pages and their source categories | Paginate and retain URL/source provenance |
-| `GET /api/v1/brands/{brandId}/query-fanout` | Actual reported web search strings | Provider may not expose them; unavailable ≠ zero |
-| `GET /api/v1/brands/{brandId}/opportunities` | Generated suggestions to investigate | Read-only cached report; not authorization to generate arbitrary code |
-| `GET /api/v1/prompts/{promptId}/runs/{runId}` | On-demand full answer and citation evidence | Explicit brand-to-prompt authorization and limited raw response access |
+| Elmo REST endpoint                                | What Relay consumes                                            | Constraints                                                                                |
+| ------------------------------------------------- | -------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| `GET /api/v1/me`                                  | Validate org, brand restriction and read-only key capabilities | A key with `admin` reach must not be used by the normal Relay integration                  |
+| `GET /api/v1/brands/{brandId}/analytics`          | Visibility and competitive summary                             | Requires explicit `start`, `end` ISO timestamps; metrics are provider- and method-specific |
+| `GET /api/v1/brands/{brandId}/prompt-performance` | Prompt-level gap and run coverage                              | Never invent absent buyer demand                                                           |
+| `GET /api/v1/brands/{brandId}/citations/urls`     | Cited pages and their source categories                        | Paginate and retain URL/source provenance                                                  |
+| `GET /api/v1/brands/{brandId}/query-fanout`       | Actual reported web search strings                             | Provider may not expose them; unavailable ≠ zero                                           |
+| `GET /api/v1/brands/{brandId}/opportunities`      | Generated suggestions to investigate                           | Read-only cached report; not authorization to generate arbitrary code                      |
+| `GET /api/v1/prompts/{promptId}/runs/{runId}`     | On-demand full answer and citation evidence                    | Explicit brand-to-prompt authorization and limited raw response access                     |
 
 Elmo's analytics endpoints use **half-open UTC windows**, `[start, end)`, and align to their stored time buckets. Keep both ISO timestamps, actual returned range, model/provider, relevant prompts and source timestamps in the normalized observation. Do not truncate windows to local bare calendar dates or silently average incomplete samples.
 
@@ -154,15 +156,15 @@ The first completed M20 experiment is **not** "Elmo dashboard loaded." It is a c
 
 ## Execution and exit gates
 
-| Order | Tracking issue | Gate |
-| --- | --- | --- |
-| **P0** | [#294 — Submodule and automatic update PRs](https://github.com/PlaybookMediaLLC/relay/issues/294) | Real `.gitmodules` + mode 160000 gitlink, scheduled coalescing PR, reviewed SHA promotion |
-| **P0** | [#295 — Elmo deployment](https://github.com/PlaybookMediaLLC/relay/issues/295) | Pinned, healthy API/worker/DB with migrations and measured provider cost |
-| **P0** | [#296 — Scoped read-only client](https://github.com/PlaybookMediaLLC/relay/issues/296) | Relay project reads only its authorized Elmo org/brand, API failures handled |
-| **P1** | [#297 — Compare observation quality](https://github.com/PlaybookMediaLLC/relay/issues/297) | Same buyer prompts, comparable samples and source/provider costs; additional signal established or honestly rejected |
-| **P1** | [#298 — Actionable opportunity](https://github.com/PlaybookMediaLLC/relay/issues/298) | Evidence becomes owner-reviewed action or justified no-action; actual website change uses M13 protections |
-| **P1** | [#299 — Upstream fork sync and rollback](https://github.com/PlaybookMediaLLC/relay/issues/299) | Upstream and fork update PRs work with license/schema/compatibility checks and SHA recovery |
-| **P2** | [#300 — Security and retention](https://github.com/PlaybookMediaLLC/relay/issues/300) | Tenant, brand, provider, data retention and attribution boundaries verified before external customer use |
+| Order  | Tracking issue                                                                                    | Gate                                                                                                                 |
+| ------ | ------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| **P0** | [#294 — Submodule and automatic update PRs](https://github.com/PlaybookMediaLLC/relay/issues/294) | Real `.gitmodules` + mode 160000 gitlink, scheduled coalescing PR, reviewed SHA promotion                            |
+| **P0** | [#295 — Elmo deployment](https://github.com/PlaybookMediaLLC/relay/issues/295)                    | Pinned, healthy API/worker/DB with migrations and measured provider cost                                             |
+| **P0** | [#296 — Scoped read-only client](https://github.com/PlaybookMediaLLC/relay/issues/296)            | Relay project reads only its authorized Elmo org/brand, API failures handled                                         |
+| **P1** | [#297 — Compare observation quality](https://github.com/PlaybookMediaLLC/relay/issues/297)        | Same buyer prompts, comparable samples and source/provider costs; additional signal established or honestly rejected |
+| **P1** | [#298 — Actionable opportunity](https://github.com/PlaybookMediaLLC/relay/issues/298)             | Evidence becomes owner-reviewed action or justified no-action; actual website change uses M13 protections            |
+| **P1** | [#299 — Upstream fork sync and rollback](https://github.com/PlaybookMediaLLC/relay/issues/299)    | Upstream and fork update PRs work with license/schema/compatibility checks and SHA recovery                          |
+| **P2** | [#300 — Security and retention](https://github.com/PlaybookMediaLLC/relay/issues/300)             | Tenant, brand, provider, data retention and attribution boundaries verified before external customer use             |
 
 **No new release commitment or due date is implied.** Prefer a small internal test before enabling any new customer-visible UI or advertising AEO outcomes. Elmo remains MIT-licensed; preserve [its upstream copyright notice](https://github.com/PlaybookMediaLLC/elmo/blob/main/LICENSE.md).
 

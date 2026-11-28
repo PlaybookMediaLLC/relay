@@ -42,12 +42,12 @@ A founder shouldn't have to open five dashboards, ask a coding assistant to inte
 
 ### Four requirements for moving beyond a small SEO tool
 
-| Business requirement | What must actually change | What would prove progress |
-| --- | --- | --- |
-| **Broader commercial responsibility** | Own recurring founder-approved acquisition work, not only one technical SEO edit | Customers commission and complete multiple prioritized acquisition tasks against an agreed conversion objective |
-| **Stronger recurring usage** | Make weekly evidence review, supported repeat actions, no-action decisions and retained learning useful | Paid founders return over several decision cycles and don't require manual rescue for every task |
-| **Higher contract values** | Sell bounded acquisition programs with more meaningful work, coverage and reliability as companies grow | Actual upgrades, renewals and acceptable provider/support cost at higher prices |
-| **Credible acquisition outcomes** | Connect independent technical delivery receipts to observed discovery, qualified behavior and economic results | Four separate evidence layers, real coverage, confidence limits and no fabricated incremental revenue |
+| Business requirement                  | What must actually change                                                                                      | What would prove progress                                                                                       |
+| ------------------------------------- | -------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| **Broader commercial responsibility** | Own recurring founder-approved acquisition work, not only one technical SEO edit                               | Customers commission and complete multiple prioritized acquisition tasks against an agreed conversion objective |
+| **Stronger recurring usage**          | Make weekly evidence review, supported repeat actions, no-action decisions and retained learning useful        | Paid founders return over several decision cycles and don't require manual rescue for every task                |
+| **Higher contract values**            | Sell bounded acquisition programs with more meaningful work, coverage and reliability as companies grow        | Actual upgrades, renewals and acceptable provider/support cost at higher prices                                 |
+| **Credible acquisition outcomes**     | Connect independent technical delivery receipts to observed discovery, qualified behavior and economic results | Four separate evidence layers, real coverage, confidence limits and no fabricated incremental revenue           |
 
 A recurring **acquisition program** defines the site or approved channel, target buyer, qualified conversion, data coverage, review cadence, allowed actions, owner, source permissions and monthly usage limits. It can legitimately recommend no changes during a quiet week. Selling a fixed number of AI-written pages or guaranteed ranking improvements would produce the wrong incentives.
 
@@ -78,18 +78,18 @@ These are **implemented foundations**, not proof that a customer gained traffic 
 
 The repository includes substantial feature work inherited from OpenSEO and added by Relay. The distinctions below are deliberate: **code present**, **integrated and operationally verified**, **planned**, and **commercially validated** are not interchangeable.
 
-| Capability | Current code/documentation evidence | What is not yet established |
-| --- | --- | --- |
-| Keyword research, backlinks, domain/rank research, site audits and AI visibility | Existing upstream research services and hosted/self-hosted provider flows | That every source has fresh data for a given founder, or that research alone produces useful acquisition outcomes |
-| Search Console and GA4 | Connections, opportunity detection, history, selected results and supporting measurements | Reliable onboarding for every external account and sufficient conversions for all result windows |
-| Opportunity review and AI-assisted investigation | Existing review queue, evidence/history and approved drafts | Consistently correct selection of the *one best next action* for a particular founder |
-| GitHub edits | Source-mapped supported Next.js metadata/copy/Markdown changes, exact proposal fingerprints, human authorization and PR recovery | General arbitrary-code editing, broad dynamic/templated site compatibility or automatic safe publishing |
-| Experiments | Existing approved-PR tracking, merge verification, human deployment confirmation and Search Console observation windows | Automated end-to-end production deployment verification for all change classes or causal SEO lift |
-| CI, site quality and specialized checks | Existing rule packs for selected SEO, accessibility, performance and release cases | Continuous protected-site monitoring, live coverage and supported repairs for every finding |
-| Protect | Scoped enrollment code and RFCs for baselines, confirmed incidents, source-mapped repairs and original-rule verification | A complete, renewed paid protection service demonstrated across external customers |
-| Recurring growth work | Work views, scheduling, budgets, drafts, research and partial history filters | A complete weekly founder-growth action loop with shared page memory and proven repeat paid use |
-| AI-search opportunity execution | AI visibility research and prompt-related foundations | Reliable provider-comparable citation monitoring, an attributable website fix or willingness to pay for it |
-| Cross-product Sync/Launch | Historical architecture/RFCs | That Relay should own product-ops, release kits, notifications or CRM execution; Shots is the primary release-communications product |
+| Capability                                                                       | Current code/documentation evidence                                                                                              | What is not yet established                                                                                                          |
+| -------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| Keyword research, backlinks, domain/rank research, site audits and AI visibility | Existing upstream research services and hosted/self-hosted provider flows                                                        | That every source has fresh data for a given founder, or that research alone produces useful acquisition outcomes                    |
+| Search Console and GA4                                                           | Connections, opportunity detection, history, selected results and supporting measurements                                        | Reliable onboarding for every external account and sufficient conversions for all result windows                                     |
+| Opportunity review and AI-assisted investigation                                 | Existing review queue, evidence/history and approved drafts                                                                      | Consistently correct selection of the _one best next action_ for a particular founder                                                |
+| GitHub edits                                                                     | Source-mapped supported Next.js metadata/copy/Markdown changes, exact proposal fingerprints, human authorization and PR recovery | General arbitrary-code editing, broad dynamic/templated site compatibility or automatic safe publishing                              |
+| Experiments                                                                      | Existing approved-PR tracking, merge verification, human deployment confirmation and Search Console observation windows          | Automated end-to-end production deployment verification for all change classes or causal SEO lift                                    |
+| CI, site quality and specialized checks                                          | Existing rule packs for selected SEO, accessibility, performance and release cases                                               | Continuous protected-site monitoring, live coverage and supported repairs for every finding                                          |
+| Protect                                                                          | Scoped enrollment code and RFCs for baselines, confirmed incidents, source-mapped repairs and original-rule verification         | A complete, renewed paid protection service demonstrated across external customers                                                   |
+| Recurring growth work                                                            | Work views, scheduling, budgets, drafts, research and partial history filters                                                    | A complete weekly founder-growth action loop with shared page memory and proven repeat paid use                                      |
+| AI-search opportunity execution                                                  | AI visibility research and prompt-related foundations                                                                            | Reliable provider-comparable citation monitoring, an attributable website fix or willingness to pay for it                           |
+| Cross-product Sync/Launch                                                        | Historical architecture/RFCs                                                                                                     | That Relay should own product-ops, release kits, notifications or CRM execution; Shots is the primary release-communications product |
 
 See [the technical RFC inventory](docs/maintainers/rfcs/README.md), [implementation order and historical statuses](docs/maintainers/rfcs/implementation/README.md), and the [dated release-assurance code audit](docs/maintainers/relay-release-assurance-audit.md). These explain exactly which features were implemented and which live/owner acceptance checks remain.
 
@@ -101,13 +101,13 @@ We are not optimizing for the number of monitored keywords, drafted pages, conne
 
 ## What we are building next
 
-| Work | Goal | Decision |
-| --- | --- | --- |
-| **Growth v1** | One independent founder connects the relevant website evidence, approves a narrow existing-page edit and sees it independently verified live | [M13: first founder growth win](https://github.com/PlaybookMediaLLC/relay/milestone/13) |
-| **Reusable execution** | Ground recommendations in evidence, keep exact code changes safe, verify deployment and measure later observations honestly | M1–M3; founder work history M5 |
-| **Commercial validation** | Test paid founder interest in recurring **Grow** versus a bounded **Protect** monitoring/repair service | M7, with actual payment and support economics |
-| **Recurring improvements** | Remember attempted changes, stop ineffective repeats, cautiously improve content and key acquisition paths | M10 and selected M9 slices after first real value |
-| **AI-search discovery** | Find reproducible mention/citation opportunities that lead to safe, source-backed website work | M14 is demand-gated and experimental |
+| Work                       | Goal                                                                                                                                         | Decision                                                                                |
+| -------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
+| **Growth v1**              | One independent founder connects the relevant website evidence, approves a narrow existing-page edit and sees it independently verified live | [M13: first founder growth win](https://github.com/PlaybookMediaLLC/relay/milestone/13) |
+| **Reusable execution**     | Ground recommendations in evidence, keep exact code changes safe, verify deployment and measure later observations honestly                  | M1–M3; founder work history M5                                                          |
+| **Commercial validation**  | Test paid founder interest in recurring **Grow** versus a bounded **Protect** monitoring/repair service                                      | M7, with actual payment and support economics                                           |
+| **Recurring improvements** | Remember attempted changes, stop ineffective repeats, cautiously improve content and key acquisition paths                                   | M10 and selected M9 slices after first real value                                       |
+| **AI-search discovery**    | Find reproducible mention/citation opportunities that lead to safe, source-backed website work                                               | M14 is demand-gated and experimental                                                    |
 
 The old 46 technical RFCs and 31 implementation IRFCs remain preserved, with explicit history and acceptance criteria. Their prior Protect → Product Reality Engine → Sync → Launch queue is **no longer the company-wide automatic investment order**. See [RFC traceability](docs/maintainers/RFC-MILESTONE-TRACEABILITY.md) and the [founder growth roadmap](docs/maintainers/GROWTH-EXECUTION-ROADMAP.md).
 
@@ -147,12 +147,12 @@ The milestone numbers are stable GitHub IDs, **not execution order**. Use the [g
 
 The original M13 website loop is necessary but insufficient for a larger recurring business. Four additional native GitHub milestones define the next company-building tests:
 
-| Milestone | Customer or commercial result | Tracking |
-| --- | --- | --- |
-| **M15 — Recurring acquisition execution** | Weekly founder review and safe repeatable playbooks with page history, true no-action outcomes and repeat paid engagement | [#271](https://github.com/PlaybookMediaLLC/relay/issues/271), [#272](https://github.com/PlaybookMediaLLC/relay/issues/272) |
+| Milestone                                        | Customer or commercial result                                                                                                                   | Tracking                                                                                                                   |
+| ------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| **M15 — Recurring acquisition execution**        | Weekly founder review and safe repeatable playbooks with page history, true no-action outcomes and repeat paid engagement                       | [#271](https://github.com/PlaybookMediaLLC/relay/issues/271), [#272](https://github.com/PlaybookMediaLLC/relay/issues/272) |
 | **M16 — Qualified demand and business evidence** | Founder-approved event definitions, source coverage and a ledger that distinguishes shipped work, exposure, qualified conversions and economics | [#273](https://github.com/PlaybookMediaLLC/relay/issues/273), [#274](https://github.com/PlaybookMediaLLC/relay/issues/274) |
-| **M17 — Higher-value programs and retention** | Test recurring offer tiers, upgrade triggers, true ARR, revenue retention, service cost and account expansion | [#275](https://github.com/PlaybookMediaLLC/relay/issues/275), [#276](https://github.com/PlaybookMediaLLC/relay/issues/276) |
-| **M18 — Selective channel orchestration** | One permissioned acquisition handoff requested by paying customers, using specialized tools instead of recreating them | [#277](https://github.com/PlaybookMediaLLC/relay/issues/277), [#278](https://github.com/PlaybookMediaLLC/relay/issues/278) |
+| **M17 — Higher-value programs and retention**    | Test recurring offer tiers, upgrade triggers, true ARR, revenue retention, service cost and account expansion                                   | [#275](https://github.com/PlaybookMediaLLC/relay/issues/275), [#276](https://github.com/PlaybookMediaLLC/relay/issues/276) |
+| **M18 — Selective channel orchestration**        | One permissioned acquisition handoff requested by paying customers, using specialized tools instead of recreating them                          | [#277](https://github.com/PlaybookMediaLLC/relay/issues/277), [#278](https://github.com/PlaybookMediaLLC/relay/issues/278) |
 
 **Delivery order:** M13 first value and M7 paid discovery happen in parallel. M15 and the minimum M16 measurement contract support useful repeated work. M17 tests whether real accounts pay and expand at sustainable margins. M18 is gated on that evidence and is not an instruction to automate every marketing channel.
 
@@ -174,15 +174,13 @@ A founder with no defensible action can still receive an accurate report and ret
 
 The [Elmo integration milestone M20](https://github.com/PlaybookMediaLLC/relay/milestone/20) tracks a **proposed** internal AI-search evidence service: [Playbook's Elmo fork](https://github.com/PlaybookMediaLLC/elmo) will be deployed separately and queried over a scoped read-only REST API. Its repeated answers, citations, competitor judgments and available fan-out queries can enrich Relay's existing AI-search opportunity process, without giving Elmo permission to edit customer websites.
 
-The [implementation plan](docs/maintainers/ELMO-EVIDENCE-INTEGRATION.md) explicitly includes adding Elmo as a **pinned Git submodule** under `vendor/elmo` and a scheduled update bot that proposes GitHub PRs when the Elmo fork advances. A Git submodule does *not* automatically incorporate upstream changes; a reviewed gitlink commit is required, and source-upstream-to-Playbook-fork updates are a separate tracked step. Neither the submodule nor the integration is claimed as deployed or finished by this documentation.
+The [implementation plan](docs/maintainers/ELMO-EVIDENCE-INTEGRATION.md) explicitly includes adding Elmo as a **pinned Git submodule** under `vendor/elmo` and a scheduled update bot that proposes GitHub PRs when the Elmo fork advances. A Git submodule does _not_ automatically incorporate upstream changes; a reviewed gitlink commit is required, and source-upstream-to-Playbook-fork updates are a separate tracked step. Neither the submodule nor the integration is claimed as deployed or finished by this documentation.
 
 M20 supplies an evidence service to [M14 AI-search opportunity discovery](https://github.com/PlaybookMediaLLC/relay/milestone/14). Relay remains the founder-facing product, reuse of existing DataForSEO tracking is preferred until Elmo proves incremental value, and M13's source-edit approval and production verification remain authoritative.
 
 ## How software founders would discover and buy Relay
 
 **Marketing execution:** [M19 — Founder Marketing & Qualified Distribution](https://github.com/PlaybookMediaLLC/relay/milestone/19) owns founder positioning, the developer-utility entry channel, real product demonstrations, community conversations, funnel measurement and a sustainable content cadence. See the [Relay Marketing Plan](docs/maintainers/RELAY-MARKETING-PLAN.md), including distinct [X](https://github.com/PlaybookMediaLLC/relay/issues/289), [Instagram](https://github.com/PlaybookMediaLLC/relay/issues/290), [YouTube](https://github.com/PlaybookMediaLLC/relay/issues/291) and [TikTok](https://github.com/PlaybookMediaLLC/relay/issues/292) organic strategies, and the [ten M19 issues](https://github.com/PlaybookMediaLLC/relay/milestone/19). M17 remains the commercial owner for pricing, retention, CAC and payback. The four social channels have different jobs: technical conversations on X, visual founder proof on Instagram, evergreen demonstrations on YouTube, and short problem-led discovery on TikTok. A shared verified source case can produce native content for each channel without blindly reposting identical material or assuming an advertising budget.
-
-
 
 The $100M+ ARR ambition requires an efficient path from a developer or founder encountering Relay to paying for **recurring acquisition work**, not a large inventory of free SEO accounts.
 
@@ -204,15 +202,15 @@ Grow and Protect are separate paid hypotheses, not launched subscriptions. For p
 
 Relay is a TypeScript web application built on an OpenSEO foundation with Relay-specific seams. New backend work should reuse the existing **TanStack server function → feature service → repository** pattern, rather than introduce a second growth engine that duplicates data, authorization and provider calls.
 
-| Area | Existing source owner | Responsibility |
-| --- | --- | --- |
-| Product UI | src/client/features/ and src/client/components/ | Pages, work queues, proposals, review states and accessible interactions |
-| API and authenticated boundaries | src/serverFunctions/ and existing server authentication helpers | Request validation, organization/project identity, role checks and safe commands |
-| Domain services | src/server/features/ | SEO opportunities, publishing, experiments, monitoring and supported orchestration |
-| Data access | src/db/ and feature repositories | Project-filtered records, audit history, migration parity for SQLite/D1 and PostgreSQL |
-| Providers | src/server/lib/ and established integration services | Search Console, GA4, DataForSEO, GitHub and other scoped data sources |
-| Scheduled work | src/server/workflows/ and existing growth scheduling | Bounded checks, retries, provider spend and notifications |
-| Agent access | src/server/mcp/ and plugins/openseo/ | Research and supported read/draft workflows using the same authentication and limits |
+| Area                             | Existing source owner                                           | Responsibility                                                                         |
+| -------------------------------- | --------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
+| Product UI                       | src/client/features/ and src/client/components/                 | Pages, work queues, proposals, review states and accessible interactions               |
+| API and authenticated boundaries | src/serverFunctions/ and existing server authentication helpers | Request validation, organization/project identity, role checks and safe commands       |
+| Domain services                  | src/server/features/                                            | SEO opportunities, publishing, experiments, monitoring and supported orchestration     |
+| Data access                      | src/db/ and feature repositories                                | Project-filtered records, audit history, migration parity for SQLite/D1 and PostgreSQL |
+| Providers                        | src/server/lib/ and established integration services            | Search Console, GA4, DataForSEO, GitHub and other scoped data sources                  |
+| Scheduled work                   | src/server/workflows/ and existing growth scheduling            | Bounded checks, retries, provider spend and notifications                              |
+| Agent access                     | src/server/mcp/ and plugins/openseo/                            | Research and supported read/draft workflows using the same authentication and limits   |
 
 The first growth implementation should link **site context → evidence-backed opportunity → reviewed proposal → exact approval → GitHub PR → production check → outcome observation**. Reuse the existing records and behavior before adding database tables. Review [AGENTS.md](AGENTS.md) and [repository guidelines](docs/maintainers/review-guidelines.md) before changing code, especially upstream-owned modules and migrations.
 
