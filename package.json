@@ -66,6 +66,8 @@
     "seed:projects": "tsx scripts/seed-projects.ts",
     "seed:marketing": "tsx scripts/seed-marketing.ts",
     "capture:product": "tsx scripts/capture-product-video.ts",
+    "devx:video-evidence": "tsx scripts/pr-video-evidence.ts",
+    "devx:verify-video-evidence": "tsx scripts/verify-pr-video-evidence.ts",
     "deploy:postgres": "npm run db:migrate:pg && pnpm build && pnpm alchemy deploy deploy/alchemy/alchemy.run.ts --env-file .env.production --stage hosted-prod --adopt",
     "standalone:admin": "docker compose -f deploy/standalone/compose.yaml exec -T runtime node /opt/standalone/admin.mjs",
     "selfhost:admin": "node --env-file=.env.selfhost scripts/celld/runtime/admin.mjs",

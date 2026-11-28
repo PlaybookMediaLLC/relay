@@ -58,3 +58,5 @@ dist/
 .code-review-graph/
 # built by `stripe apps upload`
 deploy/stripe-app/.build/
+# PR video evidence recordings, transcripts, captions, and traces (never commit)
+.pr-evidence/
