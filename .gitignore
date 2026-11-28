@@ -56,3 +56,7 @@ dist/
 
 # code-review-graph database (built per session)
 .code-review-graph/
+# built by `stripe apps upload`
+deploy/stripe-app/.build/
+# PR video evidence recordings, transcripts, captions, and traces (never commit)
+.pr-evidence/

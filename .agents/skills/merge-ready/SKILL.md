@@ -21,6 +21,8 @@ Beyond that, review it however you think best. Work out which parts could do the
 
 Fix what's real. Commit as you go. Get `pnpm ci:check` and `pnpm test` passing locally, then push. Those local runs stand in for CI, so don't wait for GitHub CI to finish.
 
-Open or update the PR against `main`. Write the description in the `simple-issue-description` format, and put anything you left for the maintainer's judgment under Extra context.
+Before marking a pull request ready for review, execute the `pr-video-evidence` skill (`.agents/skills/pr-video-evidence/SKILL.md`): complete independent engineering review, generate and inspect the narrated video demonstration (or documented non-demonstrable evidence), validate it with `pnpm devx:verify-video-evidence`, and keep the pull request in draft if any verification gate is incomplete.
+
+Open or update the PR against `main`. Write the problem narrative in the `simple-issue-description` format, put anything you left for the maintainer's judgment under Extra context, and include the `pr-video-evidence` verification summary block.
 
 Never merge. The maintainer reviews last.
