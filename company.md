@@ -10,7 +10,7 @@
 
 **Relay helps independent software founders run recurring customer-acquisition work: discover demand, choose and execute approved improvements, and distinguish completed work from qualified business outcomes.**
 
-The founder's problem is not a shortage of keyword reports, generated pages or marketing dashboards. It is that deciding *which* acquisition work matters, implementing it safely in the website they own, verifying what shipped and learning from the result usually spans several tools and takes scarce time.
+The founder's problem is not a shortage of keyword reports, generated pages or marketing dashboards. It is that deciding _which_ acquisition work matters, implementing it safely in the website they own, verifying what shipped and learning from the result usually spans several tools and takes scarce time.
 
 Relay should do more of that work without requiring a marketing department or replacing the founder's existing GitHub, analytics and publishing tools. Start with organic search, selected AI-search visibility observations, commercially important website pages and consented acquisition-conversion evidence.
 
@@ -29,6 +29,7 @@ The existing site-research → reviewed GitHub change → production-check flow 
 The larger job is a **paid acquisition program**: a founder-led software company entrusts Relay with a recurring process of diagnosing customer demand, selecting important growth work, preparing specific approved actions, checking delivery, and separately observing qualified customer behavior and financial results. This becomes more valuable as the founder's traffic, products, acquisition workload and need for reliable reporting increase.
 
 Four commercial tests determine whether to expand:
+
 - **Responsibility:** Are we replacing a recurring piece of customer-acquisition work customers currently pay for or perform themselves, rather than supplying another report?
 - **Retention:** Do customers return for useful weekly reviews and approved work, including quiet weeks, without manufactured edits or excessive human support?
 - **Contract expansion:** Will the same customer pay more as page groups, sites, conversions and approved destinations grow, with acceptable marginal costs?
@@ -46,13 +47,13 @@ Initially, the founder may be all three roles: economic buyer, reviewer and oper
 
 ## Commercial jobs and differentiation
 
-| Offer hypothesis | Customer trigger | Work the customer is paying to finish | Guardrail |
-| --- | --- | --- | --- |
-| **Grow** | Inbound demand exists but the founder cannot tell what site improvement to make, or cannot spare implementation time | Find commercially relevant opportunity, prepare a supported exact site edit, get approval, verify live state, track later observations | No ranking/revenue guarantee; do not manufacture a cause from before/after metrics |
-| **Protect** | A valuable acquisition page breaks after deployment or the founder needs reliable technical coverage | Scoped site checks, consequential incident, narrow approved repair, verified original-rule resolution | Only promise coverage/cadence that's observed and affordable; no fictitious protection from creating a project |
-| **AI-search experiment** | The founder has credible evidence that specific relevant AI answers/citations omit or misrepresent their product | Gather a repeatable observation and suggest evidence-backed on-site work within their control | An AI answer is volatile; no assured citation placement |
+| Offer hypothesis         | Customer trigger                                                                                                     | Work the customer is paying to finish                                                                                                  | Guardrail                                                                                                      |
+| ------------------------ | -------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| **Grow**                 | Inbound demand exists but the founder cannot tell what site improvement to make, or cannot spare implementation time | Find commercially relevant opportunity, prepare a supported exact site edit, get approval, verify live state, track later observations | No ranking/revenue guarantee; do not manufacture a cause from before/after metrics                             |
+| **Protect**              | A valuable acquisition page breaks after deployment or the founder needs reliable technical coverage                 | Scoped site checks, consequential incident, narrow approved repair, verified original-rule resolution                                  | Only promise coverage/cadence that's observed and affordable; no fictitious protection from creating a project |
+| **AI-search experiment** | The founder has credible evidence that specific relevant AI answers/citations omit or misrepresent their product     | Gather a repeatable observation and suggest evidence-backed on-site work within their control                                          | An AI answer is volatile; no assured citation placement                                                        |
 
-OpenSEO, Ahrefs, Semrush and other SEO tools offer research; coding assistants can edit source. Relay must prove the extra value of using trustworthy opportunity signals, a narrow authorized change in the *customer's repository*, independent production checks and retained decision history. A GitHub PR button or more research metrics alone are not a defensible business.
+OpenSEO, Ahrefs, Semrush and other SEO tools offer research; coding assistants can edit source. Relay must prove the extra value of using trustworthy opportunity signals, a narrow authorized change in the _customer's repository_, independent production checks and retained decision history. A GitHub PR button or more research metrics alone are not a defensible business.
 
 ## What is already built
 
@@ -113,12 +114,12 @@ Track paid cohort revenue, gross and net retention, upgrades, CAC by actual chan
 
 Maintain four distinct evidence layers:
 
-| Layer | What is observable | What it does not prove |
-| --- | --- | --- |
-| **Work completed** | Exact approved source change, merged PR, fresh independent production postcondition | Qualified visitors or revenue |
-| **Discovery/exposure** | Search impressions/clicks, sampled AI visibility, permissioned site sessions | A purchase or causal benefit from this edit |
-| **Qualified behavior** | Defined demo, trial, signup, activation or other consented downstream event | That every event was tracked or was caused by Relay |
-| **Economic result** | Paid customer or qualified pipeline from an authorized and correctly defined source | Incremental business value without an adequate comparison |
+| Layer                  | What is observable                                                                  | What it does not prove                                    |
+| ---------------------- | ----------------------------------------------------------------------------------- | --------------------------------------------------------- |
+| **Work completed**     | Exact approved source change, merged PR, fresh independent production postcondition | Qualified visitors or revenue                             |
+| **Discovery/exposure** | Search impressions/clicks, sampled AI visibility, permissioned site sessions        | A purchase or causal benefit from this edit               |
+| **Qualified behavior** | Defined demo, trial, signup, activation or other consented downstream event         | That every event was tracked or was caused by Relay       |
+| **Economic result**    | Paid customer or qualified pipeline from an authorized and correctly defined source | Incremental business value without an adequate comparison |
 
 All outcomes include provenance, observation window, uncertainty, provider and consent coverage. First-touch attribution is useful as a convention but is not proof of incrementality.
 

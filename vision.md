@@ -17,13 +17,13 @@ Landing with independent software founders is an advantage: the person experienc
 
 The distinction between today's product and the intended business is substantive:
 
-| Dimension | First useful product | Larger recurring business |
-| --- | --- | --- |
-| **Commercial job** | Turn one credible search opportunity into an approved, live website improvement | Manage a bounded ongoing acquisition program: choose the next work, carry it through approved destinations and evaluate the resulting evidence |
-| **Use pattern** | Occasional research and individual PRs | Weekly decisions, approved improvements, protected customer paths, measurement, correction and memory across cycles, including valid no-action weeks |
-| **Revenue relationship** | Low-cost research plan or small site subscription | Higher-value recurring programs with agreed scope, volume, reliability and cost limits; accounts expand as their acquisition needs grow |
-| **Proof of value** | Verified source change and later search observations | Distinct records of what shipped, relevant demand/exposure, qualified customer behavior and observed economic outcomes with explicit attribution limitations |
-| **Product breadth** | GitHub-managed web pages, Search Console, selected AI visibility and GA4 | Gradual addition of reliable acquisition workflows and permissioned channel handoffs when paid customer demand warrants them |
+| Dimension                | First useful product                                                            | Larger recurring business                                                                                                                                    |
+| ------------------------ | ------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **Commercial job**       | Turn one credible search opportunity into an approved, live website improvement | Manage a bounded ongoing acquisition program: choose the next work, carry it through approved destinations and evaluate the resulting evidence               |
+| **Use pattern**          | Occasional research and individual PRs                                          | Weekly decisions, approved improvements, protected customer paths, measurement, correction and memory across cycles, including valid no-action weeks         |
+| **Revenue relationship** | Low-cost research plan or small site subscription                               | Higher-value recurring programs with agreed scope, volume, reliability and cost limits; accounts expand as their acquisition needs grow                      |
+| **Proof of value**       | Verified source change and later search observations                            | Distinct records of what shipped, relevant demand/exposure, qualified customer behavior and observed economic outcomes with explicit attribution limitations |
+| **Product breadth**      | GitHub-managed web pages, Search Console, selected AI visibility and GA4        | Gradual addition of reliable acquisition workflows and permissioned channel handoffs when paid customer demand warrants them                                 |
 
 **The central unit of account is a paid acquisition program.** A program specifies the software product and audience, acquisition goals, a site or approved destination, a review cadence, connected evidence, allowed work and costs, owner, verification checks and reporting commitments. A program is not an autonomous marketing agent with a universal write token. It works through the customer's approved tools, and it may legitimately recommend no changes during a quiet week.
 
@@ -85,11 +85,11 @@ Relay should earn its place by **reducing the work required to complete a good a
 
 ### The founder profiles to test
 
-| Profile | Existing evidence | Immediate job | First useful response |
-| --- | --- | --- | --- |
-| **Newly launched software founder** | Public site, GitHub code, few or no Search Console impressions | Make the product discoverable and avoid basic technical errors | Site/indexability findings, a limited set of relevant queries with source and cost, and an honest statement that traffic-based prioritization is unavailable |
-| **Founder with early inbound traffic** | Search Console query/page history, a few important landing pages, some signups | Find one high-intent page worth improving without spending weeks on SEO | A ranked shortlist grounded in actual queries, page intent and a supported edit; weak signals shown as uncertainty |
-| **Founder with material existing acquisition** | Search Console, GA4 or consented conversion events, frequent site releases | Improve qualified traffic while avoiding harmful regressions | Evidence-backed opportunity or confirmed technical incident, an approved correction and production/measurement receipts |
+| Profile                                        | Existing evidence                                                              | Immediate job                                                           | First useful response                                                                                                                                        |
+| ---------------------------------------------- | ------------------------------------------------------------------------------ | ----------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **Newly launched software founder**            | Public site, GitHub code, few or no Search Console impressions                 | Make the product discoverable and avoid basic technical errors          | Site/indexability findings, a limited set of relevant queries with source and cost, and an honest statement that traffic-based prioritization is unavailable |
+| **Founder with early inbound traffic**         | Search Console query/page history, a few important landing pages, some signups | Find one high-intent page worth improving without spending weeks on SEO | A ranked shortlist grounded in actual queries, page intent and a supported edit; weak signals shown as uncertainty                                           |
+| **Founder with material existing acquisition** | Search Console, GA4 or consented conversion events, frequent site releases     | Improve qualified traffic while avoiding harmful regressions            | Evidence-backed opportunity or confirmed technical incident, an approved correction and production/measurement receipts                                      |
 
 These are **hypotheses for interviews**, not proven market segments. Do not assume a founder knows SEO vocabulary, has a staff reviewer, can grant a new GitHub App installation, or has enough data for a meaningful experiment. The product must be useful with narrow permissions and must explain why an unsupported or unconnected step cannot continue.
 
@@ -104,7 +104,7 @@ Relay is **not** hired to manufacture content, promise search rankings, replace 
 
 ### A specific product example
 
-*Illustrative, not a claim about any real customer's results.* A founder selling invoicing software already has a page that appears in Search Console for a commercially relevant query, but its current copy answers a different question. Relay should show the actual query and URL, trend and data period, the intent mismatch and the particular page section it can support changing. It may suggest a narrow, source-backed copy correction. If the source is dynamic or the proposed claim cannot be verified, it stops at a reviewable ticket rather than generating a risky change.
+_Illustrative, not a claim about any real customer's results._ A founder selling invoicing software already has a page that appears in Search Console for a commercially relevant query, but its current copy answers a different question. Relay should show the actual query and URL, trend and data period, the intent mismatch and the particular page section it can support changing. It may suggest a narrow, source-backed copy correction. If the source is dynamic or the proposed claim cannot be verified, it stops at a reviewable ticket rather than generating a risky change.
 
 If the founder approves a safe diff, Relay creates a PR. When the founder's release process publishes it, Relay checks that the intended content is live. Search clicks and downstream trials may take weeks to evaluate and may change for other reasons. The product should show all three facts separately: **the work was approved; the change was published; commercial impact is not yet established**.
 
@@ -112,17 +112,17 @@ A founder with no Search Console history should receive a different result: inde
 
 ## Capability priorities
 
-| Work | What Relay should do | Investment rule |
-| --- | --- | --- |
-| Commercial search demand | Use existing keyword research, Search Console, rankings, competitor evidence and page audit signals to identify actionable opportunities | **Core now:** prioritize relevance, data quality and work completion over new detector count |
-| GitHub-native website improvements | Produce exact, reviewable metadata, selected copy or documentation changes; supported link and factual page edits only after safe adapters exist | **Core now:** one real approved, production-verified improvement |
-| Measurement and page memory | Preserve source/approval/deployment receipts, GSC/GA4 observations, uncertainties, previous attempts and cooldowns | **Core now:** do not call before/after movement causal |
-| Protect | Monitor important acquisition pages, catch real regressions, prepare supported repairs and independently verify | **Reuse and test as a separate paid offer:** do not make all of Protect a prerequisite for the first growth change |
-| Conversion integrity | Detect broken critical signup/demo paths and missing conversion measurement where consented, using non-mutating checks | **Selective early expansion:** no live purchase or outreach side effects |
-| AI-search discovery | Observe relevant prompts, mentions/citations and resulting website opportunities where providers can supply reproducible evidence | **Bounded experiment:** no guarantee of model citations or stable rankings |
-| Content and decay recovery | Improve existing pages, enforce history/cooldowns, and eventually create one sourced new page at a time | **After repeat demand:** no content farm or unlimited generative output |
-| Product-claim truth | Prevent generated or edited website claims about plans, integrations and product features from being unsupported | **Guardrail now; broad cross-system fact graph deferred** |
-| API/MCP | Expose small authorized research, opportunity, review and evidence-reading workflows to coding agents | **Reuse existing MCP; additional platform work only for an active customer task** |
+| Work                               | What Relay should do                                                                                                                             | Investment rule                                                                                                    |
+| ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------ |
+| Commercial search demand           | Use existing keyword research, Search Console, rankings, competitor evidence and page audit signals to identify actionable opportunities         | **Core now:** prioritize relevance, data quality and work completion over new detector count                       |
+| GitHub-native website improvements | Produce exact, reviewable metadata, selected copy or documentation changes; supported link and factual page edits only after safe adapters exist | **Core now:** one real approved, production-verified improvement                                                   |
+| Measurement and page memory        | Preserve source/approval/deployment receipts, GSC/GA4 observations, uncertainties, previous attempts and cooldowns                               | **Core now:** do not call before/after movement causal                                                             |
+| Protect                            | Monitor important acquisition pages, catch real regressions, prepare supported repairs and independently verify                                  | **Reuse and test as a separate paid offer:** do not make all of Protect a prerequisite for the first growth change |
+| Conversion integrity               | Detect broken critical signup/demo paths and missing conversion measurement where consented, using non-mutating checks                           | **Selective early expansion:** no live purchase or outreach side effects                                           |
+| AI-search discovery                | Observe relevant prompts, mentions/citations and resulting website opportunities where providers can supply reproducible evidence                | **Bounded experiment:** no guarantee of model citations or stable rankings                                         |
+| Content and decay recovery         | Improve existing pages, enforce history/cooldowns, and eventually create one sourced new page at a time                                          | **After repeat demand:** no content farm or unlimited generative output                                            |
+| Product-claim truth                | Prevent generated or edited website claims about plans, integrations and product features from being unsupported                                 | **Guardrail now; broad cross-system fact graph deferred**                                                          |
+| API/MCP                            | Expose small authorized research, opportunity, review and evidence-reading workflows to coding agents                                            | **Reuse existing MCP; additional platform work only for an active customer task**                                  |
 
 ### What the existing code already supplies
 
@@ -136,12 +136,12 @@ Protect's durable known-good production baselines, confirmed incidents and origi
 
 Playbook Media's products should help an independent founder compete without recreating the staffing and tool burden of a larger company. They can interoperate without merging their products or customers into one mandatory workflow.
 
-| Product | Primary responsibility | Boundary Relay must keep |
-| --- | --- | --- |
-| **Relay** | Identify organic/AI discovery opportunities, improve acquisition pages safely, protect important traffic paths, and measure observed outcomes | Own website growth decisions and verified web changes, not every marketing channel |
-| **Shots** | Produce product visuals, role-specific release kits, announcements, brand assets and social distribution | Shots owns release communication and creative production; Relay may request visuals or use approved links, not rebuild Launch |
-| **Verify and Warmbly** | Find and validate outbound prospects and operate consented outbound campaigns | Relay does not build a contact database, cold-email engine, or general CRM |
-| **Playbook Operator** | Potentially coordinate founder work across specialized products | Relay provides bounded API/MCP operations and does not become a general agent supervisor |
+| Product                | Primary responsibility                                                                                                                        | Boundary Relay must keep                                                                                                      |
+| ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| **Relay**              | Identify organic/AI discovery opportunities, improve acquisition pages safely, protect important traffic paths, and measure observed outcomes | Own website growth decisions and verified web changes, not every marketing channel                                            |
+| **Shots**              | Produce product visuals, role-specific release kits, announcements, brand assets and social distribution                                      | Shots owns release communication and creative production; Relay may request visuals or use approved links, not rebuild Launch |
+| **Verify and Warmbly** | Find and validate outbound prospects and operate consented outbound campaigns                                                                 | Relay does not build a contact database, cold-email engine, or general CRM                                                    |
+| **Playbook Operator**  | Potentially coordinate founder work across specialized products                                                                               | Relay provides bounded API/MCP operations and does not become a general agent supervisor                                      |
 
 A new integration release may be a **website growth opportunity** for Relay and a **release-communication opportunity** for Shots. They can exchange permitted facts or artifacts through small versioned interfaces if a real workflow warrants it. The fact that both can read GitHub does not justify two full release-orchestration systems.
 
@@ -151,14 +151,14 @@ The opportunity pipeline must distinguish **a finding**, **a plausible hypothesi
 
 ### Evidence and confidence
 
-| Evidence class | Can support | Cannot establish by itself |
-| --- | --- | --- |
-| First-party Search Console query/page/time data | Actual indexed search appearances, clicks, impressions, CTR and position observations within Search Console's limits | Buyer intent, conversion causality, or a guaranteed future ranking |
-| Consented GA4 / explicitly defined conversion events | Observed on-site behavior and qualifying conversion counts where tagging and coverage are sound | Whether an SEO edit caused a signup, or whether all users were tracked |
-| DataForSEO SERP/keyword/backlink research | A paid external view of demand and competition at a stated location, device and retrieval time | The website's actual traffic, the founder's buyer fit, or a complete competitive picture |
-| Technical site/CI checks | A reproducible response, indexability, metadata, redirect, rendering or supported accessibility/performance finding | Which commit caused it or its financial effect |
-| AI-search prompt/answer/citation samples | A specific model/provider response under repeatable prompts and observation conditions | Stable model preference, full market visibility, or the ability to force a citation |
-| Founder-supplied product facts | What the founder says is currently available and to whom, subject to review | Live feature availability to every account, region or rollout cohort without further proof |
+| Evidence class                                       | Can support                                                                                                          | Cannot establish by itself                                                                 |
+| ---------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| First-party Search Console query/page/time data      | Actual indexed search appearances, clicks, impressions, CTR and position observations within Search Console's limits | Buyer intent, conversion causality, or a guaranteed future ranking                         |
+| Consented GA4 / explicitly defined conversion events | Observed on-site behavior and qualifying conversion counts where tagging and coverage are sound                      | Whether an SEO edit caused a signup, or whether all users were tracked                     |
+| DataForSEO SERP/keyword/backlink research            | A paid external view of demand and competition at a stated location, device and retrieval time                       | The website's actual traffic, the founder's buyer fit, or a complete competitive picture   |
+| Technical site/CI checks                             | A reproducible response, indexability, metadata, redirect, rendering or supported accessibility/performance finding  | Which commit caused it or its financial effect                                             |
+| AI-search prompt/answer/citation samples             | A specific model/provider response under repeatable prompts and observation conditions                               | Stable model preference, full market visibility, or the ability to force a citation        |
+| Founder-supplied product facts                       | What the founder says is currently available and to whom, subject to review                                          | Live feature availability to every account, region or rollout cohort without further proof |
 
 Each recommended work item should make these fields inspectable: **source, property and page identity, query or rule, collection time and window, segmentation, baseline, observed value, evidence quality, the founder's audience, intended user action, proposed site change, expected technical postcondition, cost/effort, risk, permissions and missing facts**.
 
@@ -178,15 +178,15 @@ Only compare eligible recommendations after those gates. The UI can rank by expe
 
 ### Work classes and their first safe boundary
 
-| Class | First supported action | Higher-risk extension |
-| --- | --- | --- |
-| **Metadata and search snippet** | Review an existing literal title/description in a supported Next.js route, prepare exact diff and PR | Dynamic metadata, layout inheritance and broad templates without a source-to-render proof |
-| **Page copy and documentation** | Reuse existing narrow text/Markdown mechanisms and verify source-backed claims | Unrestricted rewriting, multi-file copy generation, automated translation or hidden legal claims |
-| **Indexability and technical regressions** | Reuse SEO rules and report exact status, noindex, canonical or redirect observations; repair only supported source-mapped types | Automatic edits to robots, headers, routing and complex infrastructure |
-| **Internal links and content decay** | Diagnose candidate pages, show source/context, prepare one approved change after a safe adapter is validated | Bulk sitewide link insertion or autonomous content refresh |
-| **New factual landing pages** | Recommend a page gap and show the source facts still needed | Create one reviewed page only after existing-page workflows and safe templates prove repeatable |
-| **AI-search opportunity** | Collect repeatable relevant samples and suggest source-backed on-site work | Claiming a guaranteed model citation or editing external model answers |
-| **Conversion and critical journeys** | Consented, safe read-only checks and alerts | Simulated signup or checkout that creates real customers, leads, charges or spam |
+| Class                                      | First supported action                                                                                                          | Higher-risk extension                                                                            |
+| ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| **Metadata and search snippet**            | Review an existing literal title/description in a supported Next.js route, prepare exact diff and PR                            | Dynamic metadata, layout inheritance and broad templates without a source-to-render proof        |
+| **Page copy and documentation**            | Reuse existing narrow text/Markdown mechanisms and verify source-backed claims                                                  | Unrestricted rewriting, multi-file copy generation, automated translation or hidden legal claims |
+| **Indexability and technical regressions** | Reuse SEO rules and report exact status, noindex, canonical or redirect observations; repair only supported source-mapped types | Automatic edits to robots, headers, routing and complex infrastructure                           |
+| **Internal links and content decay**       | Diagnose candidate pages, show source/context, prepare one approved change after a safe adapter is validated                    | Bulk sitewide link insertion or autonomous content refresh                                       |
+| **New factual landing pages**              | Recommend a page gap and show the source facts still needed                                                                     | Create one reviewed page only after existing-page workflows and safe templates prove repeatable  |
+| **AI-search opportunity**                  | Collect repeatable relevant samples and suggest source-backed on-site work                                                      | Claiming a guaranteed model citation or editing external model answers                           |
+| **Conversion and critical journeys**       | Consented, safe read-only checks and alerts                                                                                     | Simulated signup or checkout that creates real customers, leads, charges or spam                 |
 
 The first v1 release should not promise support for every row. Shipping a small, reliable title/description or existing-page copy edit is worth more than advertising arbitrary-code modification.
 
@@ -227,6 +227,7 @@ Record source and collection time, organization/site identity, provider costs, U
 Do **not** require a complete Product Reality Engine, generalized fact graph, CRM connector platform, external publishing adapters or an omnichannel execution bus before demonstrating this loop. Existing product-fact verification is a narrow safety check for claims made in a proposed website edit. Broader Sync and cross-system claim reconciliation are separate hypotheses whose RFCs remain available but **are not approved as the next automatic build sequence**.
 
 Maintain:
+
 - Tenant and project isolation, least-privilege source connections and explicit consent.
 - Exact-change approval and current-source checks; no silent auto-merge, deployment, billing change, customer message or marketing send.
 - Safe parsing and refusal paths for dynamic/ambiguous source, unsupported frameworks and unverified product claims.
