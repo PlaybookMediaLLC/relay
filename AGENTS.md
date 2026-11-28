@@ -198,7 +198,29 @@ OpenSEO also runs behind an Every App Gateway (`AUTH_MODE=everyapp`; how it work
   - **New despite a candidate**: anything you added where something similar existed, and why that candidate did not fit.
   - **Affected**: shared code you changed and the callers or features that depend on it.
   - **Checks**: what you ran and the result, and anything that failed or that you could not run, with the reason.
-- That report belongs in your reply, not the PR description, which keeps the `simple-issue-description` format ([Documentation audience](#documentation-audience)). Put reuse decisions the maintainer should weigh under its Extra context.
+- That report belongs in your reply, not the PR description, which keeps the `simple-issue-description` format ([Documentation audience](#documentation-audience)) plus the required `pr-video-evidence` verification summary block. Put reuse decisions the maintainer should weigh under its Extra context.
+
+## Mandatory narrated video evidence and independent review
+
+Every coding agent and implementation thread MUST automatically execute the `pr-video-evidence` skill (`.agents/skills/pr-video-evidence/SKILL.md`) before declaring implementation work complete or marking a pull request ready for review. This is a permanent, mandatory requirement for all pull requests — do not wait for the reviewer to ask for it.
+
+- **Independent engineering review before recording**: Every substantive implementation MUST undergo independent engineering review before generating the final narrated video. The implementing agent MUST NOT be the sole reviewer of its own work, and review-only subagents MUST NOT recursively initiate the full workflow.
+  - Core review team for Relay: `ponytail-review` (`.claude/skills/ponytail-review/SKILL.md`), `merge-ready` / `docs/maintainers/review-guidelines.md` (security, tenant scoping, billing fails closed, SQLite/Postgres parity), and `review-brief` / `code-review-graph` structural blast-radius review (falling back to targeted `rg` impact analysis when the graph is unavailable).
+  - Dispatch additional domain specialists according to affected functionality: UI states (`review-ui-states`), simplification (`review-simplify`), tests (`test-audit`), code quality (`deslop`), API/MCP/database parity, and billing/spend-ledger integrity.
+  - Consolidate findings into one review report, resolve all P0 and P1 blocking defects (and P2 defects unless explicitly accepted), and return corrections for independent re-review before marking review approved.
+- **Mandatory verification procedure**:
+  1. Inspect the original task, acceptance criteria, implementation, and affected functionality (including error states, validation, permissions, billing, and persistence).
+  2. Start the actual Relay application from the proposed implementation in an isolated environment with deterministic seeded data (`AUTH_MODE=local_noauth`, local D1, seeded fixtures, or `VITE_E2E_GROWTH_FIXTURES=1`). Never substitute a simulated mockup or bypass validation.
+  3. Execute all applicable unit, integration, contract, and end-to-end tests (`pnpm ci:check`, `pnpm test`, and applicable Playwright E2E suites).
+  4. Generate a narrated, visually annotated MP4 (`1920 × 1080`, `30 fps`, H.264 video, AAC audio, synchronized captions, visible cursor and click indicators, bounding-box highlights, restrained zoom, local Kokoro TTS default with optional approved cloud fallback) using `pnpm devx:video-evidence`. Keep engineering verification separate from the silent marketing video profile (`pnpm capture:product`).
+  5. Inspect the recording with `ffprobe` and representative frame review for correctness, completeness, readability, and audio-video synchronization before delivery.
+  6. Deliver the playable MP4 attachment and consolidated review report in the active review thread, and include the accessible video link and `pr-video-evidence` manifest block in the pull request description. Validate with `pnpm devx:verify-video-evidence`.
+  7. For backend/infrastructure changes without a UI, record narrated terminal/API/DB/test verification. For genuinely non-demonstrable changes, record an explicit `non-demonstrable` justification and equivalent verification artifacts — never silently skip verification.
+- **Evidence integrity and feedback loop**:
+  - Associate every recording with the repository, branch, exact 40-character commit SHA, PR number once assigned, capture timestamp, routes/scope, test environment, acceptance criteria, assertion results, and independent review verdict.
+  - Preserve raw footage, transcript, SRT/VTT captions, keyframes, and Playwright traces under `.pr-evidence/` (gitignored). Never commit binary recording artifacts to the repository, and never expose credentials, tokens, real financial data, or customer PII.
+  - When the reviewer annotates a video or submits review comments, inspect every marked frame and comment, convert feedback into concrete acceptance criteria, implement corrections, rerun independent reviews and automated verification, record an updated narrated video against the new commit SHA, attach it to the same thread and PR, and explicitly report which comments are addressed vs. outstanding.
+  - Never reuse a recording from an earlier commit after relevant changes. Missing, failed, incomplete, or stale evidence blocks readiness for review. Keep incomplete PRs in draft, report exact blockers honestly, never fabricate evidence, and never merge without explicit authorization.
 
 ## Plugin versions
 
@@ -214,7 +236,7 @@ OpenSEO also runs behind an Every App Gateway (`AUTH_MODE=everyapp`; how it work
 - `docs/` (except `docs/maintainers/`) and `web/content/docs/` are public, user-facing documentation. Write only material that helps users understand, use, or self-host the product.
 - Do not put internal working notes, content briefs, drafts, asset-sourcing notes, implementation logs, or agent handoffs in those directories.
 - Use `docs/maintainers/` for engineering decisions, development workflows, and maintenance notes that should be shared and versioned. This directory is tracked in Git but is not part of the user-facing documentation site. Create notes only when requested or useful for future maintenance; never include secrets.
-- Write PR descriptions in the `simple-issue-description` format, with no validation logs or per-file changelog. Continue using the dedicated papercut log for repository friction.
+- Write PR descriptions in the `simple-issue-description` format, plus the required `pr-video-evidence` verification summary block (no raw validation logs or per-file changelog). Continue using the dedicated papercut log for repository friction.
 
 ## Log papercuts
 
