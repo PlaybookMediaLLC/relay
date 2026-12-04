@@ -206,7 +206,7 @@ def main():
     semgrep_command = [str(semgrep), "scan", *config_args,
                        "--config", "security/configs/semgrep-local.yml", "--no-rewrite-rule-ids", "--metrics=off", "--disable-version-check",
                        "--jobs", "2", "--max-memory", "2048", "--json", "--output", str(private / "semgrep.json"),
-                       "--exclude", "security/reports", "--exclude", "**/node_modules", "--exclude", "**/dist", "."]
+                       "--exclude", "security/reports", "--exclude", "**/node_modules", "--exclude", "**/dist", "--exclude", "vendor/elmo", "."]
     semgrep_entry = {"name": "Semgrep", "version": None, "status": "blocked", "command": "semgrep scan --config <all pinned official javascript/typescript/python security directories> --config security/configs/semgrep-local.yml --no-rewrite-rule-ids --metrics=off --disable-version-check --jobs 2 --max-memory 2048 --json .",
                      "coverage": "Repository JS/TS/TSX/Python, including application, marketing, workers, tests, scripts and deployment code; generated/build/dependency output excluded.",
                      "limitations": []}

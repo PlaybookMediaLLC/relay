@@ -1,0 +1,4 @@
+[submodule "vendor/elmo"]
+	path = vendor/elmo
+	url = https://github.com/PlaybookMediaLLC/elmo.git
+	branch = main

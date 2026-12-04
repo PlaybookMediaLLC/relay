@@ -16,6 +16,8 @@ scan:
     # Build harness for an offline code-analysis scanner. It is never deployed,
     # and the scanner's own layer apt-installs on top of it as root.
     - ".oss-scanner"
+    # Pinned external Elmo submodule (separately deployed Node + Postgres service).
+    - "vendor/elmo"
   # Secret scanners own secret detection and redaction. Infrastructure output
   # never collects raw secret values.
   scanners:

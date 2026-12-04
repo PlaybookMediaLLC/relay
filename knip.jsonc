@@ -52,8 +52,10 @@
     "!.claude/**",
     // Fumadocs MDX output (generated, gitignored)
     "!.source/**",
+    // Pinned Playbook Elmo submodule (separately deployed Node + Postgres service)
+    "!vendor/elmo/**",
   ],
-  "ignore": ["drizzle/remote-d1.config.ts"],
+  "ignore": ["drizzle/remote-d1.config.ts", "vendor/elmo/**"],
   // GitHub CLI, used by deploy:prod; installed system-wide, not via npm
   "ignoreBinaries": ["gh"],
   // Disable Drizzle plugin - it tries to load drizzle/sqlite.config.ts which imports cloudflare:workers

@@ -10,6 +10,7 @@
     "dist",
     ".output",
     "web",
+    "vendor/elmo",
     "src/routeTree.gen.ts",
     "src/worker-configuration.d.ts",
     "scripts"
@@ -73,6 +74,17 @@
           {
             "group": ["@/db/d1", "@/db/d1/*", "@/db/pg", "@/db/pg/*"],
             "message": "Import the provider-aware `db` from \"@/db\", tables from \"@/db/schema\", and batched writes via \"@/db/runBatch\". Dialect-specific clients/schemas may only be imported by the seam files in src/db and src/lib/auth.ts, otherwise the code silently bypasses DATABASE_PROVIDER."
+          },
+          {
+            "group": [
+              "vendor/elmo",
+              "vendor/elmo/*",
+              "vendor/elmo/**",
+              "**/vendor/elmo",
+              "**/vendor/elmo/*",
+              "**/vendor/elmo/**"
+            ],
+            "message": "Do not import Elmo runtime modules from vendor/elmo into Relay. Elmo is a separately deployed Node + Postgres evidence service consumed over its read-only REST API (see docs/maintainers/ELMO-EVIDENCE-INTEGRATION.md)."
           }
         ]
       }
@@ -89,7 +101,24 @@
     {
       "files": ["src/db/**", "src/lib/auth.ts"],
       "rules": {
-        "eslint/no-restricted-imports": "off"
+        "eslint/no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "vendor/elmo",
+                  "vendor/elmo/*",
+                  "vendor/elmo/**",
+                  "**/vendor/elmo",
+                  "**/vendor/elmo/*",
+                  "**/vendor/elmo/**"
+                ],
+                "message": "Do not import Elmo runtime modules or database tables from vendor/elmo into Relay (see docs/maintainers/ELMO-EVIDENCE-INTEGRATION.md)."
+              }
+            ]
+          }
+        ]
       }
     }
   ]

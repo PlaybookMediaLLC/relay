@@ -22,3 +22,5 @@ security/reports/
 security/runs/
 # rewritten by `stripe apps upload` in its own format
 deploy/stripe-app/stripe-app.json
+# pinned Playbook Elmo source submodule (managed in PlaybookMediaLLC/elmo)
+vendor/elmo/
