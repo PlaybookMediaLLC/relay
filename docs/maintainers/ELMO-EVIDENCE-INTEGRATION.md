@@ -3,7 +3,7 @@
 **Owner:** Playbook Media LLC · **Source code:** [PlaybookMediaLLC/elmo](https://github.com/PlaybookMediaLLC/elmo) · **Product:** [Relay](../../README.md)  
 **Milestone:** [M20 — Elmo AI-search Evidence Service & Submodule Sync](https://github.com/PlaybookMediaLLC/relay/milestone/20)  
 **Related growth release:** [M14 — AI-search opportunity to reviewed website action](https://github.com/PlaybookMediaLLC/relay/milestone/14) and [#268](https://github.com/PlaybookMediaLLC/relay/issues/268)  
-**Status:** approved planning and GitHub issue breakdown. No deployment, API connection, real Elmo submodule or automatic source-update workflow is represented as completed by this document.
+**Status:** `vendor/elmo` submodule and local `Makefile` sync workflow are in place; deployment, API connection and automated update-PR bot remain open under M20 issues [#294](https://github.com/PlaybookMediaLLC/relay/issues/294)–[#300](https://github.com/PlaybookMediaLLC/relay/issues/300).
 
 ## Decision
 
@@ -108,6 +108,17 @@ The resulting commit needs:
 - MIT license attribution kept in the Elmo checkout and any redistributed binary artifacts.
 
 **The `branch = main` metadata does not make commits move automatically.** Git records the exact fork SHA. `git submodule update --remote vendor/elmo` changes the checkout's pointer locally; it must be committed to Relay to affect collaborators or deployments.
+
+### Local Makefile workflow
+
+Normal Relay builds and Cloudflare CI do not initialize `vendor/elmo` (keep clones lightweight with default `submodules: false`). When working on Elmo integration or reviewing upstream updates locally, use the root [`Makefile`](../../Makefile):
+
+- `make elmo-init` — run `git submodule update --init --recursive -- vendor/elmo` and register the `upstream` (`elmohq/elmo`) remote inside `vendor/elmo`.
+- `make elmo-status` — fetch fork and upstream refs and report the pinned gitlink SHA, local checkout SHA, and commit counts ahead on `PlaybookMediaLLC/elmo@main` and `elmohq/elmo@main`.
+- `make elmo-pull-upstream` — fetch `elmohq/elmo@main` and merge it (`--no-ff`, never force-resetting) onto a dated `sync/upstream-YYYY-MM-DD` review branch inside `vendor/elmo` so you can test and open a reviewed PR on `PlaybookMediaLLC/elmo`.
+- `make elmo-pull` — fetch `PlaybookMediaLLC/elmo@main`, advance `vendor/elmo` to the latest fork commit, and print a review summary (old/new SHA, compare link, commits, and high-risk areas touched) without auto-committing.
+- `make elmo-diff` — show commits and high-risk file changes between Relay's pinned gitlink SHA and the current `vendor/elmo` checkout.
+- `make elmo-verify` — verify `.gitmodules`, mode `160000` gitlink, MIT `LICENSE.md` attribution, and zero imports from `vendor/elmo` in Relay sources.
 
 ### Automatic update-PR bot (issue #294)
 
