@@ -13,3 +13,5 @@ paths-ignore:
   - .tanstack
   - "**/.tanstack"
   - security/reports
+  - vendor/elmo
+  - "vendor/elmo/**"

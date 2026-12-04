@@ -45,8 +45,10 @@
     "!.claude/**",
     // Fumadocs MDX output (generated, gitignored)
     "!.source/**",
+    // Pinned Playbook Elmo submodule (separately deployed Node + Postgres service)
+    "!vendor/elmo/**",
   ],
-  "ignore": ["drizzle/remote-d1.config.ts"],
+  "ignore": ["drizzle/remote-d1.config.ts", "vendor/elmo/**"],
   // An export also used in its own file, like a zod schema beside its
   // z.infer type, is not dead code.
   "ignoreExportsUsedInFile": true,

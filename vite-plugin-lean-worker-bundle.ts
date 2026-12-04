@@ -142,6 +142,12 @@ export function leanWorkerBundle(): Plugin {
       };
     },
     load(id) {
+      // playbook-seam: Elmo is a separately deployed Node + Postgres service (M20).
+      if (/(^|[\\/])vendor[\\/]elmo([\\/]|$)/.test(id)) {
+        this.error(
+          `[lean-worker-bundle] refusing to bundle "${id}" from vendor/elmo. Consume Elmo over its read-only REST API (docs/maintainers/ELMO-EVIDENCE-INTEGRATION.md).`,
+        );
+      }
       // zod v4's core/classic entrypoints re-export the full locales barrel
       // (`export * as locales from "../locales/index.js"`, every language,
       // ~208 kB) into the eager bundle. Zod's default English error map
