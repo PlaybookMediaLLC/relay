@@ -16,6 +16,9 @@ minimumReleaseAgeExclude:
   - "@cloudflare/build-output-utils@0.9.0"
   - "@cloudflare/codemods@0.4.2"
   - "@cloudflare/runtime-types@0.1.9"
+  # TEMPORARY (remove after 2026-12-08): cross-spawn 7.1.2 fixes critical
+  # GHSA-ghv9-86vm-4v8m and high GHSA-m6qr-m48x-3xhh (published 2026-11-29).
+  - "cross-spawn@7.1.2"
   # TEMPORARY (remove after 2026-10-01): DOMPurify security fix, GHSA-p98j-92pf-mc4p.
   - "dompurify@3.4.16"
   # TEMPORARY (remove after 2026-10-08): latest TanStack Start release
@@ -67,7 +70,10 @@ minimumReleaseAgeExclude:
 overrides:
   # Keep all MCP v1 consumers above the patched SDK floor.
   "@modelcontextprotocol/sdk@1": "^1.32.0"
-  "ws@8": "^8.21.0"
+  # GHSA-37g9-w4hg-h9qr (high) — memory exhaustion DoS via unbounded automatic pong responses
+  "ws@8": "^8.23.0"
+  # GHSA-ghv9-86vm-4v8m (critical), GHSA-m6qr-m48x-3xhh (high) — via everyapp>execa
+  "cross-spawn@7": "^7.1.2"
   # GHSA-7rv5-mrxv-xcr9, GHSA-wp97-x4hv-qvhp, GHSA-97r2-qh9m-474h — TanStack Start
   seroval: "^1.6.8"
   # GHSA-3f7j-7jwc-fxfj — via @trigger.dev/sdk host metrics and shadcn's dotenvx
@@ -81,12 +87,12 @@ overrides:
   brace-expansion: "^5.0.12"
   # GHSA-737v-mqg7-c878 — waiting on better-auth
   defu: "^6.1.5"
-  # GHSA-p98j-92pf-mc4p plus earlier XSS advisories — waiting on posthog-js
-  dompurify: "^3.4.17"
+  # GHSA-hrxw-jjj6-2g2j (high), GHSA-qm7q-q8h9-jg8q, GHSA-p98j-92pf-mc4p — waiting on posthog-js
+  dompurify: "^3.5.0"
   # GHSA-v2hh-gcrm-f6hx, GHSA-7p8r-x3mc-p8w7, GHSA-4c8g-83qw-93j6 — waiting on @modelcontextprotocol/sdk
   fast-uri: "^3.1.9"
-  # 9 advisories incl. GHSA-88fw-hqm2-52qc (CORS) — waiting on @modelcontextprotocol/sdk
-  hono: "^4.13.11"
+  # GHSA-4m76-xfj5-7975, GHSA-h7mg-cq63-vhpq, GHSA-46wx-v44x-9hh2, GHSA-4h7h-rv7c-7m2v, GHSA-3gg2-335m-rxc6 — waiting on @modelcontextprotocol/sdk
+  hono: "^4.13.16"
   # GHSA-mwp4-54f8-5fhr plus September 2026 subnet/classification fixes
   ip-address: "^10.7.4"
   # GHSA-5p4m-2wfm-xmqj — waiting on @tanstack/start-plugin-core
@@ -95,8 +101,8 @@ overrides:
   launch-editor: "^2.14.2"
   # GHSA-qx2v-qp2m-jg93, GHSA-r28c-9q8g-f849 — waiting on vite
   postcss: "^8.5.23"
-  # GHSA-q8mj-m7cp-5q26 — waiting on @modelcontextprotocol/sdk
-  qs: "^6.16.0"
+  # GHSA-6pq8-jhm2-2vcw, GHSA-q8mj-m7cp-5q26 — waiting on @modelcontextprotocol/sdk
+  qs: "^6.16.1"
   # GHSA-w7jw-789q-3m8p — waiting on @tanstack/devtools-vite
   shell-quote: "^1.11.0"
   # GHSA-v3rj-xjv7-4jmq — waiting on knip
@@ -109,7 +115,7 @@ overrides:
   "miniflare>sharp": "0.35.5"
   # September 2026 advisories: keep these fixes within each supported major.
   "@ai-sdk/provider-utils@4": "^4.0.33"
-  "@hono/node-server@1": "^1.19.15"
+  "@hono/node-server@1": "^1.19.18"
   "body-parser@2": "^2.4.0"
   browserslist: "^4.28.7"
   baseline-browser-mapping: "^2.11.0"
