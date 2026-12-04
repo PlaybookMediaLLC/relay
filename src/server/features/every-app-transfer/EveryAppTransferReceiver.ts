@@ -351,15 +351,14 @@ async function handleTransferRequest(request: Request): Promise<Response> {
   if (!transfer.activeAt) return badRequest("Move not started");
   await markActive(transfer);
   if (fileKey !== null) return receiveFile(fileKey, request);
-  switch (command?.command) {
+  if (!command) return badRequest("Invalid command");
+  switch (command.command) {
     case "rows":
       return receiveRows(transfer, command);
     case "chat":
       return receiveChat(command);
     case "finish":
       return finish(transfer);
-    default:
-      return badRequest("Invalid command");
   }
 }
 

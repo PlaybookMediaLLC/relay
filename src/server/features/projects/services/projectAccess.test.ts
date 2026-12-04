@@ -7,6 +7,7 @@ import { TeamAccessRepository } from "@/server/auth/repositories/TeamAccessRepos
 import {
   resolveTeamAccess,
   setInvitationAccess,
+  setTeamMemberAccess,
 } from "@/server/auth/team-access";
 import { getAccessibleProject, listProjects } from "./projects";
 
@@ -48,6 +49,7 @@ beforeEach(() => {
   state.database = new DatabaseSync(":memory:");
   state.database.exec(`
     PRAGMA foreign_keys = ON;
+    CREATE TABLE user (id text PRIMARY KEY);
     CREATE TABLE projects (id text PRIMARY KEY, organization_id text NOT NULL, name text NOT NULL, brand_name text, domain text, location_code integer NOT NULL DEFAULT 2840, language_code text NOT NULL DEFAULT 'en', created_at text NOT NULL DEFAULT '2026-01-01', archived_at text, ai_research_keywords text, indexnow_key text);
     CREATE TABLE member (id text PRIMARY KEY, organization_id text NOT NULL, user_id text NOT NULL, role text NOT NULL);
     CREATE TABLE invitation (id text PRIMARY KEY, organization_id text NOT NULL, role text);
@@ -56,7 +58,7 @@ beforeEach(() => {
     INSERT INTO invitation VALUES ('inv-pat', 'org-a', 'admin');
   `);
   state.database.exec(
-    readFileSync("drizzle/sqlite/0075_member_projects.sql", "utf8"),
+    readFileSync("drizzle/sqlite/0112_upstream_20261204.sql", "utf8"), // playbook-seam: upstream migrations arrive as one file
   );
 });
 
@@ -102,5 +104,26 @@ describe("project access", () => {
     await expect(resolveTeamAccess("org-a", ["other"])).rejects.toMatchObject({
       code: "VALIDATION_ERROR",
     });
+  });
+
+  it("keeps the approver role when changing a member's picked projects", async () => {
+    state.database?.exec(
+      `UPDATE member SET role = 'admin,approver' WHERE id = 'm-pat'`,
+    );
+    await setTeamMemberAccess(
+      {
+        organizationId: "org-a",
+        userId: "admin",
+        userEmail: "admin@example.com",
+        emailVerified: true,
+        role: "admin",
+      },
+      "m-pat",
+      ["acme"],
+    );
+    const updated = state.database
+      ?.prepare(`SELECT role FROM member WHERE id = 'm-pat'`)
+      .get();
+    expect(updated).toEqual({ role: "member,approver" });
   });
 });

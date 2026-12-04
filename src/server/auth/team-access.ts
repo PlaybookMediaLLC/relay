@@ -70,11 +70,7 @@ export async function setTeamMemberAccess(
   }
   const access = await resolveTeamAccess(context.organizationId, projectIds);
   const role = withApproverRole(access.role, hasApproverRole(target.role)); // playbook-seam: keep PR approval when changing project access
-  await TeamAccessRepository.setMemberAccess(
-    memberId,
-    role,
-    access.projectIds,
-  );
+  await TeamAccessRepository.setMemberAccess(memberId, role, access.projectIds);
 }
 
 function groupById(rows: { id: string; projectId: string }[]) {

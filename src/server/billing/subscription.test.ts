@@ -60,6 +60,12 @@ vi.mock("@/server/email/onboarding-drip", () => ({
   sendCreditsExhaustedEvent: vi.fn(),
 }));
 
+// playbook-seam: spend ledger writes are tested in spendLedger.test.ts; avoid
+// dynamically importing all DB schemas inside this unit test's fake timers.
+vi.mock("@/server/billing/spendLedger", () => ({
+  recordSettlement: vi.fn(),
+}));
+
 import { captureServerEvent } from "@/server/lib/posthog";
 import { sendCreditsExhaustedEvent } from "@/server/email/onboarding-drip";
 import { AUTUMN_TRACK_RETRY_OPTIONS } from "@/server/billing/autumn";

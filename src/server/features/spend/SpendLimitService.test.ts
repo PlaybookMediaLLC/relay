@@ -92,4 +92,8 @@ it("counts this month's real cost, or the estimate until it settles", async () =
       { feature: "keyword_research", committed: 25 },
     ]),
   );
+  // A picked-projects member cannot read organization-wide spend (which names every project).
+  await expect(
+    SpendLimitService.organization({ ...owner, role: "member" }),
+  ).rejects.toMatchObject({ code: "FORBIDDEN" });
 });

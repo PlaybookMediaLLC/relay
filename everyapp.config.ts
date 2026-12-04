@@ -91,10 +91,11 @@ export default {
     },
     // SAM checks each chat turn against it, so removing someone from the
     // organization also ends a chat they already had open
-    // (src/middleware/ensure-user/everyApp.ts).
+    // (src/middleware/ensure-user/everyApp.ts). A move from a self-hosted
+    // OpenSEO also matches each person there to the member with the same email.
     members: {
       access: "read",
-      why: "Ends an open SAM chat when its person is removed from the organization.",
+      why: "Ends an open SAM chat when its person is removed from the organization, and keeps chats and work matched by email when moving a self-hosted OpenSEO here.",
     },
     // The gateway holds the Google client and each member's connection to
     // OpenSEO, made from OpenSEO's Connect button; Search Console and GA4
@@ -102,12 +103,6 @@ export default {
     // google/gatewayGoogle.ts). Google's own scopes, read only; the gateway
     // adds the identity scopes and refuses a token carrying more. Without
     // a Google client the Google cards say so.
-    // A move from a self-hosted OpenSEO matches each person there to the
-    // member with the same email.
-    members: {
-      access: "read",
-      why: "Moving a self-hosted OpenSEO here keeps each person's chats and work with the member who has the same email.",
-    },
     "google-workspace": {
       scopes: ["webmasters.readonly", "analytics.readonly"],
       why: "Search Console and GA4 reads for your sites, with the Google account you connect in OpenSEO.",

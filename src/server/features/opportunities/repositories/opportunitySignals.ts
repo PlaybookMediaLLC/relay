@@ -8,6 +8,7 @@ import {
   inArray,
   sum,
 } from "drizzle-orm";
+import { AuditStatus } from "@/shared/audit-status";
 import { db } from "@/db";
 import {
   auditAccessibilityResults,
@@ -85,7 +86,7 @@ async function latestAudit(
     .where(
       and(
         eq(audits.projectId, projectId),
-        eq(audits.status, "completed"),
+        eq(audits.status, AuditStatus.Completed),
         gte(audits.completedAt, since),
       ),
     )

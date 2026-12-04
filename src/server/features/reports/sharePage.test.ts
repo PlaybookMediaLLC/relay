@@ -102,7 +102,9 @@ describe("renderSharePage", () => {
         logoDataUrl: LOGO,
         isPaying,
       });
-      const $ = load(await (await renderSharePage(TOKEN, request())).text());
+      const $ = load(
+        await (await renderSharePage(TOKEN, request(), NONCE)).text(),
+      );
       expect($("header img.logo").attr("src")).toBe(LOGO);
       expect($("header img.logo").attr("alt")).toBe("Acme");
       // On body: the page's own :root colors come after this style.
@@ -124,7 +126,7 @@ describe("renderSharePage", () => {
       logoDataUrl: "data:image/svg+xml;base64,PHN2Zy8+",
       isPaying: true,
     });
-    const html = await (await renderSharePage(TOKEN, request())).text();
+    const html = await (await renderSharePage(TOKEN, request(), NONCE)).text();
     expect(html).not.toContain("data:image/svg");
     expect(html).toContain("Made with OpenSEO");
   });

@@ -37,8 +37,8 @@ afterAll(async () => {
   await database.close();
 });
 beforeEach(() => {
-  vi.mocked(listProjects).mockImplementation(async (organizationId) =>
-    (projectsOf.get(organizationId) ?? []).map((id) => ({
+  vi.mocked(listProjects).mockImplementation(async (access) =>
+    (projectsOf.get(access.organizationId) ?? []).map((id) => ({
       id,
       name: `site ${id.slice(0, 4)}`,
       brandName: null,
@@ -102,7 +102,11 @@ it("summarizes each project from its own opportunities, experiments and spend", 
     idempotencyKey: crypto.randomUUID(),
     createdAt: new Date().toISOString(),
   });
-  const portfolio = await PortfolioService.summary({ organizationId });
+  const portfolio = await PortfolioService.summary({
+    organizationId,
+    userId: "u1",
+    role: "owner",
+  });
   expect(portfolio.committed).toBe(25);
   expect(portfolio.clients).toEqual([]);
   expect(portfolio.projects).toEqual([
@@ -148,7 +152,11 @@ it("compares stored Search Console totals and marks a project whose dates differ
         ? { connected: true, cached: null }
         : stored(projectId === "current" ? "2026-10-19" : "2026-10-18"),
   );
-  const { projects } = await PortfolioService.summary({ organizationId });
+  const { projects } = await PortfolioService.summary({
+    organizationId,
+    userId: "u1",
+    role: "owner",
+  });
   expect(projects.map((project) => project.search)).toEqual([
     expect.objectContaining({
       status: "loaded",
@@ -172,9 +180,13 @@ it("shows a client's summary to its agency only while the client's owner allows 
   );
   const clientOwner = await join(client.organizationId, "owner");
   const clientsOf = async () =>
-    (await PortfolioService.summary(agency)).clients.map(
-      (row) => row.organizationId,
-    );
+    (
+      await PortfolioService.summary({
+        organizationId: agency.organizationId,
+        userId: agencyOwner.userId,
+        role: agencyOwner.role,
+      })
+    ).clients.map((row) => row.organizationId);
 
   const { linkId } = await AgencyLinkService.request(agencyOwner, {
     clientOrganizationId: client.organizationId,
@@ -195,7 +207,15 @@ it("shows a client's summary to its agency only while the client's owner allows 
   ).rejects.toMatchObject({ code: "NOT_FOUND" });
   await AgencyLinkService.accept(clientOwner, { linkId });
   expect(await clientsOf()).toEqual([client.organizationId]);
-  expect((await PortfolioService.summary(client)).clients).toEqual([]);
+  expect(
+    (
+      await PortfolioService.summary({
+        organizationId: client.organizationId,
+        userId: clientOwner.userId,
+        role: clientOwner.role,
+      })
+    ).clients,
+  ).toEqual([]);
 
   await AgencyLinkService.end(clientOwner, { linkId });
   expect(await clientsOf()).toEqual([]);

@@ -32,7 +32,6 @@
     "pdfmake": "^0.3.14",
     "react": "^19.3.0",
     "react-dom": "^19.3.0",
-    "@radix-ui/react-popover": "^1.1.15",
     "remark-gfm": "^4.0.1",
     "remark-parse": "^11.0.0",
     "tldts": "^7.4.21",

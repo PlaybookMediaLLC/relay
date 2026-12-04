@@ -22,6 +22,7 @@ const canManage = (context: OpportunityContext) =>
   hasOrgPermission(context.role, { billing: ["manage"] });
 
 async function organization(context: OpportunityContext) {
+  requireOrgPermission(context, { project: ["accessAll"] });
   return {
     ...(await organizationSpend(context.organizationId)),
     canManage: canManage(context),

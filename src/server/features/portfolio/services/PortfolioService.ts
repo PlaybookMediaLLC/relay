@@ -1,3 +1,4 @@
+import { hasOrgPermission } from "@/lib/org-permissions";
 import type { EnsuredUserContext } from "@/middleware/ensure-user/types";
 import { organizationSpend } from "@/server/billing/spendQueries";
 import { DashboardSiteService } from "@/server/features/dashboard/services/DashboardSiteService";
@@ -10,7 +11,10 @@ import type {
 } from "@/types/schemas/portfolio";
 import { PortfolioRepository } from "../repositories/PortfolioRepository";
 
-type PortfolioContext = Pick<EnsuredUserContext, "organizationId">;
+type PortfolioContext = Pick<
+  EnsuredUserContext,
+  "organizationId" | "userId" | "role"
+>;
 
 const NO_EXPERIMENTS = {
   encouraging: 0,
@@ -46,10 +50,11 @@ async function searchTotals(
 
 /** RFC-0007 6.1: one row per active project, from what each project has. */
 async function organizationSummary(
-  organizationId: string,
+  access: PortfolioContext,
 ): Promise<OrganizationSummary> {
+  const { organizationId } = access;
   const [projects, opportunityRows, experiments, spend] = await Promise.all([
-    listProjects(organizationId),
+    listProjects(access),
     PortfolioRepository.openOpportunityCounts(organizationId),
     ExperimentRepository.labelCountsForOrganization(organizationId),
     organizationSpend(organizationId),
@@ -108,15 +113,24 @@ async function organizationSummary(
  * accepted it as their agency (RFC-0007 6.6). Read-only for every member.
  */
 async function summary(context: PortfolioContext): Promise<Portfolio> {
+  const canViewAllProjects = hasOrgPermission(context.role, {
+    project: ["accessAll"],
+  });
   const [own, clients] = await Promise.all([
-    organizationSummary(context.organizationId),
-    PortfolioRepository.activeClients(context.organizationId),
+    organizationSummary(context),
+    canViewAllProjects
+      ? PortfolioRepository.activeClients(context.organizationId)
+      : Promise.resolve([]),
   ]);
   return {
     ...own,
     clients: await Promise.all(
       clients.map(async (client) => ({
-        ...(await organizationSummary(client.organizationId)),
+        ...(await organizationSummary({
+          organizationId: client.organizationId,
+          userId: context.userId,
+          role: "admin",
+        })),
         linkId: client.linkId,
         organizationName: client.organizationName,
       })),

@@ -32,6 +32,8 @@ const configLabel = (config: Config) =>
     ? `${config.domain} · ${formatLocationLabel(config.locationName, 2)}`
     : config.domain;
 
+const EMPTY_ARGUMENTS: Record<string, unknown> = {};
+
 /** A tracker's latest positions, read-only, in the app's own table. */
 export function RankTrackerWidget({
   host,
@@ -43,7 +45,7 @@ export function RankTrackerWidget({
   // The first call lists the project's trackers; keep the list to switch
   // between them once one is open.
   const [configs] = useState(data.configs ?? []);
-  const input = host.snapshot!.context.arguments;
+  const input = host.snapshot?.context.arguments ?? EMPTY_ARGUMENTS;
   const open = (trackerId: string) =>
     host.call({
       tool: WidgetTool.RankTracker,

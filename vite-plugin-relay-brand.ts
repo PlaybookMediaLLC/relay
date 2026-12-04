@@ -207,10 +207,14 @@ import type { Plugin } from "vite";
  *   skip reason.
  * - websiteResearch.ts and LocalSeoService.test.ts: fork lines push these
  *   upstream files past the line limits, so they carry a max-lines exemption.
- * - site-audit-tools.test.ts, stripe-projects/handler.test.ts and
- *   web/tests/subscribe.test.ts: the fork's URL policy blocks a host with no
- *   public address, upstream migrations arrive as one file, and the newsletter
- *   form also passes Turnstile.
+ * - site-audit-tools.test.ts, stripe-projects/handler.test.ts,
+ *   projectAccess.test.ts and web/tests/subscribe.test.ts: the fork's URL
+ *   policy blocks a host with no public address, upstream migrations arrive as
+ *   one file, and the newsletter form also passes Turnstile.
+ * - src/server/auth/team-access.ts: changing a member's picked projects keeps
+ *   their PR approver role.
+ * - src/server/billing/subscription.test.ts: stubs recordSettlement so fake
+ *   timers do not load all DB schemas dynamically.
  */
 const RELAY = "https://relay.playbookmedia.io";
 

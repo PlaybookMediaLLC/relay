@@ -198,10 +198,10 @@ describe("Google connection MCP tools", () => {
   it.each(setters)(
     "rejects a $provider project outside the credential organization without changing or auditing it",
     async ({ call, set }) => {
-      mocks.getProjectForOrganization.mockResolvedValueOnce(null);
+      mocks.getAccessibleProject.mockResolvedValueOnce(null);
 
       await expect(call(toolContext)).rejects.toMatchObject({
-        code: "FORBIDDEN",
+        code: "NOT_FOUND",
       });
       expect(set).not.toHaveBeenCalled();
       expect(
