@@ -37,3 +37,5 @@ overrides:
   "miniflare>sharp": "0.35.5"
   # GHSA-7rv5-mrxv-xcr9, GHSA-wp97-x4hv-qvhp, GHSA-97r2-qh9m-474h.
   seroval: "^1.6.8"
+  # GHSA-37g9-w4hg-h9qr (high) — via @cloudflare/vite-plugin>ws
+  "ws@8": "^8.23.0"

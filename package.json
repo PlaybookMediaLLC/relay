@@ -130,7 +130,7 @@
     "cn": "^0.3.0",
     "country-flag-icons": "^1.6.20",
     "drizzle-orm": "^0.45.2",
-    "fast-xml-parser": "^5.4.1",
+    "fast-xml-parser": "^5.12.1",
     "fumadocs-core": "^16.16.2",
     "fumadocs-mdx": "^13.0.8",
     "fumadocs-ui": "^16.16.2",

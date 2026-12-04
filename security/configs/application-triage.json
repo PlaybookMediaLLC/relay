@@ -1840,7 +1840,7 @@
     "rule": "dangerous-subprocess-use-audit",
     "path": "security/scanners/infrastructure.py",
     "line": 50,
-    "sha256": "86c6482fd84d6bab8513a26da90598ec35341159830d477323d4c0f5d7a7a7c3",
+    "sha256": "5970e2f12176a72790c09a8eb1734db9e04a51692171fd5f1b05f5bcb30edcbd",
     "assessment": {
       "status": "false_positive",
       "confidence": "high",
@@ -1851,7 +1851,8 @@
       "verification": [
         "2026-10-25: source-to-sink review; decision bound to exact source-file SHA-256.",
         "2026-10-25: repeated all 18 official Python security rule directories after generated-output exclusion changed to security/(reports|runs); same reviewed subprocess audit match, no scan errors.",
-        "2026-10-26: re-reviewed after the Semgrep partial-parse and Checkov terraform_plan changes; the subprocess calls are unchanged."
+        "2026-10-26: re-reviewed after the Semgrep partial-parse and Checkov terraform_plan changes; the subprocess calls are unchanged.",
+        "2026-12-04: re-reviewed after excluding vendor/elmo from Semgrep/Checkov scanner args in PR #305; subprocess calls are unchanged."
       ]
     }
   },
@@ -2004,7 +2005,7 @@
     "rule": "dangerous-subprocess-use-audit",
     "path": "security/scanners/application.py",
     "line": 192,
-    "sha256": "d9266284db0217c792cb6702649a2ab9b4afeef4bc4b247bca880db09e43f313",
+    "sha256": "84896a49785625d5c0468c69a57591b383cee4661dba45d7dae98e5f7e867ca5",
     "assessment": {
       "status": "false_positive",
       "confidence": "high",
@@ -2014,7 +2015,8 @@
       "recommendation": "Retain the existing control; re-review when the source changes.",
       "verification": [
         "2026-10-25: source-to-sink review; decision bound to exact source-file SHA-256.",
-        "2026-10-26: re-reviewed after the Semgrep partial-parse and Checkov terraform_plan changes; the subprocess calls are unchanged."
+        "2026-10-26: re-reviewed after the Semgrep partial-parse and Checkov terraform_plan changes; the subprocess calls are unchanged.",
+        "2026-12-04: re-reviewed after excluding vendor/elmo from Semgrep/Checkov scanner args in PR #305; subprocess calls are unchanged."
       ]
     }
   },
@@ -2023,7 +2025,7 @@
     "rule": "dangerous-subprocess-use-audit",
     "path": "security/scanners/application.py",
     "line": 214,
-    "sha256": "d9266284db0217c792cb6702649a2ab9b4afeef4bc4b247bca880db09e43f313",
+    "sha256": "84896a49785625d5c0468c69a57591b383cee4661dba45d7dae98e5f7e867ca5",
     "assessment": {
       "status": "false_positive",
       "confidence": "high",
@@ -2033,7 +2035,8 @@
       "recommendation": "Retain the existing control; re-review when the source changes.",
       "verification": [
         "2026-10-25: source-to-sink review; decision bound to exact source-file SHA-256.",
-        "2026-10-26: re-reviewed after the Semgrep partial-parse and Checkov terraform_plan changes; the subprocess calls are unchanged."
+        "2026-10-26: re-reviewed after the Semgrep partial-parse and Checkov terraform_plan changes; the subprocess calls are unchanged.",
+        "2026-12-04: re-reviewed after excluding vendor/elmo from Semgrep/Checkov scanner args in PR #305; subprocess calls are unchanged."
       ]
     }
   },
@@ -2042,7 +2045,7 @@
     "rule": "dangerous-subprocess-use-tainted-env-args",
     "path": "security/scanners/application.py",
     "line": 214,
-    "sha256": "d9266284db0217c792cb6702649a2ab9b4afeef4bc4b247bca880db09e43f313",
+    "sha256": "84896a49785625d5c0468c69a57591b383cee4661dba45d7dae98e5f7e867ca5",
     "assessment": {
       "status": "false_positive",
       "confidence": "high",
@@ -2052,7 +2055,8 @@
       "recommendation": "Retain the existing control; re-review when the source changes.",
       "verification": [
         "2026-10-25: source-to-sink review; decision bound to exact source-file SHA-256.",
-        "2026-10-26: re-reviewed after the Semgrep partial-parse and Checkov terraform_plan changes; the subprocess calls are unchanged."
+        "2026-10-26: re-reviewed after the Semgrep partial-parse and Checkov terraform_plan changes; the subprocess calls are unchanged.",
+        "2026-12-04: re-reviewed after excluding vendor/elmo from Semgrep/Checkov scanner args in PR #305; subprocess calls are unchanged."
       ]
     }
   },
@@ -2061,7 +2065,7 @@
     "rule": "dangerous-subprocess-use-audit",
     "path": "security/scanners/application.py",
     "line": 233,
-    "sha256": "d9266284db0217c792cb6702649a2ab9b4afeef4bc4b247bca880db09e43f313",
+    "sha256": "84896a49785625d5c0468c69a57591b383cee4661dba45d7dae98e5f7e867ca5",
     "assessment": {
       "status": "false_positive",
       "confidence": "high",
@@ -2071,7 +2075,8 @@
       "recommendation": "Retain the existing control; re-review when the source changes.",
       "verification": [
         "2026-10-25: source-to-sink review; decision bound to exact source-file SHA-256.",
-        "2026-10-26: re-reviewed after the Semgrep partial-parse and Checkov terraform_plan changes; the subprocess calls are unchanged."
+        "2026-10-26: re-reviewed after the Semgrep partial-parse and Checkov terraform_plan changes; the subprocess calls are unchanged.",
+        "2026-12-04: re-reviewed after excluding vendor/elmo from Semgrep/Checkov scanner args in PR #305; subprocess calls are unchanged."
       ]
     }
   },
@@ -2080,7 +2085,7 @@
     "rule": "dangerous-subprocess-use-tainted-env-args",
     "path": "security/scanners/application.py",
     "line": 233,
-    "sha256": "d9266284db0217c792cb6702649a2ab9b4afeef4bc4b247bca880db09e43f313",
+    "sha256": "84896a49785625d5c0468c69a57591b383cee4661dba45d7dae98e5f7e867ca5",
     "assessment": {
       "status": "false_positive",
       "confidence": "high",
@@ -2090,7 +2095,8 @@
       "recommendation": "Retain the existing control; re-review when the source changes.",
       "verification": [
         "2026-10-25: source-to-sink review; decision bound to exact source-file SHA-256.",
-        "2026-10-26: re-reviewed after the Semgrep partial-parse and Checkov terraform_plan changes; the subprocess calls are unchanged."
+        "2026-10-26: re-reviewed after the Semgrep partial-parse and Checkov terraform_plan changes; the subprocess calls are unchanged.",
+        "2026-12-04: re-reviewed after excluding vendor/elmo from Semgrep/Checkov scanner args in PR #305; subprocess calls are unchanged."
       ]
     }
   },
