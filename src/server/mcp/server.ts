@@ -135,7 +135,7 @@ import {
 } from "@/server/mcp/tools/growth-tools"; // playbook-seam
 import { registerWidgetResource } from "@/server/mcp/widget-resource";
 import { rememberWidgetResult } from "@/server/mcp/widget-results";
-import { WidgetTool } from "@/shared/mcp-contracts";
+import { MCP_WIDGET_TOOLS } from "@/shared/mcp-contracts";
 import {
   showSearchConsolePerformanceTool,
   showSerpResultsTool,
@@ -168,7 +168,7 @@ export type OpenSeoToolDefinition<Input extends ToolSchema> = {
   ) => CallToolResult | Promise<CallToolResult>;
 };
 
-const widgetToolName = z.enum(WidgetTool);
+const widgetToolName = z.enum(MCP_WIDGET_TOOLS);
 
 type ToolSchemas = {
   // Handed to the SDK, which converts them to JSON Schema for tools/list.

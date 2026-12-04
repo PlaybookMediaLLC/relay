@@ -5,6 +5,7 @@ import { googleConnectionOptions } from "@/client/features/integrations/googlePr
 import { createFileRoute } from "@tanstack/react-router";
 import { GoogleConnectionCard } from "@/client/features/integrations/GoogleConnectionCard";
 import { CrawlerAccessSettings } from "@/client/features/settings/CrawlerAccessSettings";
+import { EmbedSettings } from "@/client/features/embeds/EmbedSettings";
 import { IndexNowSettings } from "@/client/features/settings/IndexNowSettings";
 import { usesBetterAuthClient } from "@/lib/auth-mode"; // playbook-seam
 
@@ -47,6 +48,8 @@ function ProjectIntegrationsRoute() {
           <PublishingApproversCard projectId={projectId} />
         ) : null}
       </section>
+
+      <EmbedSettings projectId={projectId} />
       <IndexNowSettings projectId={projectId} />
 
       <CrawlerAccessSettings projectId={projectId} />

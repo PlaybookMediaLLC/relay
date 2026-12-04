@@ -49,6 +49,7 @@ import {
   postRankCheckTasks,
 } from "@/server/lib/dataforseo/serp";
 import { fetchLighthouseResult } from "@/server/lib/dataforseo/lighthouse";
+import { resolveGotoUrls } from "@/server/lib/dataforseo/appendix";
 import {
   fetchLlmAggregatedMetrics,
   fetchLlmCrossAggregatedMetrics,
@@ -241,6 +242,14 @@ export function createDataforseoClient(customer: BillingCustomerContext) {
         dataforseoPricing.serp.rankCheckTaskPost,
         "rank_tracking",
       ),
+      // Replaces a rank check's google.com/goto result URLs with the pages
+      // they lead to; billed per request of up to 100 URLs.
+      gotoUrls: meter(
+        customer,
+        resolveGotoUrls,
+        dataforseoPricing.serp.gotoUrls,
+        "rank_tracking",
+      ),
       local: meter(
         customer,
         fetchLocalSerp,
@@ -427,8 +436,8 @@ async function meterDataforseoCalls<T>(
         }
       }),
     ),
-    // Both holds of a split batch at once, so two finalizes that each retry
-    // after a timeout still fit the time a Worker gets after its response.
+    // Both holds of a split batch at once, so their finalizes share the time
+    // a Worker gets after its response.
     async () => {
       await Promise.all(
         holds.map((hold) =>

@@ -100,7 +100,7 @@ describe("AI visibility workflow", () => {
     expect(mocks.post).toHaveBeenCalledTimes(2);
     expect(mocks.steps).toHaveBeenCalledWith("post-1", {
       retries: { limit: 0, delay: "1 second" },
-      timeout: "2 minutes",
+      timeout: "5 minutes",
     });
     expect(mocks.collect).toHaveBeenCalledExactlyOnceWith(
       "run",
@@ -188,7 +188,7 @@ describe("AI visibility workflow", () => {
     );
     expect(mocks.steps).toHaveBeenCalledWith("repost-0-0", {
       retries: { limit: 0, delay: "1 second" },
-      timeout: "2 minutes",
+      timeout: "5 minutes",
     });
     expect(mocks.collect).toHaveBeenLastCalledWith(
       "run",
