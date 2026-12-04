@@ -33,9 +33,8 @@ import {
   fetchLocalSerp,
   postLocalSerpTasks,
   postRankCheckTasks,
-  postSerpReadTasks,
+  postSerpTask,
   SERP_ANALYSIS_DEPTH,
-  SERP_READS_PER_QUERY,
 } from "@/server/lib/dataforseo/serp";
 import { fetchLighthouseResult } from "@/server/lib/dataforseo/lighthouse";
 import { resolveGotoUrls } from "@/server/lib/dataforseo/appendix";
@@ -58,8 +57,7 @@ import {
   AI_RECORD_COST_USD,
 } from "@/shared/ai-visibility";
 import {
-  costPerRankCheckRead,
-  costPerSerpAtDepth,
+  costPerSerpRead,
   serpKeywordCostMultiplier,
 } from "@/shared/rank-tracking";
 
@@ -171,10 +169,13 @@ function backlinksUsd(rows: number) {
   return BACKLINKS_TASK_USD + rows * BACKLINKS_ROW_USD;
 }
 
-/** SERP endpoints bill per page of 10; a partial page is a full page. */
+/**
+ * One standard-queue organic SERP read with resolve_poisoned_results. SERP
+ * endpoints bill per page of 10; a partial page is a full page.
+ */
 function serpUsd(depth: number, keyword: string) {
   return (
-    costPerSerpAtDepth(Math.ceil(depth / 10) * 10) *
+    costPerSerpRead(Math.ceil(depth / 10) * 10) *
     serpKeywordCostMultiplier(keyword)
   );
 }
@@ -253,11 +254,10 @@ export const dataforseoPricing = {
   },
   serp: {
     // High priority (priority 2) doubles the standard-queue rate; finalUrls
-    // reads go on the standard queue.
-    readsTaskPost: priced(
-      postSerpReadTasks,
+    // searches go on the standard queue.
+    taskPost: priced(
+      postSerpTask,
       (input) =>
-        SERP_READS_PER_QUERY *
         (input.finalUrls ? 1 : 2) *
         serpUsd(
           clampSerpDepth(input.depth ?? SERP_ANALYSIS_DEPTH),
@@ -266,12 +266,7 @@ export const dataforseoPricing = {
     ),
     rankCheckTaskPost: priced(postRankCheckTasks, (input) =>
       input.tasks.reduce(
-        (sum, task) =>
-          sum +
-          costPerRankCheckRead(
-            Math.ceil(clampSerpDepth(input.depth) / 10) * 10,
-          ) *
-            serpKeywordCostMultiplier(task.keyword),
+        (sum, task) => sum + serpUsd(clampSerpDepth(input.depth), task.keyword),
         0,
       ),
     ),
