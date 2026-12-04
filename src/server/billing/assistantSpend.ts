@@ -1,3 +1,4 @@
+import { withPgClient } from "@/db";
 import { AppError } from "@/server/lib/errors";
 import { admitSpend } from "./spendAdmission";
 import { closeSpend, recordChargedSpend } from "./spendLedger";
@@ -52,20 +53,22 @@ export function recordTurnSpend(
   costUsd: number,
 ) {
   if (credits <= 0) return Promise.resolve();
-  return recordChargedSpend({
-    organizationId: ctx.project.organizationId,
-    projectId: ctx.project.id,
-    actor: ctx.row.userId,
-    feature: "agent",
-    provider: "openrouter",
-    credits,
-    costUsd,
-  });
+  return withPgClient(() =>
+    recordChargedSpend({
+      organizationId: ctx.project.organizationId,
+      projectId: ctx.project.id,
+      actor: ctx.row.userId,
+      feature: "agent",
+      provider: "openrouter",
+      credits,
+      costUsd,
+    }),
+  );
 }
 
 /** Ends the turn's reservation once its metering chain has settled. */
 export async function releaseTurn(id: string | null, billing: Promise<void>) {
   if (!id) return;
   await billing.catch(() => undefined);
-  await closeSpend(id, "released");
+  await withPgClient(() => closeSpend(id, "released"));
 }

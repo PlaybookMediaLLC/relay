@@ -1,7 +1,13 @@
 import { eq, inArray } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, expect, it, vi } from "vitest";
 import { db } from "@/db";
-import { auditEvents, member, spendLedger, user } from "@/db/schema";
+import {
+  auditEvents,
+  member,
+  spendLedger,
+  spendLimits,
+  user,
+} from "@/db/schema";
 import { DashboardSiteService } from "@/server/features/dashboard/services/DashboardSiteService";
 import { deployed } from "@/server/features/experiments/repositories/experimentTestFixtures";
 import { listProjects } from "@/server/features/projects/services/projects";
@@ -102,12 +108,21 @@ it("summarizes each project from its own opportunities, experiments and spend", 
     idempotencyKey: crypto.randomUUID(),
     createdAt: new Date().toISOString(),
   });
+  await db.insert(spendLimits).values({
+    id: crypto.randomUUID(),
+    organizationId,
+    projectId: null,
+    monthlyLimitCredits: 100,
+    updatedBy: "u1",
+    updatedAt: new Date().toISOString(),
+  });
   const portfolio = await PortfolioService.summary({
     organizationId,
     userId: "u1",
     role: "owner",
   });
   expect(portfolio.committed).toBe(25);
+  expect(portfolio.limit).toBe(100);
   expect(portfolio.clients).toEqual([]);
   // A restricted member with no picked projects sees 0 committed and no org limit.
   vi.mocked(listProjects).mockResolvedValueOnce([]);

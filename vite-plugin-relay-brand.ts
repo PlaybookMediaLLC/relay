@@ -181,9 +181,12 @@ import type { Plugin } from "vite";
  *   edition exports and binds the SEO check Workflow too.
  * - src/client/features/settings/DeleteAccountSettings.tsx: error copy is a
  *   lookup, not a switch with a default (switch-exhaustiveness-check).
- * - RankTrackingService.ts, SearchPerformanceParts.tsx, RankCheckWorkflow.ts
- *   and src/routes/_app/p/$projectId/saved.tsx: fork lines push these upstream
+ * - RankTrackingService.ts, RankCheckWorkflow.ts and
+ *   src/routes/_app/p/$projectId/saved.tsx: fork lines push these upstream
  *   files past the line limits, so they carry a max-lines exemption.
+ * - src/server/auth/team-access.ts and TeamAccessRepository.ts: keep the
+ *   approver role when changing project picks, and fence setMemberAccess on
+ *   organizationId + expectedRole so concurrent role edits throw CONFLICT.
  * - vite.config.ts: unit tests also run deploy/**\/*.test.ts.
  * - src/db/pg/retry.ts: each Postgres query and each transaction runs in a
  *   trace span (src/db/pg/querySpan.ts).

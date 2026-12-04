@@ -31,8 +31,8 @@ async function setMemberAccess(
   role: string,
   projectIds: string[],
 ): Promise<boolean> {
-  // Never demotes an owner, even one a concurrent transfer just made, and
-  // fences on expectedRole so concurrent approver changes aren't clobbered.
+  // playbook-seam: fence role + member_projects update on organizationId and expectedRole
+  // so concurrent approver or owner changes are never clobbered.
   const [updated] = await db
     .update(member)
     .set({ role })
