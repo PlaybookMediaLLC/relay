@@ -23,7 +23,6 @@ import {
   InputGroupInput,
 } from "@/client/components/ui/input-group";
 import { Skeleton } from "@/client/components/ui/skeleton";
-import { queryClient } from "@/client/tanstack-db";
 import { isHostedClientAuthMode } from "@/lib/auth-mode";
 import {
   useCanManageBilling,
@@ -37,7 +36,6 @@ import { ChangePlanButton } from "@/client/features/billing/PlanChange";
 import { BillingTabs } from "@/client/features/billing/BillingTabs";
 import { CreditsCard } from "@/client/features/billing/CreditsCard";
 import { parseTopUpAmount } from "@/client/features/billing/HostedBillingContentUtils";
-import { billingUsageQueryOptions } from "@/client/features/billing/useBillingUsage";
 import { useCreditBalance } from "@/client/features/billing/useCreditBalance";
 import {
   createBillingPortalSession,
@@ -69,11 +67,10 @@ export const Route = createFileRoute("/_app/billing")({
       throw notFound();
     }
   },
-  // Start both reads on link intent and on a full load alongside the session
-  // check, without holding up navigation.
+  // Start the billing account read on link intent; usage loads only when
+  // BillingTabs mounts for callers with full project access.
   loader: () => {
     prefetchBillingAccount();
-    void queryClient.prefetchQuery(billingUsageQueryOptions());
   },
   component: BillingPage,
 });

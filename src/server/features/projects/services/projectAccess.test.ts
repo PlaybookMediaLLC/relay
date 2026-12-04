@@ -126,4 +126,21 @@ describe("project access", () => {
       .get();
     expect(updated).toEqual({ role: "member,approver" });
   });
+
+  it("refuses to overwrite member_projects when role changed concurrently", async () => {
+    state.database?.exec(
+      `INSERT INTO member_projects VALUES ('m-pat', 'acme')`,
+    );
+    const updated = await TeamAccessRepository.setMemberAccess(
+      "org-a",
+      "m-pat",
+      "admin",
+      "member",
+      ["beta"],
+    );
+    expect(updated).toBe(false);
+    expect((await listProjects(pat)).map((project) => project.id)).toEqual([
+      "acme",
+    ]);
+  });
 });

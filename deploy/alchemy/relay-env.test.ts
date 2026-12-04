@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { ConfigProvider, Effect } from "effect";
 import { expect, it } from "vitest";
 import { relayObservability } from "./relay-env.ts";
@@ -40,4 +41,16 @@ it("stops the deploy on a sample rate outside 0 to 1", () => {
   expect(() =>
     deploy({ OTEL_ENABLED: "true", OTEL_SAMPLING_RATE: "2" }),
   ).toThrow(/OTEL_SAMPLING_RATE/);
+});
+
+it("keeps fork rate-limit namespaceIds disjoint from upstream alchemy.run.ts", () => {
+  const idsOf = (path: string) =>
+    [...readFileSync(path, "utf8").matchAll(/namespaceId:\s*(\d+)/g)].map(
+      (match) => Number(match[1]),
+    );
+  const upstream = idsOf("deploy/alchemy/alchemy.run.ts");
+  const fork = idsOf("deploy/alchemy/relay-env.ts");
+  expect(fork.length).toBeGreaterThan(0);
+  expect(new Set(fork).size).toBe(fork.length);
+  expect(fork.filter((id) => upstream.includes(id))).toEqual([]);
 });

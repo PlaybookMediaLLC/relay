@@ -109,6 +109,15 @@ it("summarizes each project from its own opportunities, experiments and spend", 
   });
   expect(portfolio.committed).toBe(25);
   expect(portfolio.clients).toEqual([]);
+  // A restricted member with no picked projects sees 0 committed and no org limit.
+  vi.mocked(listProjects).mockResolvedValueOnce([]);
+  const memberPortfolio = await PortfolioService.summary({
+    organizationId,
+    userId: "m1",
+    role: "member",
+  });
+  expect(memberPortfolio.committed).toBe(0);
+  expect(memberPortfolio.limit).toBeNull();
   expect(portfolio.projects).toEqual([
     expect.objectContaining({
       id: projectId,
@@ -207,6 +216,22 @@ it("shows a client's summary to its agency only while the client's owner allows 
   ).rejects.toMatchObject({ code: "NOT_FOUND" });
   await AgencyLinkService.accept(clientOwner, { linkId });
   expect(await clientsOf()).toEqual([client.organizationId]);
+  expect(
+    (
+      await PortfolioService.summary({
+        organizationId: agency.organizationId,
+        userId: "member-1",
+        role: "member",
+      })
+    ).clients,
+  ).toEqual([]);
+  expect(
+    await AgencyLinkService.list({
+      organizationId: agency.organizationId,
+      userId: "member-1",
+      role: "member",
+    }),
+  ).toEqual({ canManage: false, clients: [], agencies: [], candidates: [] });
   expect(
     (
       await PortfolioService.summary({

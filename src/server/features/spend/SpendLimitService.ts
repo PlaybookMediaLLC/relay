@@ -32,7 +32,15 @@ async function organization(context: OpportunityContext) {
 async function project(context: OpportunityContext, projectId: string) {
   await authorize(context, projectId);
   const periodMonth = periodOf(new Date());
-  const uses = await limitUse(context.organizationId, projectId, periodMonth);
+  const allUses = await limitUse(
+    context.organizationId,
+    projectId,
+    periodMonth,
+  );
+  // A picked-projects member cannot read org-wide spend totals or limits.
+  const uses = hasOrgPermission(context.role, { project: ["accessAll"] })
+    ? allUses
+    : allUses.filter((use) => use.scope === "project");
   const [spent] = await db
     .select({ credits: committedCredits })
     .from(spendLedger)

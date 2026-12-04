@@ -1,12 +1,13 @@
 import { sort } from "remeda";
 import type { EnsuredUserContext } from "@/middleware/ensure-user/types";
-import { ProjectRepository } from "@/server/features/projects/repositories/ProjectRepository";
+import { getAccessibleProject } from "@/server/features/projects/services/projects";
 import { readSerps } from "@/server/features/keywords/services/research/serpReads";
 import { dataforseoPricing } from "@/server/lib/dataforseo/pricing";
 import { SERP_ANALYSIS_DEPTH } from "@/server/lib/dataforseo/serp";
 import { AppError } from "@/server/lib/errors";
 import { buildCacheKey } from "@/server/lib/r2-cache";
 import { creditsForProviderUsd } from "@/shared/billing";
+import { isGoogleRedirect } from "@/shared/google-serp-url";
 import type { SerpCheck } from "@/types/schemas/opportunities";
 import {
   ContentGapRepository,
@@ -34,10 +35,7 @@ async function plan(
   projectId: string,
   opportunityId: string,
 ) {
-  const project = await ProjectRepository.getProjectForOrganization(
-    projectId,
-    context.organizationId,
-  );
+  const project = await getAccessibleProject(context, projectId);
   if (!project) throw new AppError("NOT_FOUND", "Project not found.");
   const detail = await OpportunityRepository.getDetail(
     projectId,
@@ -142,12 +140,33 @@ async function check(
   const items = outcome.items;
   const opportunity = detail.opportunity;
   const pageKey = urlJoinKey(opportunity.url);
-  const page = items.find(
-    (item) =>
-      item.type === "organic" &&
-      item.url != null &&
-      urlJoinKey(item.url) === pageKey,
-  );
+  const pageHost = (() => {
+    try {
+      return new URL(opportunity.url).hostname
+        .replace(/^www\./, "")
+        .toLowerCase();
+    } catch {
+      return null;
+    }
+  })();
+  const page =
+    items.find(
+      (item) =>
+        item.type === "organic" &&
+        item.url != null &&
+        urlJoinKey(item.url) === pageKey,
+    ) ??
+    // High-priority organic SERP reads wrap URLs in google.com/goto redirects
+    // while preserving the unwrapped host on `item.domain`.
+    (pageHost
+      ? items.find(
+          (item) =>
+            item.type === "organic" &&
+            item.url != null &&
+            isGoogleRedirect(item.url) &&
+            item.domain?.replace(/^www\./, "").toLowerCase() === pageHost,
+        )
+      : undefined);
   const pagePosition = page?.rank_absolute ?? null;
   // Without the page in the results, every feature counts as above it.
   const above = items.filter(

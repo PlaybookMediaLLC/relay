@@ -336,6 +336,7 @@ export class SamChatAgent extends Think {
     this.turnMonthlyRemaining = null;
     // A turn that ended without a response or error hook left its hold.
     this.releaseTurnHold();
+    this.releaseTurnSpend(); // playbook-seam
     const turn = this.telemetry.beginTurn(turnCtx.continuation);
     return withPgClient(async (): Promise<TurnConfig> => {
       const ctx = await this.loadSamContext();
@@ -406,13 +407,6 @@ export class SamChatAgent extends Think {
             `${gate.budgetReached ? "You've hit your monthly auto-reload budget. Raise it" : "You're out of credits. Upgrade your plan or buy more credits"} on the Billing page to keep using SAM.`,
           );
         }
-        // playbook-seam: RFC-0009 reserves the turn inside the monthly limits.
-        const admission = await spend.admitTurn(ctx);
-        if (admission.refusal) {
-          turn.refusal = "credits";
-          return this.refusalTurn(admission.refusal);
-        }
-        this.turnSpendId = admission.id;
         const hold = await holdTaskCredits(customer, gate);
         if (!hold) {
           turn.refusal = "credits";
@@ -421,6 +415,20 @@ export class SamChatAgent extends Think {
           );
         }
         this.turnHold = { customer, hold };
+        // playbook-seam: RFC-0009 reserves the turn inside the monthly limits.
+        let admission;
+        try {
+          admission = await spend.admitTurn(ctx);
+        } catch (error) {
+          this.releaseTurnHold();
+          throw error;
+        }
+        if (admission.refusal) {
+          this.releaseTurnHold();
+          turn.refusal = "credits";
+          return this.refusalTurn(admission.refusal);
+        }
+        this.turnSpendId = admission.id;
         this.turnMonthlyRemaining = gate.monthlyRemaining;
       }
 
@@ -512,7 +520,6 @@ export class SamChatAgent extends Think {
 
   async onChatResponse(result: ChatResponseResult): Promise<void> {
     this.flushSpend();
-    this.ctx.waitUntil(spend.releaseTurn(this.turnSpendId, this.billing)); // playbook-seam
     this.ctx.waitUntil(
       this.telemetry.report(
         result.status,
@@ -568,7 +575,16 @@ export class SamChatAgent extends Think {
   private flushSpend(): void {
     this.recordSpend(0, { flush: true });
     this.releaseTurnHold();
+    this.releaseTurnSpend(); // playbook-seam
     this.ctx.waitUntil(this.billing);
+  }
+
+  // playbook-seam: release the RFC-0009 turn reservation on response, error, or next turn.
+  private releaseTurnSpend(): void {
+    const spendId = this.turnSpendId;
+    if (!spendId) return;
+    this.turnSpendId = null;
+    this.ctx.waitUntil(spend.releaseTurn(spendId, this.billing));
   }
 
   // After the spend queued so far, so the hold covers the turn until billed.

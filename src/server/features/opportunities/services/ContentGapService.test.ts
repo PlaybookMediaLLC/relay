@@ -317,6 +317,20 @@ describe("SerpCheckService", () => {
       0.1,
       0.65,
     ],
+    [
+      "matches a google.com/goto redirect by unwrapped domain",
+      [
+        {
+          type: "organic",
+          rank_absolute: 1,
+          url: "https://www.google.com/goto?id=abc",
+          domain: "example.com",
+        },
+        { type: "paid", rank_absolute: 5 },
+      ],
+      0.1,
+      0.65,
+    ],
   ])("%s", async (_name, items, delta, confidence) => {
     mocks.detail.mockResolvedValue(lowCtr());
     mocks.readSerps.mockResolvedValue([{ status: "completed", items }]);

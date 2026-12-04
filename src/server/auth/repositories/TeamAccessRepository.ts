@@ -23,18 +23,30 @@ async function listOrganizationProjectIds(organizationId: string) {
   return rows.map((row) => row.id);
 }
 
-/** Set a member's role and the projects picked for them, together. */
+/** Set a member's role and the projects picked for them, fenced on expectedRole. */
 async function setMemberAccess(
+  organizationId: string,
   memberId: string,
+  expectedRole: string,
   role: string,
   projectIds: string[],
-) {
+): Promise<boolean> {
+  // Never demotes an owner, even one a concurrent transfer just made, and
+  // fences on expectedRole so concurrent approver changes aren't clobbered.
+  const [updated] = await db
+    .update(member)
+    .set({ role })
+    .where(
+      and(
+        eq(member.id, memberId),
+        eq(member.organizationId, organizationId),
+        eq(member.role, expectedRole),
+        ne(member.role, "owner"),
+      ),
+    )
+    .returning({ id: member.id });
+  if (!updated) return false;
   await runBatch((tx) => [
-    // Never demotes an owner, even one a concurrent transfer just made.
-    tx
-      .update(member)
-      .set({ role })
-      .where(and(eq(member.id, memberId), ne(member.role, "owner"))),
     tx.delete(memberProjects).where(eq(memberProjects.memberId, memberId)),
     ...chunk(projectIds, PICKS_PER_INSERT).map((ids) =>
       tx
@@ -42,6 +54,7 @@ async function setMemberAccess(
         .values(ids.map((projectId) => ({ memberId, projectId }))),
     ),
   ]);
+  return true;
 }
 
 /** Set a pending invitation's role and the projects it grants, together. */

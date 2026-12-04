@@ -1,5 +1,5 @@
 import type { EnsuredUserContext } from "@/middleware/ensure-user/types";
-import { ProjectRepository } from "@/server/features/projects/repositories/ProjectRepository";
+import { getAccessibleProject } from "@/server/features/projects/services/projects";
 import { AppError } from "@/server/lib/errors";
 import { OpportunityRepository } from "../repositories/OpportunityRepository";
 
@@ -8,15 +8,12 @@ export type OpportunityContext = Pick<
   "organizationId" | "userId" | "role"
 >;
 
-/** The project must belong to the caller's organization. */
+/** The project must be accessible to the caller in their organization. */
 export async function authorize(
   context: OpportunityContext,
   projectId: string,
 ) {
-  const project = await ProjectRepository.getProjectForOrganization(
-    projectId,
-    context.organizationId,
-  );
+  const project = await getAccessibleProject(context, projectId);
   if (!project) throw new AppError("NOT_FOUND", "Project not found.");
   return project;
 }

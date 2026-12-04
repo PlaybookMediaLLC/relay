@@ -96,4 +96,18 @@ it("counts this month's real cost, or the estimate until it settles", async () =
   await expect(
     SpendLimitService.organization({ ...owner, role: "member" }),
   ).rejects.toMatchObject({ code: "FORBIDDEN" });
+  // Project spend for a picked-projects member omits the org-wide limit row.
+  await SpendLimitService.save(owner, {
+    projectId: null,
+    monthlyLimitCredits: 1000,
+  });
+  await SpendLimitService.save(owner, {
+    projectId,
+    monthlyLimitCredits: 200,
+  });
+  const memberProjectSpend = await SpendLimitService.project(
+    { ...owner, role: "member" },
+    projectId,
+  );
+  expect(memberProjectSpend.uses.map((u) => u.scope)).toEqual(["project"]);
 });

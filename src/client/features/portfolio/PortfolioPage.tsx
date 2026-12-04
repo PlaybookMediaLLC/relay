@@ -14,6 +14,7 @@ import {
 } from "@/client/components/ui/table";
 import { LABEL_TEXT } from "@/client/features/experiments/labels";
 import { statusLabels } from "@/client/features/opportunities/shared";
+import { useIsLimitedToPickedProjects } from "@/client/features/team/organizationQueries";
 import { getPortfolio } from "@/serverFunctions/portfolio";
 import { EXPERIMENT_LABELS } from "@/types/schemas/experiments";
 import { OPPORTUNITY_STATUSES } from "@/types/schemas/opportunities";
@@ -26,6 +27,7 @@ import type {
 // clients that gave it agency access. Read-only; nothing here spends credits
 // or calls Google.
 export function PortfolioPage() {
+  const isLimitedToPickedProjects = useIsLimitedToPickedProjects();
   const query = useQuery({
     queryKey: ["portfolio"],
     queryFn: () => getPortfolio(),
@@ -40,14 +42,22 @@ export function PortfolioPage() {
         <QueryState query={query} errorFallback="Could not load the portfolio">
           {(data) => (
             <>
-              <OrganizationTable summary={data} linkProjects />
+              <OrganizationTable
+                summary={data}
+                linkProjects
+                showOrgLimit={!isLimitedToPickedProjects}
+              />
               {data.clients.map((client) => (
                 <section key={client.linkId} className="space-y-3">
                   <SectionHeader
                     title={client.organizationName}
                     hint="Client organization. Read-only; its owner can end this access."
                   />
-                  <OrganizationTable summary={client} linkProjects={false} />
+                  <OrganizationTable
+                    summary={client}
+                    linkProjects={false}
+                    showOrgLimit
+                  />
                 </section>
               ))}
               <p className="text-xs text-muted-foreground">
@@ -67,9 +77,11 @@ export function PortfolioPage() {
 function OrganizationTable({
   summary,
   linkProjects,
+  showOrgLimit,
 }: {
   summary: OrganizationSummary;
   linkProjects: boolean;
+  showOrgLimit: boolean;
 }) {
   if (!summary.projects.length)
     return <p className="text-sm text-muted-foreground">No active projects.</p>;
@@ -78,10 +90,12 @@ function OrganizationTable({
       <p className="text-sm">
         {summary.committed.toLocaleString()} credits committed in{" "}
         {summary.periodMonth}
-        {summary.limit === null
-          ? ", no organization limit."
-          : ` of a ${summary.limit.toLocaleString()} credit limit.`}{" "}
-        {linkProjects ? (
+        {showOrgLimit
+          ? summary.limit === null
+            ? ", no organization limit."
+            : ` of a ${summary.limit.toLocaleString()} credit limit.`
+          : "."}{" "}
+        {linkProjects && showOrgLimit ? (
           <Link to="/billing" className="text-primary underline">
             Change limits
           </Link>

@@ -416,7 +416,9 @@ async function finalizeAudit(args: {
       pagesCrawled: crawl.pagesCrawled,
       pagesTotal: crawl.pagesCrawled,
     });
-    await queueAuditFollowup(projectId, auditId); // playbook-seam
+    if (status === AuditStatus.Completed) {
+      await queueAuditFollowup(projectId, auditId); // playbook-seam
+    }
     await captureServerEvent({
       distinctId: billingCustomer.userId,
       event: "site_audit:complete",

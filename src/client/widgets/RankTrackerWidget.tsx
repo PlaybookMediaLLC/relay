@@ -138,7 +138,7 @@ function TrackerTable({
   return (
     <section className="space-y-3">
       <div>
-        <h1 className="text-2xl font-semibold">Rank Tracking</h1>
+        <h1 className="text-heading">Rank Tracking</h1>
         <p className="break-all text-sm text-muted-foreground">
           {configLabel(config)}
           {checkedAt ? ` · Checked ${formatRelativeTime(checkedAt)}` : ""}
