@@ -95,15 +95,16 @@ export const relayBindings = () => ({
   // RFC-0009 5.8: 30 paid actions a minute per user and feature
   // (src/server/billing/spendAdmission.ts). Other surfaces skip the check.
   // Namespace ids must not repeat on this Worker: upstream's alchemy.run.ts
-  // holds 1001 (MCP_RATE_LIMIT) and 1002 (AUTH_RATE_LIMIT).
+  // holds 1001..1005 (MCP, AUTH, SAVE_KEYWORDS, CSP_REPORT, EMBED). Relay
+  // reserves 2001+ for fork rate limiters.
   PAID_ACTION_RATE_LIMIT: Cloudflare.RateLimit("PAID_ACTION_RATE_LIMIT", {
-    namespaceId: 1004,
+    namespaceId: 2001,
     simple: { limit: 30, period: 60 },
   }),
   // RFC-0010 5.10: 10 check requests a minute per CI token
   // (src/server/features/seo-checks/CheckApi.ts).
   CI_CHECK_RATE_LIMIT: Cloudflare.RateLimit("CI_CHECK_RATE_LIMIT", {
-    namespaceId: 1003,
+    namespaceId: 2002,
     simple: { limit: 10, period: 60 },
   }),
   // RFC-0010 5.13: rendered mode renders flagged pages in the SEO check

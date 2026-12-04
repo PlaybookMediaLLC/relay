@@ -55,6 +55,9 @@ async function list(context: LinkContext): Promise<{
   agencies: AgencyLink[];
   candidates: { organizationId: string; organizationName: string }[];
 }> {
+  if (!hasOrgPermission(context.role, { project: ["accessAll"] })) {
+    return { canManage: false, clients: [], agencies: [], candidates: [] };
+  }
   const canManage = hasOrgPermission(context.role, OWNER);
   const [links, memberships] = await Promise.all([
     PortfolioRepository.listOpenLinks(context.organizationId),

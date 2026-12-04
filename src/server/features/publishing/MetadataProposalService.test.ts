@@ -31,9 +31,15 @@ const mocks = vi.hoisted(() => ({
   disconnect: vi.fn(),
 }));
 vi.mock("@/server/features/projects/repositories/ProjectRepository", () => ({
-  ProjectRepository: { getProjectForOrganization: mocks.project },
+  ProjectRepository: {
+    getProjectForOrganization: mocks.project,
+    getProjectForMember: mocks.project,
+  },
 }));
-vi.mock("@/server/lib/runtime-env", () => ({ getOptionalEnvValue: mocks.env }));
+vi.mock("@/server/lib/runtime-env", () => ({
+  getOptionalEnvValue: mocks.env,
+  usesBetterAuthServer: async () => true,
+}));
 vi.mock(
   "@/server/features/dashboard/repositories/DataRefreshClaimRepository",
   () => ({

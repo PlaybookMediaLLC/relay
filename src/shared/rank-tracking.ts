@@ -1,7 +1,7 @@
 import {
   applyBillingMarkupUsd,
-  AUTUMN_AGENCY_ANNUAL_PLAN_ID,
-  AUTUMN_AGENCY_PLAN_ID,
+  AUTUMN_MAX_ANNUAL_PLAN_ID,
+  AUTUMN_MAX_PLAN_ID,
   AUTUMN_PRO_ANNUAL_PLAN_ID,
   AUTUMN_PRO_PLAN_ID,
   creditsForProviderUsd,
@@ -62,7 +62,7 @@ export const BASE_KEYWORDS_PER_CONFIG = 1000;
 const PRO_KEYWORDS_PER_CONFIG = 2500;
 
 /**
- * The most keywords any plan lets one tracker hold: the Agency plan's limit,
+ * The most keywords any plan lets one tracker hold: the Max plan's limit,
  * and the limit of a deployment without billing. The check pipeline is sized
  * for this on both devices (see TASK_GET_BATCH_MS in rankCheckPaths.ts and
  * MAX_TASK_UNITS_IN_FLIGHT in scheduledRankChecks.ts), so raise them together.
@@ -72,8 +72,8 @@ export const MAX_KEYWORDS_PER_CONFIG = 5000;
 const KEYWORDS_PER_CONFIG_BY_PLAN: Record<string, number> = {
   [AUTUMN_PRO_PLAN_ID]: PRO_KEYWORDS_PER_CONFIG,
   [AUTUMN_PRO_ANNUAL_PLAN_ID]: PRO_KEYWORDS_PER_CONFIG,
-  [AUTUMN_AGENCY_PLAN_ID]: MAX_KEYWORDS_PER_CONFIG,
-  [AUTUMN_AGENCY_ANNUAL_PLAN_ID]: MAX_KEYWORDS_PER_CONFIG,
+  [AUTUMN_MAX_PLAN_ID]: MAX_KEYWORDS_PER_CONFIG,
+  [AUTUMN_MAX_ANNUAL_PLAN_ID]: MAX_KEYWORDS_PER_CONFIG,
 };
 
 /** How many keywords one tracker holds on the given paid plan, or on none. */
@@ -94,12 +94,12 @@ function count(keywords: number) {
  */
 export function keywordLimitMessage(limit: number): string {
   const reached = `This tracker is at its limit of ${count(limit)} keywords.`;
-  const agency = `the Agency plan ${count(MAX_KEYWORDS_PER_CONFIG)}`;
+  const max = `the Max plan ${count(MAX_KEYWORDS_PER_CONFIG)}`;
   if (limit < PRO_KEYWORDS_PER_CONFIG) {
-    return `${reached} The Pro plan allows ${count(PRO_KEYWORDS_PER_CONFIG)} per tracker and ${agency}.`;
+    return `${reached} The Pro plan allows ${count(PRO_KEYWORDS_PER_CONFIG)} per tracker and ${max}.`;
   }
   if (limit < MAX_KEYWORDS_PER_CONFIG) {
-    return `${reached} The Agency plan allows ${count(MAX_KEYWORDS_PER_CONFIG)} per tracker.`;
+    return `${reached} The Max plan allows ${count(MAX_KEYWORDS_PER_CONFIG)} per tracker.`;
   }
   return reached;
 }
@@ -124,18 +124,15 @@ export const rankCheckCostApprovalError = (
 // Cost estimation
 // ---------------------------------------------------------------------------
 
-/** DataForSEO cost for a single standard-queue SERP read at the given depth. */
-export function costPerSerpAtDepth(depth: number): number {
-  const pages = depth / 10;
-  return QUEUED_BASE_PAGE_COST_USD + (pages - 1) * QUEUED_EXTRA_PAGE_COST_USD;
-}
-
 /**
- * DataForSEO cost for one rank check read: a standard-queue SERP plus the
- * first-page price resolve_poisoned_results adds to every task.
+ * DataForSEO cost for one standard-queue organic SERP read at the given depth,
+ * plus the first-page price resolve_poisoned_results adds to every task.
  */
-export function costPerRankCheckRead(depth: number): number {
-  return costPerSerpAtDepth(depth) + QUEUED_BASE_PAGE_COST_USD;
+export function costPerSerpRead(depth: number): number {
+  const pages = depth / 10;
+  return (
+    2 * QUEUED_BASE_PAGE_COST_USD + (pages - 1) * QUEUED_EXTRA_PAGE_COST_USD
+  );
 }
 
 export function pagesToDepth(pages: number): number {
@@ -190,7 +187,7 @@ function meteredCost(checkMultipliers: number[], depth: number) {
     const callMultiplier = checkMultipliers
       .slice(offset, offset + MAX_TASKS_PER_POST)
       .reduce((sum, multiplier) => sum + multiplier, 0);
-    const callRawUsd = callMultiplier * costPerRankCheckRead(depth);
+    const callRawUsd = callMultiplier * costPerSerpRead(depth);
     costUsd += applyBillingMarkupUsd(callRawUsd);
     costCredits += creditsForProviderUsd(callRawUsd);
   }

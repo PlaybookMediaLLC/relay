@@ -27,7 +27,7 @@ const mocks = vi.hoisted(() => ({
   ga4: vi.fn(),
   client: vi.fn(),
   rankedKeywords: vi.fn(),
-  readMergedSerps: vi.fn(),
+  readSerps: vi.fn(),
 }));
 vi.mock("cloudflare:workers", () => ({ env: {}, waitUntil: vi.fn() }));
 vi.mock("./opportunityGa4", () => ({ fetchGa4LandingPages: vi.fn() }));
@@ -87,7 +87,7 @@ vi.mock("@/server/lib/dataforseo/client", () => ({
   createDataforseoClient: mocks.client,
 }));
 vi.mock("@/server/features/keywords/services/research/serpReads", () => ({
-  readMergedSerps: mocks.readMergedSerps,
+  readSerps: mocks.readSerps,
 }));
 
 const context = {
@@ -317,9 +317,23 @@ describe("SerpCheckService", () => {
       0.1,
       0.65,
     ],
+    [
+      "matches a google.com/goto redirect by unwrapped domain",
+      [
+        {
+          type: "organic",
+          rank_absolute: 1,
+          url: "https://www.google.com/goto?id=abc",
+          domain: "example.com",
+        },
+        { type: "paid", rank_absolute: 5 },
+      ],
+      0.1,
+      0.65,
+    ],
   ])("%s", async (_name, items, delta, confidence) => {
     mocks.detail.mockResolvedValue(lowCtr());
-    mocks.readMergedSerps.mockResolvedValue([{ status: "completed", items }]);
+    mocks.readSerps.mockResolvedValue([{ status: "completed", items }]);
     const { credits } = await SerpCheckService.estimate(
       context,
       projectId,
@@ -366,7 +380,7 @@ describe("SerpCheckService", () => {
         confirmedCredits: 0,
       }),
     ).toMatchObject({ id: "check-1" });
-    expect(mocks.readMergedSerps).not.toHaveBeenCalled();
+    expect(mocks.readSerps).not.toHaveBeenCalled();
   });
 
   it("checks only low click-through opportunities", async () => {

@@ -3,6 +3,7 @@ import { db } from "@/db";
 import { auditIssues, audits, opportunityEvidence } from "@/db/schema";
 import { OpportunityRepository } from "@/server/features/opportunities/repositories/OpportunityRepository";
 import { OpportunityService } from "@/server/features/opportunities/services/OpportunityService";
+import { AuditStatus } from "@/shared/audit-status";
 import { urlJoinKey } from "@/server/features/opportunities/services/detectors/shared";
 import type { JobContext } from "../growthJobs";
 import { GrowthJobRepository } from "../repositories/GrowthJobRepository";
@@ -63,7 +64,7 @@ export async function auditFollowupJob(context: JobContext) {
       and(
         eq(audits.projectId, context.projectId),
         eq(audits.id, auditId),
-        eq(audits.status, "completed"),
+        eq(audits.status, AuditStatus.Completed),
       ),
     );
   if (!current?.completedAt) return { summary: "The audit is not complete." };
@@ -73,7 +74,7 @@ export async function auditFollowupJob(context: JobContext) {
     .where(
       and(
         eq(audits.projectId, context.projectId),
-        eq(audits.status, "completed"),
+        eq(audits.status, AuditStatus.Completed),
         lt(audits.completedAt, current.completedAt),
       ),
     )

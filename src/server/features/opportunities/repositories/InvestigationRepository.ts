@@ -9,6 +9,7 @@ import {
   opportunityInvestigations,
   opportunityRuns,
 } from "@/db/schema";
+import { AuditStatus } from "@/shared/audit-status";
 import {
   INVESTIGATION_FINDING_KINDS,
   INVESTIGATION_SEVERITIES,
@@ -42,7 +43,12 @@ async function auditIssuesFor(projectId: string, url: string) {
   const [audit] = await db
     .select({ id: audits.id, completedAt: audits.completedAt })
     .from(audits)
-    .where(and(eq(audits.projectId, projectId), eq(audits.status, "completed")))
+    .where(
+      and(
+        eq(audits.projectId, projectId),
+        eq(audits.status, AuditStatus.Completed),
+      ),
+    )
     .orderBy(desc(audits.completedAt))
     .limit(1);
   if (!audit?.completedAt) return null;

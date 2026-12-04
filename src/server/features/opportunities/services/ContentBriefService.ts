@@ -71,8 +71,8 @@ async function create(
   },
 ): Promise<ContentBrief> {
   const { projectId } = input;
-  const detail = await get(context, projectId, input.opportunityId);
   requireOrgPermission(context, { integration: ["manage"] });
+  const detail = await get(context, projectId, input.opportunityId);
   const { opportunity } = detail;
   if (
     !(BRIEF_OPPORTUNITY_TYPES as readonly string[]).includes(opportunity.type)

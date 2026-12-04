@@ -1,5 +1,5 @@
 import { env } from "cloudflare:workers";
-import { and, desc, eq, gt, isNull, ne } from "drizzle-orm";
+import { and, desc, eq, gt, inArray, isNull, ne } from "drizzle-orm";
 import { db } from "@/db";
 import {
   growthEmailPreferences,
@@ -9,6 +9,7 @@ import {
   organization,
   user,
 } from "@/db/schema";
+import { ProjectService } from "@/server/features/projects/services/ProjectService";
 import { AppError } from "@/server/lib/errors";
 import { getOptionalEnvValue } from "@/server/lib/runtime-env";
 
@@ -18,13 +19,14 @@ import { getOptionalEnvValue } from "@/server/lib/runtime-env";
 const FROM = { name: "Relay", email: "notifications@mail.playbookmedia.io" };
 const MAX_ITEMS = 20;
 const DAY_MS = 86_400_000;
-type Viewer = { organizationId: string; userId: string };
+type Viewer = { organizationId: string; userId: string; role: string };
+type DigestPreferenceViewer = Pick<Viewer, "organizationId" | "userId">;
 type Digest = "off" | "daily" | "weekly";
 
 const escapeHtml = (value: string) =>
   value.replace(/[&<>"']/g, (char) => `&#${char.charCodeAt(0)};`);
 
-async function preference(viewer: Viewer) {
+async function preference(viewer: DigestPreferenceViewer) {
   const [row] = await db
     .select()
     .from(growthEmailPreferences)
@@ -37,14 +39,14 @@ async function preference(viewer: Viewer) {
   return row ?? null;
 }
 
-async function getDigest(viewer: Viewer) {
+async function getDigest(viewer: DigestPreferenceViewer) {
   return {
     digest: (await preference(viewer))?.digest ?? "off",
     available: Boolean(env.EMAIL),
   };
 }
 
-async function setDigest(viewer: Viewer, digest: Digest) {
+async function setDigest(viewer: DigestPreferenceViewer, digest: Digest) {
   const now = new Date().toISOString();
   await db
     .insert(growthEmailPreferences)
@@ -67,7 +69,12 @@ async function setDigest(viewer: Viewer, digest: Digest) {
 }
 
 /** The member's unread notifications, newest first, after `since`. */
-function unread(viewer: Viewer, since: string | null) {
+async function unread(viewer: Viewer, since: string | null) {
+  const limited = await ProjectService.isLimitedToPickedProjects(viewer.role);
+  const projectIds = limited
+    ? (await ProjectService.listProjects(viewer)).map((project) => project.id)
+    : null;
+  if (projectIds && projectIds.length === 0) return [];
   return db
     .select({
       title: growthNotifications.title,
@@ -88,6 +95,10 @@ function unread(viewer: Viewer, since: string | null) {
         eq(growthNotifications.organizationId, viewer.organizationId),
         isNull(growthNotificationReads.id),
         since ? gt(growthNotifications.createdAt, since) : undefined,
+        projectIds
+          ? inArray(growthNotifications.projectId, projectIds)
+          : undefined,
+        limited ? ne(growthNotifications.linkPath, "/billing") : undefined,
       ),
     )
     .orderBy(desc(growthNotifications.createdAt))
@@ -137,6 +148,7 @@ export async function sendDigests(now: Date) {
       preference: growthEmailPreferences,
       email: user.email,
       organizationName: organization.name,
+      role: member.role,
     })
     .from(growthEmailPreferences)
     .innerJoin(user, eq(user.id, growthEmailPreferences.userId))
@@ -153,7 +165,7 @@ export async function sendDigests(now: Date) {
     )
     .where(ne(growthEmailPreferences.digest, "off"));
   let sent = 0;
-  for (const { preference: row, email, organizationName } of rows) {
+  for (const { preference: row, email, organizationName, role } of rows) {
     if (row.digest === "weekly" && now.getUTCDay() !== 1) continue;
     // A retried tick never sends twice in a day.
     if (
@@ -161,7 +173,7 @@ export async function sendDigests(now: Date) {
       now.getTime() - Date.parse(row.lastSentAt) < DAY_MS / 2
     )
       continue;
-    const items = await unread(row, row.lastSentAt);
+    const items = await unread({ ...row, role }, row.lastSentAt);
     if (!items.length) continue;
     if (await send(email, organizationName, items)) sent++;
     await db

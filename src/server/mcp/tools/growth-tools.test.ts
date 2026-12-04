@@ -17,7 +17,7 @@ vi.mock("cloudflare:workers", () => ({
 }));
 // Both project gates pass, so only the role can refuse the draft.
 vi.mock("@/server/features/projects/services/ProjectService", () => ({
-  ProjectService: { getProjectForOrganization: mocks.project },
+  ProjectService: { getAccessibleProject: mocks.project },
 }));
 vi.mock("@/server/features/projects/repositories/ProjectRepository", () => ({
   ProjectRepository: { getProjectForOrganization: mocks.project },

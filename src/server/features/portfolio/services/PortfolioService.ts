@@ -1,3 +1,4 @@
+import { hasOrgPermission } from "@/lib/org-permissions";
 import type { EnsuredUserContext } from "@/middleware/ensure-user/types";
 import { organizationSpend } from "@/server/billing/spendQueries";
 import { DashboardSiteService } from "@/server/features/dashboard/services/DashboardSiteService";
@@ -10,7 +11,10 @@ import type {
 } from "@/types/schemas/portfolio";
 import { PortfolioRepository } from "../repositories/PortfolioRepository";
 
-type PortfolioContext = Pick<EnsuredUserContext, "organizationId">;
+type PortfolioContext = Pick<
+  EnsuredUserContext,
+  "organizationId" | "userId" | "role"
+>;
 
 const NO_EXPERIMENTS = {
   encouraging: 0,
@@ -46,10 +50,14 @@ async function searchTotals(
 
 /** RFC-0007 6.1: one row per active project, from what each project has. */
 async function organizationSummary(
-  organizationId: string,
+  access: PortfolioContext,
 ): Promise<OrganizationSummary> {
+  const { organizationId } = access;
+  const canViewAllProjects = hasOrgPermission(access.role, {
+    project: ["accessAll"],
+  });
   const [projects, opportunityRows, experiments, spend] = await Promise.all([
-    listProjects(organizationId),
+    listProjects(access),
     PortfolioRepository.openOpportunityCounts(organizationId),
     ExperimentRepository.labelCountsForOrganization(organizationId),
     organizationSpend(organizationId),
@@ -65,41 +73,44 @@ async function organizationSummary(
         : latest,
     "",
   );
+  const projectSummaries = projects.map((project, index) => {
+    const rows = opportunityRows.filter((row) => row.projectId === project.id);
+    const byStatus: PortfolioProject["opportunitiesByStatus"] = {};
+    const byType: PortfolioProject["opportunitiesByType"] = {};
+    for (const row of rows) {
+      byStatus[row.status] = (byStatus[row.status] ?? 0) + row.total;
+      byType[row.type] = (byType[row.type] ?? 0) + row.total;
+    }
+    const spent = spend.projects.find((row) => row.id === project.id);
+    const search = searches[index] ?? { status: "not_loaded" };
+    return {
+      id: project.id,
+      name: project.name,
+      domain: project.domain,
+      openOpportunities: rows.reduce((sum, row) => sum + row.total, 0),
+      opportunitiesByStatus: byStatus,
+      opportunitiesByType: byType,
+      experiments: experiments.get(project.id) ?? NO_EXPERIMENTS,
+      spend: {
+        committed: spent?.committed ?? 0,
+        limit: spent?.limit ?? null,
+      },
+      search:
+        search.status === "loaded"
+          ? { ...search, sameDates: search.endDate === newest }
+          : search,
+    };
+  });
   return {
     organizationId,
     periodMonth: spend.periodMonth,
-    committed: spend.committed,
-    limit: spend.limit,
-    projects: projects.map((project, index) => {
-      const rows = opportunityRows.filter(
-        (row) => row.projectId === project.id,
-      );
-      const byStatus: PortfolioProject["opportunitiesByStatus"] = {};
-      const byType: PortfolioProject["opportunitiesByType"] = {};
-      for (const row of rows) {
-        byStatus[row.status] = (byStatus[row.status] ?? 0) + row.total;
-        byType[row.type] = (byType[row.type] ?? 0) + row.total;
-      }
-      const spent = spend.projects.find((row) => row.id === project.id);
-      const search = searches[index] ?? { status: "not_loaded" };
-      return {
-        id: project.id,
-        name: project.name,
-        domain: project.domain,
-        openOpportunities: rows.reduce((sum, row) => sum + row.total, 0),
-        opportunitiesByStatus: byStatus,
-        opportunitiesByType: byType,
-        experiments: experiments.get(project.id) ?? NO_EXPERIMENTS,
-        spend: {
-          committed: spent?.committed ?? 0,
-          limit: spent?.limit ?? null,
-        },
-        search:
-          search.status === "loaded"
-            ? { ...search, sameDates: search.endDate === newest }
-            : search,
-      };
-    }),
+    // A picked-projects member sees only their visible projects' spend, never
+    // org-wide totals or limits that include hidden projects.
+    committed: canViewAllProjects
+      ? spend.committed
+      : projectSummaries.reduce((sum, row) => sum + row.spend.committed, 0),
+    limit: canViewAllProjects ? spend.limit : null,
+    projects: projectSummaries,
   };
 }
 
@@ -108,15 +119,24 @@ async function organizationSummary(
  * accepted it as their agency (RFC-0007 6.6). Read-only for every member.
  */
 async function summary(context: PortfolioContext): Promise<Portfolio> {
+  const canViewAllProjects = hasOrgPermission(context.role, {
+    project: ["accessAll"],
+  });
   const [own, clients] = await Promise.all([
-    organizationSummary(context.organizationId),
-    PortfolioRepository.activeClients(context.organizationId),
+    organizationSummary(context),
+    canViewAllProjects
+      ? PortfolioRepository.activeClients(context.organizationId)
+      : Promise.resolve([]),
   ]);
   return {
     ...own,
     clients: await Promise.all(
       clients.map(async (client) => ({
-        ...(await organizationSummary(client.organizationId)),
+        ...(await organizationSummary({
+          organizationId: client.organizationId,
+          userId: context.userId,
+          role: "admin",
+        })),
         linkId: client.linkId,
         organizationName: client.organizationName,
       })),

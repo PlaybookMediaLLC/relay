@@ -9,7 +9,7 @@ import {
 import { previousPeriod } from "@/server/features/gsc/searchPerformanceReport";
 import { GscService } from "@/server/features/gsc/services/GscService";
 import { ProjectContextRepository } from "@/server/features/project-context/repositories/ProjectContextRepository";
-import { ProjectRepository } from "@/server/features/projects/repositories/ProjectRepository";
+import { getAccessibleProject } from "@/server/features/projects/services/projects";
 import { createDataforseoClient } from "@/server/lib/dataforseo/client";
 import { dataforseoPricing } from "@/server/lib/dataforseo/pricing";
 import { AppError } from "@/server/lib/errors";
@@ -100,10 +100,7 @@ function fetchCredits() {
 }
 
 async function scope(context: Context, projectId: string, domains: string[]) {
-  const project = await ProjectRepository.getProjectForOrganization(
-    projectId,
-    context.organizationId,
-  );
+  const project = await getAccessibleProject(context, projectId);
   if (!project) throw new AppError("NOT_FOUND", "Project not found.");
   const saved = new Set(
     (await ProjectContextRepository.listCompetitors(projectId)).map(

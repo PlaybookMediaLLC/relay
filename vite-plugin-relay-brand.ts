@@ -174,16 +174,19 @@ import type { Plugin } from "vite";
  *   and its query test, and RankTrackingDomainList.tsx: the domain list says
  *   "Last check failed" for a failed run. The test carries a max-lines
  *   exemption.
- * - src/routes/__root.tsx and src/client/mcp-widgets/main.tsx: Phosphor
+ * - src/routes/__root.tsx and src/client/widgets/main.tsx: Phosphor
  *   icons are aria-hidden by default through IconContext
  *   (src/client/lib/iconDefaults.ts).
  * - src/standalone-server.ts and wrangler.standalone.json: the Docker
  *   edition exports and binds the SEO check Workflow too.
  * - src/client/features/settings/DeleteAccountSettings.tsx: error copy is a
  *   lookup, not a switch with a default (switch-exhaustiveness-check).
- * - RankTrackingService.ts, SearchPerformanceParts.tsx, RankCheckWorkflow.ts
- *   and src/routes/_app/p/$projectId/saved.tsx: fork lines push these upstream
+ * - RankTrackingService.ts, RankCheckWorkflow.ts and
+ *   src/routes/_app/p/$projectId/saved.tsx: fork lines push these upstream
  *   files past the line limits, so they carry a max-lines exemption.
+ * - src/server/auth/team-access.ts and TeamAccessRepository.ts: keep the
+ *   approver role when changing project picks, and fence setMemberAccess on
+ *   organizationId + expectedRole so concurrent role edits throw CONFLICT.
  * - vite.config.ts: unit tests also run deploy/**\/*.test.ts.
  * - src/db/pg/retry.ts: each Postgres query and each transaction runs in a
  *   trace span (src/db/pg/querySpan.ts).
@@ -207,10 +210,14 @@ import type { Plugin } from "vite";
  *   skip reason.
  * - websiteResearch.ts and LocalSeoService.test.ts: fork lines push these
  *   upstream files past the line limits, so they carry a max-lines exemption.
- * - site-audit-tools.test.ts, stripe-projects/handler.test.ts and
- *   web/tests/subscribe.test.ts: the fork's URL policy blocks a host with no
- *   public address, upstream migrations arrive as one file, and the newsletter
- *   form also passes Turnstile.
+ * - site-audit-tools.test.ts, stripe-projects/handler.test.ts,
+ *   projectAccess.test.ts and web/tests/subscribe.test.ts: the fork's URL
+ *   policy blocks a host with no public address, upstream migrations arrive as
+ *   one file, and the newsletter form also passes Turnstile.
+ * - src/server/auth/team-access.ts: changing a member's picked projects keeps
+ *   their PR approver role.
+ * - src/server/billing/subscription.test.ts: stubs recordSettlement so fake
+ *   timers do not load all DB schemas dynamically.
  */
 const RELAY = "https://relay.playbookmedia.io";
 

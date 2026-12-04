@@ -23,9 +23,11 @@ import {
   InputGroupInput,
 } from "@/client/components/ui/input-group";
 import { Skeleton } from "@/client/components/ui/skeleton";
-import { queryClient } from "@/client/tanstack-db";
 import { isHostedClientAuthMode } from "@/lib/auth-mode";
-import { useCanManageBilling } from "@/client/features/team/organizationQueries";
+import {
+  useCanManageBilling,
+  useIsLimitedToPickedProjects,
+} from "@/client/features/team/organizationQueries";
 import { getStandardErrorMessage } from "@/client/lib/error-messages";
 import { prefetchBillingAccount } from "@/client/features/billing/billingAccountQuery";
 import { AutoReloadSettings } from "@/client/features/billing/AutoReloadSettings";
@@ -34,7 +36,6 @@ import { ChangePlanButton } from "@/client/features/billing/PlanChange";
 import { BillingTabs } from "@/client/features/billing/BillingTabs";
 import { CreditsCard } from "@/client/features/billing/CreditsCard";
 import { parseTopUpAmount } from "@/client/features/billing/HostedBillingContentUtils";
-import { billingUsageQueryOptions } from "@/client/features/billing/useBillingUsage";
 import { useCreditBalance } from "@/client/features/billing/useCreditBalance";
 import {
   createBillingPortalSession,
@@ -66,11 +67,10 @@ export const Route = createFileRoute("/_app/billing")({
       throw notFound();
     }
   },
-  // Start both reads on link intent and on a full load alongside the session
-  // check, without holding up navigation.
+  // Start the billing account read on link intent; usage loads only when
+  // BillingTabs mounts for callers with full project access.
   loader: () => {
     prefetchBillingAccount();
-    void queryClient.prefetchQuery(billingUsageQueryOptions());
   },
   component: BillingPage,
 });
@@ -99,6 +99,7 @@ function BillingPage() {
   // Subscription changes are owner-only; other members see balances but are
   // pointed at the owner instead of checkout (the server enforces this too).
   const canManageBilling = useCanManageBilling();
+  const isLimitedToPickedProjects = useIsLimitedToPickedProjects();
 
   const { isValid: isValidTopUp, parsed: parsedTopUpAmount } =
     parseTopUpAmount(topUpAmount);
@@ -348,23 +349,28 @@ function BillingPage() {
         </>
       )}
 
-      {/* playbook-seam: RFC-0009 spending limit */}
-      <SpendLimitsCard />
+      {/* Usage and spend limits name every project in the organization. */}
+      {!isLimitedToPickedProjects ? (
+        <>
+          {/* playbook-seam: RFC-0009 spending limit */}
+          <SpendLimitsCard />
 
-      <BillingTabs
-        tab={tab ?? "usage"}
-        onTabChange={(next) =>
-          void navigate({
-            to: BILLING_ROUTE,
-            // Like other tabbed pages, Back leaves the page.
-            replace: true,
-            search: { tab: next === "usage" ? undefined : next },
-          })
-        }
-        invoiceEmailsEnabled={
-          canManageBilling && account ? account.invoiceEmailsEnabled : null
-        }
-      />
+          <BillingTabs
+            tab={tab ?? "usage"}
+            onTabChange={(next) =>
+              void navigate({
+                to: BILLING_ROUTE,
+                // Like other tabbed pages, Back leaves the page.
+                replace: true,
+                search: { tab: next === "usage" ? undefined : next },
+              })
+            }
+            invoiceEmailsEnabled={
+              canManageBilling && account ? account.invoiceEmailsEnabled : null
+            }
+          />
+        </>
+      ) : null}
 
       <p className="text-xs text-muted-foreground">
         Billing is powered by Stripe.

@@ -21,6 +21,7 @@ vi.mock(
 );
 
 const TOKEN = "a".repeat(32);
+const NONCE = "test-nonce";
 const request = () => new Request(`https://app.example.com/s/${TOKEN}`);
 
 // Only what the page reads off the row. The title and summary carry the
@@ -50,7 +51,7 @@ beforeEach(() => {
 
 describe("renderSharePage", () => {
   it("puts the framed document, the escaped title and the preview tags in the first response", async () => {
-    const response = await renderSharePage(TOKEN, request());
+    const response = await renderSharePage(TOKEN, request(), NONCE);
     const html = await response.text();
 
     expect(response.status).toBe(200);
@@ -81,6 +82,8 @@ describe("renderSharePage", () => {
     expect($('meta[name="twitter:image:alt"]').attr("content")).toBe(
       `${SHARED_REPORT.title} · OpenSEO`,
     );
+    // The Share button's script is inline, so the policy only runs it by nonce.
+    expect($("script").attr("nonce")).toBe(NONCE);
     // No app bundle: the reader has never signed in and needs none of it.
     expect(html).not.toContain("/assets/");
   });
@@ -99,7 +102,9 @@ describe("renderSharePage", () => {
         logoDataUrl: LOGO,
         isPaying,
       });
-      const $ = load(await (await renderSharePage(TOKEN, request())).text());
+      const $ = load(
+        await (await renderSharePage(TOKEN, request(), NONCE)).text(),
+      );
       expect($("header img.logo").attr("src")).toBe(LOGO);
       expect($("header img.logo").attr("alt")).toBe("Acme");
       // On body: the page's own :root colors come after this style.
@@ -121,7 +126,7 @@ describe("renderSharePage", () => {
       logoDataUrl: "data:image/svg+xml;base64,PHN2Zy8+",
       isPaying: true,
     });
-    const html = await (await renderSharePage(TOKEN, request())).text();
+    const html = await (await renderSharePage(TOKEN, request(), NONCE)).text();
     expect(html).not.toContain("data:image/svg");
     expect(html).toContain("Made with OpenSEO");
   });
@@ -134,7 +139,7 @@ describe("renderSharePage", () => {
       archived: true,
     });
 
-    const response = await renderSharePage(TOKEN, request());
+    const response = await renderSharePage(TOKEN, request(), NONCE);
     const html = await response.text();
 
     expect(response.status).toBe(404);
@@ -166,7 +171,7 @@ describe("renderSharePage", () => {
   ])("answers not shared for %s", async (_case, token, arrange) => {
     arrange();
 
-    const response = await renderSharePage(token, request());
+    const response = await renderSharePage(token, request(), NONCE);
 
     expect(response.status).toBe(404);
     const html = await response.text();

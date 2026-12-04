@@ -12,6 +12,7 @@ import {
   RENDERING_COST_NOTE,
   renderingCostText,
 } from "@/shared/audit-rendering";
+import { AuditStatus } from "@/shared/audit-status";
 
 type LaunchViewProps = {
   projectId: string;
@@ -40,7 +41,7 @@ export function LaunchView({
 
   const [tab, setTab] = useState<"issues" | "pages" | "performance">("issues");
   const latest = controller.historyQuery.data?.find(
-    (audit) => audit.status === "completed",
+    (audit) => audit.status === AuditStatus.Completed,
   );
   if (latest && !initialUrl && !showHistory) {
     return (

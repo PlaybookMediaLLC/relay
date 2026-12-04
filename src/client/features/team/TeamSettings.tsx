@@ -19,12 +19,14 @@ import {
   TableHeader,
   TableRow,
 } from "@/client/components/ui/table";
+import { EditAccessModal } from "@/client/features/team/EditAccessModal";
 import {
   InviteTeammateModal,
   announceInvitation,
   inviteErrorMessage,
 } from "@/client/features/team/InviteTeammateModal";
 import { organizationContextQueryOptions } from "@/client/features/team/organizationQueries";
+import { projectsQueryOptions } from "@/client/features/projects/projectQueries";
 import {
   InvitationRow,
   MemberRow,
@@ -56,6 +58,7 @@ export function TeamSettings() {
   const queryClient = useQueryClient();
   const [isInviteOpen, setIsInviteOpen] = useState(false);
   const [transferTarget, setTransferTarget] = useState<Member | null>(null);
+  const [accessTarget, setAccessTarget] = useState<Member | null>(null);
 
   const orgContextQuery = useQuery(organizationContextQueryOptions());
 
@@ -70,11 +73,24 @@ export function TeamSettings() {
       queryKey: ["organization-team", orgContextQuery.data?.organizationId],
     });
 
+  const projectsQuery = useQuery(projectsQueryOptions());
+  const projectNames = new Map(
+    (projectsQuery.data ?? []).map((project) => [project.id, project.name]),
+  );
+
   // Same server call as inviting: for an already-pending address it re-mails
-  // the same link with a refreshed expiry.
+  // the same link with a refreshed expiry and the same access.
   const resendMutation = useMutation({
     mutationKey: RESEND_KEY,
-    mutationFn: (email: string) => sendTeamInvitation({ data: { email } }),
+    mutationFn: (invitationId: string) => {
+      const invitation = pendingInvitations.find(
+        (pending) => pending.id === invitationId,
+      );
+      if (!invitation) throw new Error("The invitation is no longer pending");
+      return sendTeamInvitation({
+        data: { email: invitation.email, projectIds: invitation.projectIds },
+      });
+    },
     onSuccess: (result) => {
       captureClientEvent("team:invitation_resend");
       announceInvitation(result, "Invitation resent");
@@ -177,9 +193,9 @@ export function TeamSettings() {
         }
       />
       <p className="text-sm text-muted-foreground">
-        Teammates join as Admins. Admins have full access to each project except
-        for billing. Only owners, and the members they allow, approve the pull
-        requests Relay opens.{/* playbook-seam */}
+        Admins have full access to each project except for billing; Members open
+        only the projects picked for them. Only owners, and the members they
+        allow, approve the pull requests Relay opens.{/* playbook-seam */}
       </p>
       {orgContextQuery.isSuccess && !canManageTeam ? (
         <PermissionHint action="invite or remove teammates" />
@@ -207,6 +223,7 @@ export function TeamSettings() {
                   isSelf={member.userId === session?.user?.id}
                   canManageTeam={canManageTeam}
                   isOwner={isOwner}
+                  projectNames={projectNames}
                   isRemoving={pendingRemovals.includes(member.id)}
                   // playbook-seam
                   isSettingApproval={
@@ -214,6 +231,7 @@ export function TeamSettings() {
                     approvalMutation.variables.memberId === member.id
                   }
                   onRemove={() => removeMemberMutation.mutate(member.id)}
+                  onEditAccess={() => setAccessTarget(member)}
                   onTransferOwnership={() => setTransferTarget(member)}
                   onSetApproval={(approve) =>
                     approvalMutation.mutate({ memberId: member.id, approve })
@@ -225,9 +243,10 @@ export function TeamSettings() {
                   key={invitation.id}
                   invitation={invitation}
                   canManageTeam={canManageTeam}
-                  isResending={pendingResends.includes(invitation.email)}
+                  projectNames={projectNames}
+                  isResending={pendingResends.includes(invitation.id)}
                   isCanceling={pendingCancels.includes(invitation.id)}
-                  onResend={() => resendMutation.mutate(invitation.email)}
+                  onResend={() => resendMutation.mutate(invitation.id)}
                   onCancel={() =>
                     cancelInvitationMutation.mutate(invitation.id)
                   }
@@ -250,6 +269,14 @@ export function TeamSettings() {
               queryKey: organizationContextQueryOptions().queryKey,
             });
           }}
+        />
+      ) : null}
+
+      {accessTarget ? (
+        <EditAccessModal
+          member={accessTarget}
+          onClose={() => setAccessTarget(null)}
+          onSaved={() => void refreshTeam()}
         />
       ) : null}
 
