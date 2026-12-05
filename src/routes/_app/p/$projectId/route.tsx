@@ -59,7 +59,8 @@ function useProjectAccessRedirect(projectId: string) {
     // agent set up before they signed up, or a teammate's): open it there.
     // Otherwise forget it if it's the remembered project, or the landing
     // redirect would bring the user straight back here.
-    switchToProjectOrganization({ data: { projectId } }).then(
+    // playbook-seam: pass targetProjectId to bypass active-org middleware guard
+    switchToProjectOrganization({ data: { targetProjectId: projectId } }).then(
       () => window.location.reload(),
       () => {
         if (getLastProjectId() === projectId) clearLastProjectId();

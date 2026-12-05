@@ -3,7 +3,10 @@ import { createGa4AdminClient } from "@/server/lib/ga4Client";
 import { Ga4ReportError } from "@/server/lib/ga4Errors";
 import { mapGa4ReportError } from "@/server/features/ga4/services/Ga4ReportingService";
 
-async function getMeasurementHealth(projectId: string) {
+async function getMeasurementHealth(
+  projectId: string,
+  options?: { includeCustomDefinitions?: boolean }, // playbook-seam
+) {
   const connection = await Ga4ConnectionRepository.getByProjectId(projectId);
   if (!connection) {
     throw new Ga4ReportError(
@@ -15,29 +18,40 @@ async function getMeasurementHealth(projectId: string) {
     userId: connection.connectedByUserId,
     ga4AccountId: connection.ga4AccountId,
   });
+  const includeCustom = options?.includeCustomDefinitions ?? true;
   try {
-    const streams = await client.listDataStreams(connection.propertyId);
-    const webStreams = [];
-    for (const stream of streams) {
-      if (stream.type !== "WEB_DATA_STREAM") continue;
-      const enhancedMeasurement = await client.getEnhancedMeasurementSettings(
-        stream.name,
-      );
-      webStreams.push({
-        streamId: stream.name.split("/").at(-1) ?? stream.name,
-        displayName: stream.displayName,
-        measurementId: stream.webStreamData?.measurementId ?? null,
-        defaultUri: stream.webStreamData?.defaultUri ?? null,
-        createTime: stream.createTime ?? null,
-        updateTime: stream.updateTime ?? null,
-        enhancedMeasurement,
-      });
-    }
-    const [keyEvents, customDimensions, customMetrics] = await Promise.all([
-      client.listKeyEvents(connection.propertyId),
-      client.listCustomDimensions(connection.propertyId),
-      client.listCustomMetrics(connection.propertyId),
-    ]);
+    // playbook-seam: fetch property metadata in parallel and fan out web-stream
+    // enhanced-measurement lookups concurrently instead of serially.
+    const [streams, keyEvents, customDimensions, customMetrics] =
+      await Promise.all([
+        client.listDataStreams(connection.propertyId),
+        client.listKeyEvents(connection.propertyId),
+        includeCustom
+          ? client.listCustomDimensions(connection.propertyId)
+          : Promise.resolve([]),
+        includeCustom
+          ? client.listCustomMetrics(connection.propertyId)
+          : Promise.resolve([]),
+      ]);
+    const webStreamList = streams.filter(
+      (stream) => stream.type === "WEB_DATA_STREAM",
+    );
+    const webStreams = await Promise.all(
+      webStreamList.map(async (stream) => {
+        const enhancedMeasurement = await client.getEnhancedMeasurementSettings(
+          stream.name,
+        );
+        return {
+          streamId: stream.name.split("/").at(-1) ?? stream.name,
+          displayName: stream.displayName,
+          measurementId: stream.webStreamData?.measurementId ?? null,
+          defaultUri: stream.webStreamData?.defaultUri ?? null,
+          createTime: stream.createTime ?? null,
+          updateTime: stream.updateTime ?? null,
+          enhancedMeasurement,
+        };
+      }),
+    );
     const issues: string[] = [];
     if (webStreams.length === 0) issues.push("no_web_stream");
     if (

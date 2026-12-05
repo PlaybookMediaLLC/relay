@@ -118,12 +118,12 @@ export async function saveKeywords(
   );
 
   if (metricByKeyword.size > 0) {
-    await Promise.all(
-      normalizedKeywords.map(async (keyword) => {
-        const metric = metricByKeyword.get(keyword);
-        if (!metric) return;
-
-        await KeywordResearchRepository.upsertKeywordMetric({
+    // playbook-seam: batch metric upserts instead of N individual queries
+    const toUpsert = normalizedKeywords.flatMap((keyword) => {
+      const metric = metricByKeyword.get(keyword);
+      if (!metric) return [];
+      return [
+        {
           projectId: input.projectId,
           keyword,
           locationCode: input.locationCode,
@@ -134,9 +134,10 @@ export async function saveKeywords(
           keywordDifficulty: metric.keywordDifficulty ?? null,
           intent: metric.intent ?? null,
           monthlySearchesJson: JSON.stringify(metric.monthlySearches ?? []),
-        });
-      }),
-    );
+        },
+      ];
+    });
+    await KeywordResearchRepository.upsertKeywordMetrics(toUpsert);
   }
 
   const savedRows = await KeywordResearchRepository.saveKeywordsToProject({

@@ -13,7 +13,13 @@ const { getPerformance } = vi.hoisted(() => ({
     vi.fn<(input: GscPerformanceInput) => Promise<{ rows: unknown[] }>>(),
 }));
 vi.mock("@/server/features/gsc/services/GscService", () => ({
-  GscService: { getPerformance },
+  GscService: {
+    getPerformance,
+    withProjectClient: async <T>(
+      _projectId: string,
+      fn: (query: typeof getPerformance) => Promise<T>,
+    ) => fn(getPerformance),
+  },
   GscNotConnectedError: class extends Error {},
   isExpectedGrantFailure: () => false,
 }));

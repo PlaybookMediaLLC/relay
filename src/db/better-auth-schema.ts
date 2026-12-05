@@ -103,6 +103,11 @@ export const account = sqliteTable(
       .where(
         sql`${table.providerId} in ('google-search-console', 'google-analytics')`,
       ),
+    // playbook-seam: OAuth refresh / cleanup sweeps scoped by providerId + updatedAt
+    index("account_providerId_updatedAt_idx").on(
+      table.providerId,
+      table.updatedAt,
+    ),
   ],
 );
 

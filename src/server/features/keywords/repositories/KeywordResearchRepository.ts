@@ -11,7 +11,11 @@ import {
   type SQL,
 } from "drizzle-orm";
 import { db } from "@/db";
-import { runBatch } from "@/db/runBatch";
+import {
+  insertSavedKeywordsBatch,
+  listSavedKeywordsForRefresh,
+  upsertKeywordMetrics,
+} from "./keywordBatchWrites"; // playbook-seam
 import {
   keywordMetrics,
   projects,
@@ -123,20 +127,8 @@ async function saveKeywordsToProject(params: {
 }): Promise<SavedKeywordRecord[]> {
   if (params.keywords.length === 0) return [];
 
-  await runBatch((tx) =>
-    params.keywords.map((keyword) =>
-      tx
-        .insert(savedKeywords)
-        .values({
-          id: crypto.randomUUID(),
-          projectId: params.projectId,
-          keyword,
-          locationCode: params.locationCode,
-          languageCode: params.languageCode,
-        })
-        .onConflictDoNothing(),
-    ),
-  );
+  // playbook-seam: chunk multi-row inserts instead of 1 statement per keyword
+  await insertSavedKeywordsBatch(params);
 
   return listSavedKeywordRowsByKeywords(params);
 }
@@ -376,11 +368,13 @@ async function removeSavedKeywords(
 
 export const KeywordResearchRepository = {
   upsertKeywordMetric,
+  upsertKeywordMetrics, // playbook-seam
   countSavedKeywords,
   saveKeywordsToProject,
   countSavedKeywordsForOrganization,
   listSavedKeywordRowsByKeywords,
   listSavedKeywordsByProject,
+  listSavedKeywordsForRefresh, // playbook-seam
   addTagsToSavedKeywords: SavedKeywordTagsRepository.addTagsToSavedKeywords,
   replaceTagsForSavedKeywords:
     SavedKeywordTagsRepository.replaceTagsForSavedKeywords,

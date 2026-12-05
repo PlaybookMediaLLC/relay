@@ -313,9 +313,9 @@ export const keywordMetrics = pgTable(
       table.locationCode,
       table.languageCode,
     ),
+    // playbook-seam: avoid duplicating the unique prefix; serve project+market recency reads
     index("keyword_metrics_lookup_idx").on(
       table.projectId,
-      table.keyword,
       table.locationCode,
       table.languageCode,
       table.fetchedAt,
@@ -362,6 +362,11 @@ export const rankTrackingConfigs = pgTable(
       table.projectId,
       table.isActive,
       table.createdAt,
+    ),
+    // playbook-seam: scheduled rank check cron queries active due configs
+    index("rank_tracking_configs_active_next_check_idx").on(
+      table.isActive,
+      table.nextCheckAt,
     ),
     uniqueIndex("rank_tracking_configs_national_idx")
       .on(table.projectId, table.domain, table.locationCode, table.languageCode)

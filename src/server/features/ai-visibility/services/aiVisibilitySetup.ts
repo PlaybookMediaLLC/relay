@@ -12,6 +12,6 @@ export async function saveTracker(input: SaveAiTrackerInput) {
     patch,
     current,
   );
-  await repo.saveConfiguration(rows);
+  await repo.saveConfiguration(rows, current?.prompts); // playbook-seam
   return { state: await getTracker({ projectId }), created, updated, skipped };
 }

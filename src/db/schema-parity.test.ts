@@ -385,14 +385,12 @@ describe("schema parity: better-auth tables", () => {
 // hand-added to both schema files for query performance. Running `auth:generate`
 // overwrites the files and drops them, so this guard fails loudly (on either
 // dialect) if a regen forgets to re-apply them. Columns are SQL column names.
-const REQUIRED_BETTER_AUTH_INDEXES: {
-  table: string;
-  columns: string[];
-  unique: boolean;
-}[] = [
+type RequiredAuthIndex = { table: string; columns: string[]; unique: boolean };
+const REQUIRED_BETTER_AUTH_INDEXES: RequiredAuthIndex[] = [
   { table: "session", columns: ["user_id"], unique: false },
   { table: "account", columns: ["user_id"], unique: false },
   { table: "account", columns: ["account_id", "provider_id"], unique: false },
+  { table: "account", columns: ["provider_id", "updated_at"], unique: false },
   { table: "verification", columns: ["identifier"], unique: false },
   { table: "verification", columns: ["expires_at"], unique: false },
   { table: "organization", columns: ["slug"], unique: true },

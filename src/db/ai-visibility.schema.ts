@@ -92,6 +92,8 @@ export const aiRuns = sqliteTable(
   },
   (t) => [
     index("ai_runs_project_created_idx").on(t.projectId, t.createdAt),
+    // playbook-seam: retention sweep over old runs by createdAt
+    index("ai_runs_created_at_idx").on(t.createdAt),
     uniqueIndex("ai_runs_one_active_idx")
       .on(t.trackerId)
       .where(sql`${t.status} IN ('queued', 'running')`),

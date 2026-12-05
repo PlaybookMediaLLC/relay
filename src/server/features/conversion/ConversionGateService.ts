@@ -44,7 +44,9 @@ async function gate(projectId: string, eventName: string | null) {
     return { status: "not_connected" as const };
   try {
     const [health, report] = await Promise.all([
-      Ga4MeasurementHealthService.getMeasurementHealth(projectId),
+      Ga4MeasurementHealthService.getMeasurementHealth(projectId, {
+        includeCustomDefinitions: false,
+      }),
       Ga4ReportingService.runReport({
         projectId,
         kind: "key_events",

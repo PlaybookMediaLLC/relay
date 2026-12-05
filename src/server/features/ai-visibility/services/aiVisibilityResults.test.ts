@@ -251,6 +251,44 @@ describe("AI visibility results", () => {
       { domain: "openseo.so", spans: [{ start: 4, end: 11 }] },
     ]);
   });
+  it("chunks failPendingObservations when failing more than 100 observation IDs", async () => {
+    const config = configuration({ engines: ["chatgpt"], prompts: [] });
+    const prompts = Array.from({ length: 120 }, (_, i) => ({
+      id: `bulk-p-${i}`,
+      trackerId: config.tracker.id,
+      topic: "Bulk",
+      text: `Bulk prompt ${i}?`,
+      paused: false,
+      archived: false,
+      createdAt: "2026-09-05T12:00:00.000Z",
+    }));
+    await repo.saveConfiguration({ ...config, prompts });
+    const runId = "bulk-fail-run";
+    const obsIds = prompts.map((p) => `${runId}:${p.id}`);
+    await repo.createRun(
+      {
+        id: runId,
+        trackerId: config.tracker.id,
+        projectId,
+        trigger: "manual",
+        status: "running",
+        locationCode: 2840,
+        languageCode: "en",
+        createdAt: "2026-09-05T12:00:00.000Z",
+      },
+      prompts.map((p) => ({
+        id: `${runId}:${p.id}`,
+        runId,
+        promptId: p.id,
+        engine: "chatgpt",
+        branded: false,
+      })),
+    );
+    await repo.failPendingObservations(runId, "UPSTREAM_UNAVAILABLE", obsIds);
+    const statuses = await repo.getObservationStatuses([runId]);
+    expect(statuses).toHaveLength(120);
+    expect(statuses.every((s) => s.status === "failed")).toBe(true);
+  });
 });
 
 describe("AI visibility trend reads", () => {

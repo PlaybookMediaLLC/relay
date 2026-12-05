@@ -3,6 +3,7 @@ import { z } from "zod";
 import { resolveUserContextFromHeaders } from "@/middleware/ensure-user/resolve";
 import { ProjectService } from "@/server/features/projects/services/ProjectService";
 import { GoogleMapsService } from "@/server/features/local-seo/services/GoogleMapsService";
+import { verifyMapTileToken } from "@/server/features/local-seo/services/mapTileToken"; // playbook-seam
 import { AppError } from "@/server/lib/errors";
 import { responseForAppError } from "@/server/lib/http-errors";
 
@@ -27,14 +28,23 @@ export const Route = createFileRoute("/api/local-seo/maps/$projectId/$z/$x/$y")(
             if (!parsed.success)
               throw new AppError("VALIDATION_ERROR", "Invalid map tile.");
             const tile = parsed.data;
-            const context = await resolveUserContextFromHeaders(
-              request.headers,
-            );
-            const project = await ProjectService.getAccessibleProject(
-              context,
+            // playbook-seam: verify short-lived project-scoped tile token without
+            // DB round trips; fall back to full session + project auth if missing/expired.
+            const tileToken = new URL(request.url).searchParams.get("t");
+            const authorizedByToken = await verifyMapTileToken(
               tile.projectId,
+              tileToken,
             );
-            if (!project) throw new AppError("NOT_FOUND");
+            if (!authorizedByToken) {
+              const context = await resolveUserContextFromHeaders(
+                request.headers,
+              );
+              const project = await ProjectService.getAccessibleProject(
+                context,
+                tile.projectId,
+              );
+              if (!project) throw new AppError("NOT_FOUND");
+            }
             return await GoogleMapsService.getTile(tile.z, tile.x, tile.y);
           } catch (error) {
             const response = responseForAppError(

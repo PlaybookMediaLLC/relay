@@ -23,7 +23,8 @@ export async function listTrendRuns(projectId: string, since: string) {
 /** One row per answer with the own brand's identity and results. */
 export async function getTrendObservations(runIds: string[]) {
   const rows = [];
-  for (let offset = 0; offset < runIds.length; offset += 20) {
+  // playbook-seam: filter branded=false in SQL and chunk by 80 (under D1's 100-param cap)
+  for (let offset = 0; offset < runIds.length; offset += 80) {
     rows.push(
       ...(await db
         .select({
@@ -51,7 +52,10 @@ export async function getTrendObservations(runIds: string[]) {
           ),
         )
         .where(
-          inArray(aiObservations.runId, runIds.slice(offset, offset + 20)),
+          and(
+            eq(aiObservations.branded, false),
+            inArray(aiObservations.runId, runIds.slice(offset, offset + 80)),
+          ),
         )),
     );
   }

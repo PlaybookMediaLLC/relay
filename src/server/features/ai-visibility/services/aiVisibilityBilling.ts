@@ -19,8 +19,9 @@ export async function settleAiRun(
   customer: BillingCustomerContext,
   holds: AiPostedHold[],
 ) {
+  // playbook-seam: avoid loading answerMarkdown blobs just to check completion status
   const completed = new Set(
-    (await repo.getObservations([runId]))
+    (await repo.getObservationSummaries([runId]))
       .filter((row) => row.status === "completed")
       .map((row) => row.id),
   );
