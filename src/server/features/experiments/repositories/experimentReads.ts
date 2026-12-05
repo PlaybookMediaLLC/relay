@@ -112,6 +112,42 @@ export async function list(input: ExperimentListInput): Promise<{
   };
 }
 
+export async function listForOpportunity(
+  projectId: string,
+  opportunityId: string,
+): Promise<ExperimentSummary[]> {
+  return db
+    .select({
+      ...experimentColumns,
+      opportunityTitle: opportunities.title,
+      pullRequestUrl: proposalExecutions.pullRequestUrl,
+      latestRun: runColumns,
+    })
+    .from(growthExperiments)
+    .innerJoin(
+      opportunities,
+      and(
+        eq(opportunities.id, growthExperiments.opportunityId),
+        eq(opportunities.projectId, growthExperiments.projectId),
+      ),
+    )
+    .innerJoin(
+      proposalExecutions,
+      and(
+        eq(proposalExecutions.id, growthExperiments.executionId),
+        eq(proposalExecutions.projectId, growthExperiments.projectId),
+      ),
+    )
+    .leftJoin(measurementRuns, latestRun(projectId))
+    .where(
+      and(
+        eq(growthExperiments.projectId, projectId),
+        eq(growthExperiments.opportunityId, opportunityId),
+      ),
+    )
+    .orderBy(desc(growthExperiments.createdAt), desc(growthExperiments.id));
+}
+
 function labelSummary(
   rows: readonly {
     windowComplete: boolean | null;

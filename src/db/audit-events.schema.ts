@@ -26,5 +26,6 @@ export const auditEvents = sqliteTable(
       t.createdAt,
     ),
     index("audit_events_project_created_idx").on(t.projectId, t.createdAt),
+    index("audit_events_created_idx").on(t.createdAt),
   ],
 );

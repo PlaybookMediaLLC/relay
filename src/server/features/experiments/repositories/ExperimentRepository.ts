@@ -8,12 +8,14 @@ import {
   hasOverlappingChanges,
   labelCountsForOrganization,
   list,
+  listForOpportunity,
 } from "./experimentReads";
 import { recordPullStatus, register } from "./experimentRegistration";
 import { failRun, startRun } from "./measurementRuns";
 
 export const ExperimentRepository = {
   list,
+  listForOpportunity,
   labelCountsForOrganization,
   get,
   getForExecution,

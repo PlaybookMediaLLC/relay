@@ -59,6 +59,13 @@ export const opportunityRuns = pgTable(
   },
   (t) => [
     index("opportunity_runs_project_started_idx").on(t.projectId, t.startedAt),
+    index("opportunity_runs_project_status_kind_site_started_idx").on(
+      t.projectId,
+      t.status,
+      t.kind,
+      t.siteUrl,
+      t.startedAt,
+    ),
   ],
 );
 

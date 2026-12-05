@@ -138,11 +138,25 @@ export const deleteArchivedProject = createServerFn({ method: "POST" })
   });
 
 export const getProjectAccess = createServerFn({ method: "POST" })
-  .middleware(requireAuthenticatedContext)
+  .middleware(requireProjectContext)
   .validator(projectScopedSchema)
-  .handler(async ({ data, context }) => {
-    return ProjectService.getProjectForOrganization(
-      context.organizationId,
-      data.projectId,
-    );
+  .handler(async ({ context }) => {
+    const {
+      id,
+      name,
+      brandName,
+      domain,
+      locationCode,
+      languageCode,
+      createdAt,
+    } = context.project;
+    return {
+      id,
+      name,
+      brandName,
+      domain,
+      locationCode,
+      languageCode,
+      createdAt,
+    };
   });

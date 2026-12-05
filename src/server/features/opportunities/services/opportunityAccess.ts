@@ -5,7 +5,7 @@ import { OpportunityRepository } from "../repositories/OpportunityRepository";
 
 export type OpportunityContext = Pick<
   EnsuredUserContext,
-  "organizationId" | "userId" | "role"
+  "organizationId" | "userId" | "role" | "project"
 >;
 
 /** The project must be accessible to the caller in their organization. */
@@ -13,6 +13,7 @@ export async function authorize(
   context: OpportunityContext,
   projectId: string,
 ) {
+  if (context.project?.id === projectId) return context.project;
   const project = await getAccessibleProject(context, projectId);
   if (!project) throw new AppError("NOT_FOUND", "Project not found.");
   return project;

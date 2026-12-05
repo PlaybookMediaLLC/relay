@@ -265,3 +265,72 @@ it("blocks a broken new link with the links pack", async () => {
     severity: "blocking",
   });
 });
+
+it("chunks ciCheckUrls and ciCheckFindings inserts within D1's 100-parameter limit", async () => {
+  const { runId, projectId } = await queuedRun();
+  const plan = await planCheck(runId);
+  const manyUrls = Array.from({ length: 15 }, (_, index) => ({
+    path: `/page-${index}`,
+    reason: "sitemap_sample" as const,
+    baseAllowed: true,
+    previewAllowed: true,
+    clicks: index,
+    impressions: index * 10,
+    role: null,
+    baseStatus: 200,
+    previewStatus: 200,
+  }));
+  const manyFindings = manyUrls.map((url) => ({
+    path: url.path,
+    rule: "newly-noindex",
+    pack: "seo" as const,
+    severity: "blocking" as const,
+    before: "index",
+    after: "noindex",
+    message: "Preview adds noindex.",
+  }));
+  const maxParamCounts: number[] = [];
+  const collectArgs = (statement: unknown) => {
+    if (
+      statement &&
+      typeof statement === "object" &&
+      "args" in statement &&
+      Array.isArray(statement.args)
+    ) {
+      maxParamCounts.push(statement.args.length);
+    }
+  };
+  const batchSpy = !database.isPostgres
+    ? vi.spyOn(database.client, "batch")
+    : null;
+  const execSpy = !database.isPostgres
+    ? vi.spyOn(database.client, "execute")
+    : null;
+  try {
+    await finishCheck({ ...plan, runId, projectId, urls: manyUrls }, [
+      {
+        urls: manyUrls,
+        findings: manyFindings,
+        linksChecked: 0,
+        pagesRendered: 0,
+      },
+    ]);
+    for (const [stmts] of batchSpy?.mock.calls ?? []) {
+      for (const stmt of stmts) collectArgs(stmt);
+    }
+    for (const [stmt] of execSpy?.mock.calls ?? []) collectArgs(stmt);
+  } finally {
+    batchSpy?.mockRestore();
+    execSpy?.mockRestore();
+  }
+  if (!database.isPostgres) {
+    expect(maxParamCounts.length).toBeGreaterThanOrEqual(4);
+    expect(Math.max(...maxParamCounts)).toBeLessThanOrEqual(100);
+  }
+  const storedUrls = await db
+    .select({ path: ciCheckUrls.path })
+    .from(ciCheckUrls)
+    .where(eq(ciCheckUrls.runId, runId));
+  expect(storedUrls).toHaveLength(15);
+  expect(await stored(runId)).toHaveLength(15);
+});

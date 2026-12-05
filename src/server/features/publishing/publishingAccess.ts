@@ -22,7 +22,7 @@ import { PublishingRepository } from "./repositories/PublishingRepository";
 
 export type PublishingContext = Pick<
   EnsuredUserContext,
-  "organizationId" | "userId" | "role"
+  "organizationId" | "userId" | "role" | "project"
 >;
 
 export async function authorizePublishing(
@@ -31,6 +31,7 @@ export async function authorizePublishing(
   manage = false,
 ) {
   if (manage) requireOrgPermission(context, { integration: ["manage"] });
+  if (context.project?.id === projectId) return;
   const project = await getAccessibleProject(context, projectId);
   if (!project) throw new AppError("NOT_FOUND", "Project not found.");
 }

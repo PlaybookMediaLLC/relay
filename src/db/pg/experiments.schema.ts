@@ -218,5 +218,11 @@ export const accessibilityFixCheckPages = pgTable(
     // The failing element, or why the page was not checked.
     detail: text("detail"),
   },
-  (t) => [index("accessibility_fix_check_pages_check_idx").on(t.checkId)],
+  (t) => [
+    index("accessibility_fix_check_pages_check_idx").on(t.checkId),
+    index("accessibility_fix_check_pages_project_check_idx").on(
+      t.projectId,
+      t.checkId,
+    ),
+  ],
 );
