@@ -87,6 +87,8 @@ export const growthJobRuns = sqliteTable(
     ),
     uniqueIndex("growth_job_runs_trigger_run_idx").on(t.triggerRunId),
     index("growth_job_runs_project_created_idx").on(t.projectId, t.createdAt),
+    index("growth_job_runs_status_created_idx").on(t.status, t.createdAt),
+    index("growth_job_runs_created_idx").on(t.createdAt),
   ],
 );
 
@@ -147,6 +149,12 @@ export const growthNotifications = sqliteTable(
       t.organizationId,
       t.createdAt,
     ),
+    index("growth_notifications_created_idx").on(t.createdAt),
+    index("growth_notifications_org_kind_dedupe_idx").on(
+      t.organizationId,
+      t.kind,
+      t.dedupeKey,
+    ),
   ],
 );
 
@@ -168,6 +176,7 @@ export const growthNotificationReads = sqliteTable(
       t.notificationId,
       t.userId,
     ),
+    index("growth_notification_reads_user_only_idx").on(t.userId),
   ],
 );
 

@@ -8,8 +8,10 @@ import {
   isNotNull,
   isNull,
   lte,
+  max,
   or,
   sql,
+  type SQL,
 } from "drizzle-orm";
 import { db } from "@/db";
 import { runBatch } from "@/db/runBatch";
@@ -50,25 +52,41 @@ const { projectId: _ga4ProjectId, ...ga4Columns } = getTableColumns(
 /**
  * RFC-0003 5.3: an item is stale when the latest completed run of the same
  * kind, for the same property, started after the item was last found.
+ * Built from pre-fetched per-(siteUrl, kind) max(started_at) values (1–4 rows)
+ * joined against evidence_run_id instead of a doubly-correlated subquery.
  */
-const staleExpression = sql<boolean>`(${opportunities.lastDetectedAt} < coalesce((
-  select max(r.started_at) from opportunity_runs r
-  where r.project_id = ${opportunities.projectId}
-    and r.site_url = ${opportunities.siteUrl}
-    and r.status = 'completed'
-    and r.kind = (select e.kind from opportunity_runs e where e.id = ${opportunities.evidenceRunId})
-), ''))`;
-const listColumns = {
-  ...opportunityColumns,
-  stale: staleExpression.mapWith(Boolean),
-};
+function buildStaleExpression(
+  latestRuns: readonly {
+    siteUrl: string;
+    kind: string;
+    latestStartedAt: string | null;
+  }[],
+): SQL<boolean> {
+  const whenClauses = latestRuns
+    .filter(
+      (
+        row,
+      ): row is { siteUrl: string; kind: string; latestStartedAt: string } =>
+        Boolean(row.latestStartedAt),
+    )
+    .map(
+      (row) =>
+        sql`when ${opportunities.siteUrl} = ${row.siteUrl} and ${opportunityRuns.kind} = ${row.kind} then ${row.latestStartedAt}`,
+    );
+  if (!whenClauses.length) return sql<boolean>`false`;
+  return sql<boolean>`(${opportunities.lastDetectedAt} < coalesce(case ${sql.join(whenClauses, sql` `)} else '' end, ''))`;
+}
 
 /** A case-insensitive substring pattern; %, _ and \ match literally. */
 function containsPattern(text: string) {
   return `%${text.toLowerCase().replace(/[\\%_]/g, (char) => `\\${char}`)}%`;
 }
 
-function listFilter(input: OpportunityListInput, withStatus: boolean) {
+function listFilter(
+  input: OpportunityListInput,
+  withStatus: boolean,
+  staleExpr: SQL<boolean>,
+) {
   const pattern = input.q ? containsPattern(input.q) : null;
   return and(
     eq(opportunities.projectId, input.projectId),
@@ -95,8 +113,8 @@ function listFilter(input: OpportunityListInput, withStatus: boolean) {
     input.freshness === "all"
       ? undefined
       : input.freshness === "stale"
-        ? sql`${staleExpression}`
-        : sql`not ${staleExpression}`,
+        ? sql`${staleExpr}`
+        : sql`not ${staleExpr}`,
   );
 }
 
@@ -105,11 +123,35 @@ async function list(input: OpportunityListInput): Promise<{
   total: number;
   statusCounts: Partial<Record<OpportunityStatus, number>>;
 }> {
-  const where = listFilter(input, true);
+  const latestRuns = await db
+    .select({
+      siteUrl: opportunityRuns.siteUrl,
+      kind: opportunityRuns.kind,
+      latestStartedAt: max(opportunityRuns.startedAt),
+    })
+    .from(opportunityRuns)
+    .where(
+      and(
+        eq(opportunityRuns.projectId, input.projectId),
+        eq(opportunityRuns.status, "completed"),
+      ),
+    )
+    .groupBy(opportunityRuns.siteUrl, opportunityRuns.kind);
+  const staleExpr = buildStaleExpression(latestRuns);
+  const listColumns = {
+    ...opportunityColumns,
+    stale: staleExpr.mapWith(Boolean),
+  };
+  const where = listFilter(input, true, staleExpr);
+  const statusWhere = listFilter(input, false, staleExpr);
   const [rows, totals, counts] = await Promise.all([
     db
       .select(listColumns)
       .from(opportunities)
+      .innerJoin(
+        opportunityRuns,
+        eq(opportunityRuns.id, opportunities.evidenceRunId),
+      )
       .where(where)
       .orderBy(
         ...(input.sort === "priority" ? [desc(opportunities.priority)] : []),
@@ -118,13 +160,24 @@ async function list(input: OpportunityListInput): Promise<{
       )
       .limit(input.limit)
       .offset(input.offset),
-    db.select({ total: count() }).from(opportunities).where(where),
+    db
+      .select({ total: count() })
+      .from(opportunities)
+      .innerJoin(
+        opportunityRuns,
+        eq(opportunityRuns.id, opportunities.evidenceRunId),
+      )
+      .where(where),
     // One grouped query, with every filter except status, so a status count
     // equals the list total when that status is picked.
     db
       .select({ status: opportunities.status, total: count() })
       .from(opportunities)
-      .where(listFilter(input, false))
+      .innerJoin(
+        opportunityRuns,
+        eq(opportunityRuns.id, opportunities.evidenceRunId),
+      )
+      .where(statusWhere)
       .groupBy(opportunities.status),
   ]);
   return {
@@ -140,15 +193,34 @@ async function getDetail(
   projectId: string,
   id: string,
 ): Promise<OpportunityDetail | null> {
-  const [opportunity] = await db
-    .select(listColumns)
+  const [row] = await db
+    .select({
+      ...opportunityColumns,
+      evidenceRunKind: opportunityRuns.kind,
+    })
     .from(opportunities)
+    .innerJoin(
+      opportunityRuns,
+      eq(opportunityRuns.id, opportunities.evidenceRunId),
+    )
     .where(
       and(eq(opportunities.projectId, projectId), eq(opportunities.id, id)),
     );
-  if (!opportunity) return null;
-  const [evidence, urls, ga4Evidence, decisions, signals, paid] =
+  if (!row) return null;
+  const { evidenceRunKind, ...opportunityBase } = row;
+  const [latestRunRow, evidence, urls, ga4Evidence, decisions, signals, paid] =
     await Promise.all([
+      db
+        .select({ latestStartedAt: max(opportunityRuns.startedAt) })
+        .from(opportunityRuns)
+        .where(
+          and(
+            eq(opportunityRuns.projectId, projectId),
+            eq(opportunityRuns.siteUrl, opportunityBase.siteUrl),
+            eq(opportunityRuns.status, "completed"),
+            eq(opportunityRuns.kind, evidenceRunKind),
+          ),
+        ),
       db
         .select(evidenceColumns)
         .from(opportunityEvidence)
@@ -201,6 +273,11 @@ async function getDetail(
       OpportunitySignalRepository.evidenceFor(projectId, id),
       ContentGapRepository.evidenceFor(projectId, id),
     ]);
+  const latestStartedAt = latestRunRow[0]?.latestStartedAt ?? "";
+  const opportunity: Opportunity = {
+    ...opportunityBase,
+    stale: opportunityBase.lastDetectedAt < latestStartedAt,
+  };
   return {
     opportunity,
     evidence,

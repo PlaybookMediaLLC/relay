@@ -28,6 +28,13 @@ export type {
   PromptRow,
   TrackerRow,
 } from "./aiVisibilityConfigurationRepository";
+import {
+  failPendingObservationsChunked as failPendingObservations,
+  getEvidenceForRuns,
+  getObservationSummaries,
+  type ObservationSummaryWithPrompt,
+} from "./aiVisibilityReadHelpers"; // playbook-seam
+export type { ObservationSummaryWithPrompt }; // playbook-seam
 
 const ACTIVE_RUN_STATUSES: RunRow["status"][] = ["queued", "running"];
 
@@ -217,24 +224,6 @@ async function persistAnswer(input: {
   ]);
 }
 
-/** Fails the given answers, or every unfinished answer in the run. */
-async function failPendingObservations(
-  runId: string,
-  error: string,
-  ids?: string[],
-) {
-  await db
-    .update(aiObservations)
-    .set({ status: "failed", error })
-    .where(
-      and(
-        eq(aiObservations.runId, runId),
-        eq(aiObservations.status, "pending"),
-        ids ? inArray(aiObservations.id, ids) : undefined,
-      ),
-    );
-}
-
 /** Advances a due tracker only if no one else has since, like claimDueConfig. */
 async function claimDueTracker(input: {
   trackerId: string;
@@ -322,7 +311,9 @@ export const AiVisibilityRepository = {
         .returning({ id: aiRuns.id })
     ).length > 0,
   getObservations,
+  getObservationSummaries, // playbook-seam
   getObservation,
+  getEvidenceForRuns, // playbook-seam
   listAnsweredPromptIds,
   getObservationStatuses: (runIds: string[]) =>
     runIds.length

@@ -225,28 +225,17 @@ async function disconnect(input: { projectId: string }): Promise<void> {
   await DashboardCacheService.deleteGscCache(input.projectId);
 }
 
-/** Pass-through of GSC `searchAnalytics.query` for a project's connected property. */
-async function getPerformance(
+async function queryPerformanceWithClient(
+  connection: GscConnection,
+  client: ReturnType<typeof createGscClient>,
   input: GscPerformanceInput,
-  options: { signal?: AbortSignal } = {},
 ): Promise<GscPerformanceResult> {
-  const connection = await GscConnectionRepository.getByProjectId(
-    input.projectId,
-  );
-  if (!connection) {
-    throw new GscNotConnectedError(input.projectId);
-  }
   const request = buildSearchAnalyticsRequest(input);
   // The MCP input schema caps tool responses at 1,000; app consumers may
   // request Google's full page to compare low-click keywords accurately.
   if (input.rowLimit !== undefined)
     request.rowLimit = Math.max(1, Math.min(25000, input.rowLimit));
 
-  const client = createGscClient({
-    userId: connection.connectedByUserId,
-    gscAccountId: connection.gscAccountId ?? undefined,
-    signal: options.signal,
-  });
   const rows = await client.querySearchAnalytics(connection.siteUrl, request);
   return {
     siteUrl: connection.siteUrl,
@@ -254,6 +243,39 @@ async function getPerformance(
     request,
     rows,
   };
+}
+
+/**
+ * Resolve the project's GSC connection and OAuth client once, sharing the
+ * memoized token across multi-query endpoints.
+ */
+async function withProjectClient<T>(
+  projectId: string,
+  fn: (
+    getPerformanceForProject: (
+      input: GscPerformanceInput,
+    ) => Promise<GscPerformanceResult>,
+  ) => Promise<T>,
+  options: { signal?: AbortSignal } = {},
+): Promise<T> {
+  const connection = await GscConnectionRepository.getByProjectId(projectId);
+  if (!connection) {
+    throw new GscNotConnectedError(projectId);
+  }
+  const client = createGscClient({
+    userId: connection.connectedByUserId,
+    gscAccountId: connection.gscAccountId ?? undefined,
+    signal: options.signal,
+  });
+  return fn((input) => queryPerformanceWithClient(connection, client, input));
+}
+
+/** Pass-through of GSC `searchAnalytics.query` for a project's connected property. */
+async function getPerformance(
+  input: GscPerformanceInput,
+  options: { signal?: AbortSignal } = {},
+): Promise<GscPerformanceResult> {
+  return withProjectClient(input.projectId, (query) => query(input), options);
 }
 
 type GscUrlInspection = {
@@ -332,5 +354,6 @@ export const GscService = {
   setSite,
   disconnect,
   getPerformance,
+  withProjectClient, // playbook-seam
   inspectUrls,
 };

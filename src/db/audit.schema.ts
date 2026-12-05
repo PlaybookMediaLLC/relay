@@ -59,6 +59,10 @@ export const audits = sqliteTable(
   (table) => [
     index("audits_project_id_idx").on(table.projectId),
     index("audits_started_by_user_id_idx").on(table.startedByUserId),
+    // playbook-seam: latest audit per project, stuck-audit reaper, and first-audit email cron
+    index("audits_project_started_idx").on(table.projectId, table.startedAt),
+    index("audits_status_started_idx").on(table.status, table.startedAt),
+    index("audits_status_completed_idx").on(table.status, table.completedAt),
   ],
 );
 

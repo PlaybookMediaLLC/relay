@@ -32,8 +32,17 @@ import * as sqliteAuditEvents from "./audit-events.schema";
 import * as sqliteSeoChecks from "./seo-checks.schema";
 import * as sqliteSplitTests from "./split-tests.schema";
 import * as sqliteLocalSeo from "./local-seo.schema";
+import * as sqliteAccessibility from "./accessibility.schema";
+import * as sqliteDashboard from "./dashboard.schema";
+import * as sqliteDocs from "./docs.schema";
+import * as sqliteEmbeds from "./embeds.schema";
+import * as sqliteEveryAppTransfer from "./every-app-transfer.schema";
 import * as sqlitePortfolio from "./portfolio.schema";
 import * as sqliteProtection from "./protection.schema";
+import * as sqliteRevenue from "./revenue.schema";
+import * as sqliteStripeProjects from "./stripe-projects.schema";
+import * as sqliteSupport from "./support.schema";
+import * as sqliteWork from "./work.schema";
 import * as pgApp from "./pg/app.schema";
 import * as pgProjectContext from "./pg/project-context.schema";
 import * as pgReports from "./pg/reports.schema";
@@ -61,8 +70,17 @@ import * as pgAuditEvents from "./pg/audit-events.schema";
 import * as pgSeoChecks from "./pg/seo-checks.schema";
 import * as pgSplitTests from "./pg/split-tests.schema";
 import * as pgLocalSeo from "./pg/local-seo.schema";
+import * as pgAccessibility from "./pg/accessibility.schema";
+import * as pgDashboard from "./pg/dashboard.schema";
+import * as pgDocs from "./pg/docs.schema";
+import * as pgEmbeds from "./pg/embeds.schema";
+import * as pgEveryAppTransfer from "./pg/every-app-transfer.schema";
 import * as pgPortfolio from "./pg/portfolio.schema";
 import * as pgProtection from "./pg/protection.schema";
+import * as pgRevenue from "./pg/revenue.schema";
+import * as pgStripeProjects from "./pg/stripe-projects.schema";
+import * as pgSupport from "./pg/support.schema";
+import * as pgWork from "./pg/work.schema";
 
 // Guards the ONE structural artifact `db:generate` does not regenerate: the
 // hand-written Postgres schema. The provider-aware `db`/`@/db/schema` barrel
@@ -149,6 +167,19 @@ function uniqueColumnTuples(table: Table, dialect: Dialect): string[] {
   return sortStrings([...tuples]);
 }
 
+function secondaryIndexTuples(table: Table, dialect: Dialect): string[] {
+  const config = getConfig(table, dialect);
+  const tuples = new Set<string>();
+  for (const index of config.indexes) {
+    if (index.config.unique) continue;
+    const cols = index.config.columns
+      .map(columnName)
+      .filter((name): name is string => name !== null);
+    tuples.add(cols.join(",") + (index.config.where ? "|partial" : ""));
+  }
+  return sortStrings([...tuples]);
+}
+
 function primaryKeyColumns(table: Table, dialect: Dialect): string[] {
   const config = getConfig(table, dialect);
   const pk = new Set<string>();
@@ -213,6 +244,15 @@ const sqliteAppTables = tablesFrom(
   sqliteLocalSeo,
   sqlitePortfolio,
   sqliteProtection,
+  sqliteAccessibility,
+  sqliteDashboard,
+  sqliteDocs,
+  sqliteEmbeds,
+  sqliteEveryAppTransfer,
+  sqliteRevenue,
+  sqliteStripeProjects,
+  sqliteSupport,
+  sqliteWork,
 );
 const pgAppTables = tablesFrom(
   pgApp,
@@ -243,6 +283,15 @@ const pgAppTables = tablesFrom(
   pgLocalSeo,
   pgPortfolio,
   pgProtection,
+  pgAccessibility,
+  pgDashboard,
+  pgDocs,
+  pgEmbeds,
+  pgEveryAppTransfer,
+  pgRevenue,
+  pgStripeProjects,
+  pgSupport,
+  pgWork,
 );
 const sqliteAuthTables = tablesFrom(sqliteAuth);
 const pgAuthTables = tablesFrom(pgAuth);
@@ -273,6 +322,11 @@ describe("schema parity: application tables", () => {
       it("has matching unique constraints (onConflict targets)", () => {
         expect(uniqueColumnTuples(pgTable, "pg")).toEqual(
           uniqueColumnTuples(sqliteTable, "sqlite"),
+        );
+      });
+      it("has matching secondary indexes", () => {
+        expect(secondaryIndexTuples(pgTable, "pg")).toEqual(
+          secondaryIndexTuples(sqliteTable, "sqlite"),
         );
       });
       it("has matching foreign keys (incl. onDelete)", () => {
@@ -331,14 +385,12 @@ describe("schema parity: better-auth tables", () => {
 // hand-added to both schema files for query performance. Running `auth:generate`
 // overwrites the files and drops them, so this guard fails loudly (on either
 // dialect) if a regen forgets to re-apply them. Columns are SQL column names.
-const REQUIRED_BETTER_AUTH_INDEXES: {
-  table: string;
-  columns: string[];
-  unique: boolean;
-}[] = [
+type RequiredAuthIndex = { table: string; columns: string[]; unique: boolean };
+const REQUIRED_BETTER_AUTH_INDEXES: RequiredAuthIndex[] = [
   { table: "session", columns: ["user_id"], unique: false },
   { table: "account", columns: ["user_id"], unique: false },
   { table: "account", columns: ["account_id", "provider_id"], unique: false },
+  { table: "account", columns: ["provider_id", "updated_at"], unique: false },
   { table: "verification", columns: ["identifier"], unique: false },
   { table: "verification", columns: ["expires_at"], unique: false },
   { table: "organization", columns: ["slug"], unique: true },

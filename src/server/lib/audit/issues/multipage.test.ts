@@ -3,6 +3,7 @@ import { createClient } from "@libsql/client";
 import { drizzle } from "drizzle-orm/libsql";
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
 import type * as MultipageModule from "./multipage";
+import { findDuplicates } from "./multipage-checks";
 
 vi.mock("cloudflare:workers", () => ({ env: { DATABASE_PROVIDER: "d1" } }));
 
@@ -57,4 +58,29 @@ it("skips persisted app-shell coverage gaps while retaining genuine duplicate pa
   expect(new Set(issues.map((issue) => issue.pageId))).toEqual(
     new Set(["readable-1", "readable-2"]),
   );
+});
+
+it("samples at most 3 distinct otherUrls per page in large duplicate groups", () => {
+  const pages = Array.from({ length: 500 }, (_, i) => ({
+    id: `p-${i}`,
+    url: `https://example.com/p-${i}`,
+    statusCode: 200,
+    fetchClass: "ok" as const,
+    title: "Shared Template Title",
+    metaDescription: null,
+    contentHash: null,
+    redirectUrl: null,
+    wordCount: 100,
+    isIndexable: true,
+    canonicalUrl: null,
+    headerCanonicalUrl: null,
+  }));
+  const issues = findDuplicates(pages);
+  expect(issues).toHaveLength(500);
+  for (const issue of issues) {
+    const otherUrls = issue.details?.otherUrls;
+    expect(Array.isArray(otherUrls)).toBe(true);
+    expect(otherUrls).toHaveLength(3);
+    expect(otherUrls).not.toContain(issue.pageUrl);
+  }
 });

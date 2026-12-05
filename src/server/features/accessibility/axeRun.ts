@@ -14,6 +14,9 @@ const TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
 const AXE_URL = "https://cdn.jsdelivr.net/npm/axe-core@4.13.0/axe.min.js";
 const AXE_SHA256 =
   "c24f097bd2f451d4f933e8bc7d8d539f8672a2ebcb5cc9f9f3eec8ca9470a0c1";
+let cachedAxeSource: string | null = null;
+let axeSourcePromise: Promise<string | null> | null = null;
+
 /** The pinned axe-core source, or null when it cannot be loaded or checked. */
 export async function loadAxe() {
   try {
@@ -27,6 +30,23 @@ export async function loadAxe() {
   } catch {
     return null;
   }
+}
+
+/**
+ * Isolate-memoized wrapper around `loadAxe()` so multi-step accessibility runs
+ * do not re-download and re-hash the 570 KB bundle on every step. Failed loads
+ * are not cached so the next step retries cleanly.
+ */
+export async function loadAxeCached(): Promise<string | null> {
+  if (cachedAxeSource) return cachedAxeSource;
+  if (!axeSourcePromise) {
+    axeSourcePromise = loadAxe().then((source) => {
+      if (source) cachedAxeSource = source;
+      else axeSourcePromise = null;
+      return source;
+    });
+  }
+  return axeSourcePromise;
 }
 const RESULT_ID = "relay-axe-results";
 const MAX_NODES_PER_RULE = 20;

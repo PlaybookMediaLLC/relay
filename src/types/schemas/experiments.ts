@@ -12,7 +12,7 @@ export const EXPERIMENT_LABELS = [
 export type ExperimentLabel = (typeof EXPERIMENT_LABELS)[number];
 export const experimentListInputSchema = project.extend({
   limit: z.number().int().min(1).max(100).default(50),
-  offset: z.number().int().nonnegative().default(0),
+  offset: z.number().int().nonnegative().max(100_000).default(0),
   label: z.enum(EXPERIMENT_LABELS).optional(),
 });
 export const experimentInputSchema = project.extend({

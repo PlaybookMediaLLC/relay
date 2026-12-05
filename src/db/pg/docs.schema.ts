@@ -53,5 +53,8 @@ export const docsPageHeadings = table(
     text: text("text").notNull(),
     anchor: text("anchor").notNull(),
   },
-  (t) => [index("docs_page_headings_page_idx").on(t.pageId)],
+  (t) => [
+    index("docs_page_headings_page_idx").on(t.pageId),
+    index("docs_page_headings_project_page_idx").on(t.projectId, t.pageId),
+  ],
 );

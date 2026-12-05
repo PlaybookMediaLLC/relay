@@ -147,17 +147,33 @@ export async function admitSpend(input: {
     createdAt: now.toISOString(),
     settledAt: null,
   } as const;
+  // Fast path: when the organization has no configured spend limits, skip the
+  // row-lock update, conditional SUM subqueries, re-select, and threshold warn.
+  const activeLimits = await db
+    .select({ projectId: spendLimits.projectId })
+    .from(spendLimits)
+    .where(eq(spendLimits.organizationId, customer.organizationId));
+  const hasRelevantLimit = activeLimits.some(
+    (row) => row.projectId === null || row.projectId === customer.projectId,
+  );
+  if (!hasRelevantLimit) {
+    await db.insert(spendLedger).values(values);
+    return id;
+  }
   const condition = and(
-    withinLimit(
-      and(
-        eq(spendLimits.organizationId, customer.organizationId),
-        isNull(spendLimits.projectId),
-      ) ?? sql`false`,
-      eq(spendLedger.organizationId, customer.organizationId),
-      periodMonth,
-      estimatedCredits,
-    ),
-    customer.projectId
+    activeLimits.some((row) => row.projectId === null)
+      ? withinLimit(
+          and(
+            eq(spendLimits.organizationId, customer.organizationId),
+            isNull(spendLimits.projectId),
+          ) ?? sql`false`,
+          eq(spendLedger.organizationId, customer.organizationId),
+          periodMonth,
+          estimatedCredits,
+        )
+      : undefined,
+    customer.projectId &&
+      activeLimits.some((row) => row.projectId === customer.projectId)
       ? withinLimit(
           and(
             eq(spendLimits.organizationId, customer.organizationId),

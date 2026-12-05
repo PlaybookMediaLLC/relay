@@ -35,5 +35,10 @@ export const gscConnections = sqliteTable(
     // One selected property per project in v1; switching replaces the row.
     uniqueIndex("gsc_connections_project_idx").on(table.projectId),
     index("gsc_connections_organization_idx").on(table.organizationId),
+    // playbook-seam: mirror ga4_connections_connector_idx for disconnect/erasure lookups
+    index("gsc_connections_connector_idx").on(
+      table.connectedByUserId,
+      table.gscAccountId,
+    ),
   ],
 );

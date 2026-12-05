@@ -242,9 +242,22 @@ export async function getCheck(
     db
       .select()
       .from(ciCheckFindings)
-      .where(eq(ciCheckFindings.runId, run.id))
+      .where(
+        and(
+          eq(ciCheckFindings.projectId, token.projectId),
+          eq(ciCheckFindings.runId, run.id),
+        ),
+      )
       .orderBy(asc(ciCheckFindings.path)),
-    db.select().from(ciCheckUrls).where(eq(ciCheckUrls.runId, run.id)),
+    db
+      .select()
+      .from(ciCheckUrls)
+      .where(
+        and(
+          eq(ciCheckUrls.projectId, token.projectId),
+          eq(ciCheckUrls.runId, run.id),
+        ),
+      ),
   ]);
   const gate = run.gateConfig ? parseGateConfig(run.gateConfig) : null;
   const fileIgnores = gate && "config" in gate ? gate.config.ignore : [];

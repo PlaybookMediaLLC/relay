@@ -167,7 +167,10 @@ async function aiCitations(
   const [tracker] = trackers;
   if (!tracker?.answers) return null;
   const sources = await db
-    .select({ url: aiSources.url, observationId: aiSources.observationId })
+    .selectDistinct({
+      url: aiSources.url,
+      observationId: aiSources.observationId,
+    })
     .from(aiSources)
     .innerJoin(aiObservations, eq(aiObservations.id, aiSources.observationId))
     .innerJoin(aiRuns, eq(aiRuns.id, aiObservations.runId))

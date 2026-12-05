@@ -82,6 +82,7 @@ export const ciCheckRuns = sqliteTable(
       t.previewOrigin,
     ),
     index("ci_check_runs_project_created_idx").on(t.projectId, t.createdAt),
+    index("ci_check_runs_created_idx").on(t.createdAt),
   ],
 );
 
@@ -202,8 +203,12 @@ export const ciProjectSettings = sqliteTable("ci_project_settings", {
 });
 
 // RFC-0010 5.12: GitHub webhook deliveries, so a redelivery starts nothing.
-export const ciWebhookDeliveries = sqliteTable("ci_webhook_deliveries", {
-  id: text("id").primaryKey(),
-  event: text("event").notNull(),
-  receivedAt: text("received_at").notNull(),
-});
+export const ciWebhookDeliveries = sqliteTable(
+  "ci_webhook_deliveries",
+  {
+    id: text("id").primaryKey(),
+    event: text("event").notNull(),
+    receivedAt: text("received_at").notNull(),
+  },
+  (t) => [index("ci_webhook_deliveries_received_idx").on(t.receivedAt)],
+);

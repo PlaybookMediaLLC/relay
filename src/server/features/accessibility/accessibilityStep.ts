@@ -20,7 +20,7 @@ import {
 import { detectUrlTemplate } from "@/server/lib/audit/url-utils";
 import { pgStep } from "@/server/workflows/pgStep";
 import { DB_STEP } from "@/server/workflows/auditStepConfigs";
-import { clusterKey, loadAxe, runAxe } from "./axeRun";
+import { clusterKey, loadAxeCached, runAxe } from "./axeRun";
 
 // RFC-0013 5.2: after Lighthouse, axe-core checks the pages that matter:
 // key pages, the 20 pages with the most organic clicks, and one page per
@@ -172,18 +172,24 @@ export async function runAccessibilityStep(
         `accessibility-check-${index}`,
         CHECK_STEP,
         async () => {
-          const source = await loadAxe();
-          for (const page of group)
-            await storeResult(
-              auditId,
-              page,
-              source
-                ? await runAxe(browser, page.url, source)
-                : {
-                    error:
-                      "axe-core could not be loaded. The check runs again on the next audit.",
-                  },
+          const source = await loadAxeCached();
+          const RENDER_CONCURRENCY = 3;
+          for (const batch of chunk(group, RENDER_CONCURRENCY)) {
+            const checked = await Promise.all(
+              batch.map(async (page) => ({
+                page,
+                outcome: source
+                  ? await runAxe(browser, page.url, source)
+                  : {
+                      error:
+                        "axe-core could not be loaded. The check runs again on the next audit.",
+                    },
+              })),
             );
+            for (const { page, outcome } of checked) {
+              await storeResult(auditId, page, outcome);
+            }
+          }
           return group.length;
         },
       );

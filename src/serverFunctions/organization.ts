@@ -136,6 +136,17 @@ const switchOrganizationSchema = z.object({
 // Make one of the user's organizations active and persist the choice so the
 // next sign-in lands in the same org (session hook reads
 // user.lastActiveOrganizationId).
+async function activateVerifiedOrganization(
+  userId: string,
+  organizationId: string,
+) {
+  await getAuth().api.setActiveOrganization({
+    headers: getRequest().headers,
+    body: { organizationId },
+  });
+  await AuthRepository.setLastActiveOrganization(userId, organizationId);
+}
+
 async function activateOrganization(userId: string, organizationId: string) {
   refuseBehindEveryAppGateway();
   const membership = await AuthRepository.getMembership(userId, organizationId);
@@ -143,11 +154,7 @@ async function activateOrganization(userId: string, organizationId: string) {
     throw new AppError("NOT_FOUND");
   }
 
-  await getAuth().api.setActiveOrganization({
-    headers: getRequest().headers,
-    body: { organizationId },
-  });
-  await AuthRepository.setLastActiveOrganization(userId, organizationId);
+  await activateVerifiedOrganization(userId, organizationId);
 }
 
 export const switchOrganization = createServerFn({ method: "POST" })
@@ -163,12 +170,15 @@ export const switchOrganization = createServerFn({ method: "POST" })
 // organization instead of bouncing to the active one's home page. Only when
 // the user can open the project there: a member's unpicked project would
 // otherwise reload into the same refusal.
+// playbook-seam: use targetProjectId so global ensureUserMiddleware does not
+// reject the request against the caller's currently-active org before switching.
 export const switchToProjectOrganization = createServerFn({ method: "POST" })
   .middleware(requireAuthenticatedContext)
-  .validator(z.object({ projectId: z.string().min(1) }))
+  .validator(z.object({ targetProjectId: z.string().min(1) }))
   .handler(async ({ data, context }) => {
+    refuseBehindEveryAppGateway();
     const organizationId = await ProjectService.getProjectOrganizationId(
-      data.projectId,
+      data.targetProjectId,
     );
     const membership = organizationId
       ? await AuthRepository.getMembership(context.userId, organizationId)
@@ -177,11 +187,11 @@ export const switchToProjectOrganization = createServerFn({ method: "POST" })
       organizationId && membership
         ? await ProjectService.getAccessibleProject(
             { organizationId, userId: context.userId, role: membership.role },
-            data.projectId,
+            data.targetProjectId,
           )
         : null;
     if (!organizationId || !project) throw new AppError("NOT_FOUND");
-    await activateOrganization(context.userId, organizationId);
+    await activateVerifiedOrganization(context.userId, organizationId);
     return { organizationId };
   });
 

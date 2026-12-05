@@ -32,7 +32,7 @@ vi.mock("@/server/features/projects/services/projects", () => ({
   listProjects: vi.fn(),
 }));
 vi.mock("@/server/features/dashboard/services/DashboardSiteService", () => ({
-  DashboardSiteService: { getCachedKeywords: vi.fn() },
+  DashboardSiteService: { getCachedKeywordTotals: vi.fn() },
 }));
 
 const projectsOf = new Map<string, string[]>();
@@ -54,10 +54,15 @@ beforeEach(() => {
       createdAt: "2026-10-01",
     })),
   );
-  vi.mocked(DashboardSiteService.getCachedKeywords).mockResolvedValue({
-    connected: false,
-    cached: null,
-  });
+  vi.mocked(DashboardSiteService.getCachedKeywordTotals).mockImplementation(
+    async (projectIds) =>
+      new Map(
+        projectIds.map((projectId) => [
+          projectId,
+          { connected: false as const, cached: null },
+        ]),
+      ),
+  );
 });
 
 /** An organization with one project that has an open opportunity and a measuring experiment. */
@@ -150,7 +155,7 @@ it("summarizes each project from its own opportunities, experiments and spend", 
   ]);
 });
 
-// A stored dashboard entry whose 28-day window ends on endDate.
+// A stored dashboard summary entry whose 28-day window ends on endDate.
 const stored = (endDate: string) => ({
   connected: true as const,
   cached: {
@@ -159,10 +164,8 @@ const stored = (endDate: string) => ({
       connected: true,
       startDate: "2026-09-22",
       endDate,
-      rows: [
-        { query: "a", clicks: 3, impressions: 40, position: 4 },
-        { query: "b", clicks: 2, impressions: 60, position: 9 },
-      ],
+      clicks: 5,
+      impressions: 100,
     },
   },
 });
@@ -170,11 +173,16 @@ const stored = (endDate: string) => ({
 it("compares stored Search Console totals and marks a project whose dates differ", async () => {
   const organizationId = crypto.randomUUID();
   projectsOf.set(organizationId, ["current", "older", "unloaded"]);
-  vi.mocked(DashboardSiteService.getCachedKeywords).mockImplementation(
-    async (projectId) =>
-      projectId === "unloaded"
-        ? { connected: true, cached: null }
-        : stored(projectId === "current" ? "2026-10-19" : "2026-10-18"),
+  vi.mocked(DashboardSiteService.getCachedKeywordTotals).mockImplementation(
+    async (projectIds) =>
+      new Map(
+        projectIds.map((projectId) => [
+          projectId,
+          projectId === "unloaded"
+            ? { connected: true as const, cached: null }
+            : stored(projectId === "current" ? "2026-10-19" : "2026-10-18"),
+        ]),
+      ),
   );
   const { projects } = await PortfolioService.summary({
     organizationId,

@@ -265,3 +265,84 @@ it("blocks a broken new link with the links pack", async () => {
     severity: "blocking",
   });
 });
+
+it("chunks ciCheckUrls and ciCheckFindings inserts within D1's 100-parameter limit", async () => {
+  const { runId, projectId } = await queuedRun();
+  const plan = await planCheck(runId);
+  const manyUrls = Array.from({ length: 15 }, (_, index) => ({
+    path: `/page-${index}`,
+    reason: "sitemap_sample" as const,
+    baseAllowed: true,
+    previewAllowed: true,
+    clicks: index,
+    impressions: index * 10,
+    role: null,
+    baseStatus: 200,
+    previewStatus: 200,
+  }));
+  const manyFindings = manyUrls.map((url) => ({
+    path: url.path,
+    rule: "newly-noindex",
+    pack: "seo" as const,
+    severity: "blocking" as const,
+    before: "index",
+    after: "noindex",
+    message: "Preview adds noindex.",
+  }));
+  const maxParamCounts: number[] = [];
+  const collectParamCounts = (statements: readonly unknown[]) => {
+    for (const statement of statements) {
+      if (
+        statement &&
+        typeof statement === "object" &&
+        "toSQL" in statement &&
+        typeof statement.toSQL === "function"
+      ) {
+        const compiled: unknown = Reflect.apply(statement.toSQL, statement, []);
+        if (
+          compiled &&
+          typeof compiled === "object" &&
+          "params" in compiled &&
+          Array.isArray(compiled.params)
+        ) {
+          maxParamCounts.push(compiled.params.length);
+        }
+      }
+    }
+  };
+  type BatchTarget = { batch: (stmts: readonly unknown[]) => Promise<unknown> };
+  const batchTarget = !database.isPostgres
+    ? // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- sqlite test db exposes Drizzle D1/libsql batch()
+      (database.db as unknown as BatchTarget)
+    : null;
+  const originalBatch = batchTarget?.batch.bind(batchTarget);
+  const batchSpy =
+    batchTarget && originalBatch
+      ? vi.spyOn(batchTarget, "batch").mockImplementation((statements) => {
+          collectParamCounts(statements);
+          return originalBatch(statements);
+        })
+      : null;
+  try {
+    await finishCheck({ ...plan, runId, projectId, urls: manyUrls }, [
+      {
+        urls: manyUrls,
+        findings: manyFindings,
+        linksChecked: 0,
+        pagesRendered: 0,
+      },
+    ]);
+  } finally {
+    batchSpy?.mockRestore();
+  }
+  if (!database.isPostgres) {
+    expect(maxParamCounts.length).toBeGreaterThanOrEqual(7);
+    expect(Math.max(...maxParamCounts)).toBeLessThanOrEqual(100);
+  }
+  const storedUrls = await db
+    .select({ path: ciCheckUrls.path })
+    .from(ciCheckUrls)
+    .where(eq(ciCheckUrls.runId, runId));
+  expect(storedUrls).toHaveLength(15);
+  expect(await stored(runId)).toHaveLength(15);
+});

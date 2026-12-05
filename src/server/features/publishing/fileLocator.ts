@@ -43,6 +43,7 @@ export async function locateMetadataFile(
   request: GithubRequest,
   connection: { rootDirectory: string; baseBranch: string },
   url: string,
+  knownBaseSha?: string,
 ): Promise<LocateResult> {
   const segments = routeSegments(url);
   if (!segments)
@@ -60,7 +61,9 @@ export async function locateMetadataFile(
       );
     return request(route, schema, options);
   });
-  const base = await reader.getRef(connection.baseBranch);
+  const base = knownBaseSha
+    ? { sha: knownBaseSha }
+    : await reader.getRef(connection.baseBranch);
   if (!base)
     return {
       status: "not_found",

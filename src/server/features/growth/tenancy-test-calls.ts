@@ -222,6 +222,8 @@ export function tenancyCalls(seed: Seed, ctx: typeof INTRUDER): Calls {
     ExperimentService: {
       list: () =>
         ExperimentService.list(ctx, { projectId, limit: 50, offset: 0 }),
+      listForOpportunity: () =>
+        ExperimentService.listForOpportunity(ctx, projectId, opportunityId),
       get: () => ExperimentService.get(ctx, { projectId, experimentId }),
       register: () =>
         ExperimentService.register(ctx, {

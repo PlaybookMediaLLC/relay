@@ -41,20 +41,25 @@ async function project(context: OpportunityContext, projectId: string) {
   const uses = hasOrgPermission(context.role, { project: ["accessAll"] })
     ? allUses
     : allUses.filter((use) => use.scope === "project");
-  const [spent] = await db
-    .select({ credits: committedCredits })
-    .from(spendLedger)
-    .where(
-      and(
-        eq(spendLedger.projectId, projectId),
-        eq(spendLedger.periodMonth, periodMonth),
-      ),
-    );
+  const projectUse = uses.find((use) => use.scope === "project");
+  let committed = projectUse?.committed;
+  if (committed === undefined) {
+    const [spent] = await db
+      .select({ credits: committedCredits })
+      .from(spendLedger)
+      .where(
+        and(
+          eq(spendLedger.projectId, projectId),
+          eq(spendLedger.periodMonth, periodMonth),
+        ),
+      );
+    committed = Number(spent?.credits ?? 0);
+  }
   return {
     periodMonth,
     canManage: canManage(context),
-    committed: Number(spent?.credits ?? 0),
-    limit: uses.find((use) => use.scope === "project")?.limit ?? null,
+    committed,
+    limit: projectUse?.limit ?? null,
     uses,
   };
 }

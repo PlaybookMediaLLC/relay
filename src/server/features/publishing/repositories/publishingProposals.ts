@@ -51,77 +51,146 @@ const {
   ...textEditColumns
 } = getTableColumns(proposalTextEdits);
 
+function groupByProposal<T, V>(
+  items: readonly T[],
+  keyOf: (item: T) => string,
+  valueOf: (item: T) => V,
+  cap?: number,
+) {
+  const map = new Map<string, V[]>();
+  for (const item of items) {
+    const key = keyOf(item);
+    const bucket = map.get(key);
+    if (!bucket) map.set(key, [valueOf(item)]);
+    else if (cap === undefined || bucket.length < cap)
+      bucket.push(valueOf(item));
+  }
+  return map;
+}
+
+async function hydrateProposals(
+  projectId: string,
+  rows: readonly MetadataProposal[],
+): Promise<ProposalWithHistory[]> {
+  if (!rows.length) return [];
+  const proposalIds = rows.map((row) => row.id);
+  const connectionIds = [...new Set(rows.map((row) => row.connectionId))];
+  const [connections, approvals, executions, events, textEdits] =
+    await Promise.all([
+      db
+        .select(publicConnection)
+        .from(publishingConnections)
+        .where(
+          and(
+            eq(publishingConnections.projectId, projectId),
+            inArray(publishingConnections.id, connectionIds),
+          ),
+        ),
+      db
+        .select()
+        .from(proposalApprovals)
+        .where(
+          and(
+            eq(proposalApprovals.projectId, projectId),
+            inArray(proposalApprovals.proposalId, proposalIds),
+          ),
+        )
+        .orderBy(desc(proposalApprovals.createdAt), desc(proposalApprovals.id)),
+      db
+        .select(publicExecution)
+        .from(proposalExecutions)
+        .where(
+          and(
+            eq(proposalExecutions.projectId, projectId),
+            inArray(proposalExecutions.proposalId, proposalIds),
+          ),
+        )
+        .orderBy(
+          desc(proposalExecutions.startedAt),
+          desc(proposalExecutions.id),
+        ),
+      db
+        .select({
+          proposalId: proposalExecutions.proposalId,
+          event: getTableColumns(proposalExecutionEvents),
+        })
+        .from(proposalExecutionEvents)
+        .innerJoin(
+          proposalExecutions,
+          and(
+            eq(proposalExecutions.id, proposalExecutionEvents.executionId),
+            eq(proposalExecutions.projectId, proposalExecutionEvents.projectId),
+          ),
+        )
+        .where(
+          and(
+            eq(proposalExecutionEvents.projectId, projectId),
+            inArray(proposalExecutions.proposalId, proposalIds),
+          ),
+        )
+        .orderBy(
+          desc(proposalExecutionEvents.createdAt),
+          desc(proposalExecutionEvents.id),
+        ),
+      db
+        .select({
+          proposalId: proposalTextEdits.proposalId,
+          ...textEditColumns,
+        })
+        .from(proposalTextEdits)
+        .where(
+          and(
+            eq(proposalTextEdits.projectId, projectId),
+            inArray(proposalTextEdits.proposalId, proposalIds),
+          ),
+        )
+        .orderBy(proposalTextEdits.ordinal),
+    ]);
+  const connectionById = new Map(connections.map((row) => [row.id, row]));
+  const approvalsByProposal = groupByProposal(
+    approvals,
+    (r) => r.proposalId,
+    (r) => r,
+    100,
+  );
+  const executionsByProposal = groupByProposal(
+    executions,
+    (r) => r.proposalId,
+    (r) => r,
+    100,
+  );
+  const eventsByProposal = groupByProposal(
+    events,
+    (r) => r.proposalId,
+    (r) => r.event,
+    100,
+  );
+  const textEditsByProposal = groupByProposal(
+    textEdits,
+    (r) => r.proposalId,
+    ({ proposalId: _proposalId, ...edit }) => edit satisfies ProposalTextEdit,
+  );
+  return rows.flatMap((proposal) => {
+    const connection = connectionById.get(proposal.connectionId);
+    if (!connection) return [];
+    return [
+      {
+        proposal,
+        connection,
+        approvals: approvalsByProposal.get(proposal.id) ?? [],
+        executions: executionsByProposal.get(proposal.id) ?? [],
+        events: eventsByProposal.get(proposal.id) ?? [],
+        textEdits: textEditsByProposal.get(proposal.id) ?? [],
+      },
+    ];
+  });
+}
+
 async function history(
   proposal: MetadataProposal,
 ): Promise<ProposalWithHistory | null> {
-  const { projectId, id } = proposal;
-  const [connection] = await db
-    .select(publicConnection)
-    .from(publishingConnections)
-    .where(
-      and(
-        eq(publishingConnections.projectId, projectId),
-        eq(publishingConnections.id, proposal.connectionId),
-      ),
-    );
-  if (!connection) return null;
-  const [approvals, executions, events, textEdits] = await Promise.all([
-    db
-      .select()
-      .from(proposalApprovals)
-      .where(
-        and(
-          eq(proposalApprovals.projectId, projectId),
-          eq(proposalApprovals.proposalId, id),
-        ),
-      )
-      .orderBy(desc(proposalApprovals.createdAt), desc(proposalApprovals.id))
-      .limit(100),
-    db
-      .select(publicExecution)
-      .from(proposalExecutions)
-      .where(
-        and(
-          eq(proposalExecutions.projectId, projectId),
-          eq(proposalExecutions.proposalId, id),
-        ),
-      )
-      .orderBy(desc(proposalExecutions.startedAt), desc(proposalExecutions.id))
-      .limit(100),
-    db
-      .select(getTableColumns(proposalExecutionEvents))
-      .from(proposalExecutionEvents)
-      .innerJoin(
-        proposalExecutions,
-        and(
-          eq(proposalExecutions.id, proposalExecutionEvents.executionId),
-          eq(proposalExecutions.projectId, proposalExecutionEvents.projectId),
-        ),
-      )
-      .where(
-        and(
-          eq(proposalExecutionEvents.projectId, projectId),
-          eq(proposalExecutions.proposalId, id),
-        ),
-      )
-      .orderBy(
-        desc(proposalExecutionEvents.createdAt),
-        desc(proposalExecutionEvents.id),
-      )
-      .limit(100),
-    // RFC-0012 5.4: the edits of a copy change; none for metadata.
-    db
-      .select(textEditColumns)
-      .from(proposalTextEdits)
-      .where(
-        and(
-          eq(proposalTextEdits.projectId, projectId),
-          eq(proposalTextEdits.proposalId, id),
-        ),
-      )
-      .orderBy(proposalTextEdits.ordinal),
-  ]);
-  return { proposal, connection, approvals, executions, events, textEdits };
+  const [result] = await hydrateProposals(proposal.projectId, [proposal]);
+  return result ?? null;
 }
 
 export async function listProposals(
@@ -142,8 +211,7 @@ export async function listProposals(
       desc(opportunityProposals.id),
     )
     .limit(20);
-  const results = await Promise.all(rows.map(history));
-  return results.filter((row) => row !== null);
+  return hydrateProposals(projectId, rows);
 }
 
 export async function getProposal(

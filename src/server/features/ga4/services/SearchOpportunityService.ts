@@ -1,3 +1,4 @@
+import { sort } from "remeda"; // playbook-seam
 import { GscService } from "@/server/features/gsc/services/GscService";
 import { GscNotConnectedError } from "@/server/lib/gscErrors";
 import {
@@ -84,13 +85,25 @@ function numberField(
   return typeof value === "number" && Number.isFinite(value) ? value : 0;
 }
 
+// playbook-seam: O(N log N) sorted rank preserving exact tie behavior
+// (count of strictly smaller elements divided by n - 1).
 function percentileRanks(values: number[]): number[] {
-  if (values.length === 0) return [];
-  if (values.length === 1) return [1];
-  return values.map((value) => {
-    const lower = values.filter((candidate) => candidate < value).length;
-    return lower / (values.length - 1);
-  });
+  const n = values.length;
+  if (n === 0) return [];
+  if (n === 1) return [1];
+  const order = sort(
+    Array.from({ length: n }, (_, index) => index),
+    (a, b) => values[a] - values[b],
+  );
+  const ranks = Array.from<number>({ length: n }).fill(0);
+  let lowerCount = 0;
+  for (let i = 0; i < n; i++) {
+    if (i > 0 && values[order[i]] > values[order[i - 1]]) {
+      lowerCount = i;
+    }
+    ranks[order[i]] = lowerCount / (n - 1);
+  }
+  return ranks;
 }
 
 function roundComponent(value: number): number {
@@ -126,25 +139,28 @@ async function getOpportunities(
     ga4Connection.propertyTimeZone,
     now,
   );
-  const gsc = await GscService.getPerformance({
-    projectId: input.projectId,
-    dimensions: ["page"],
-    startDate: dates.startDate,
-    endDate: dates.endDate,
-    rowLimit: 1_000,
-    startRow: 0,
-    type: "web",
-    dataState: "final",
-  });
-  const ga4 = await Ga4ReportingService.runReport({
-    projectId: input.projectId,
-    kind: "landing_pages",
-    startDate: dates.startDate,
-    endDate: dates.endDate,
-    limit: 1_000,
-    offset: 0,
-    channel: "organic_search",
-  });
+  // playbook-seam: run independent GSC and GA4 report fetches concurrently
+  const [gsc, ga4] = await Promise.all([
+    GscService.getPerformance({
+      projectId: input.projectId,
+      dimensions: ["page"],
+      startDate: dates.startDate,
+      endDate: dates.endDate,
+      rowLimit: 1_000,
+      startRow: 0,
+      type: "web",
+      dataState: "final",
+    }),
+    Ga4ReportingService.runReport({
+      projectId: input.projectId,
+      kind: "landing_pages",
+      startDate: dates.startDate,
+      endDate: dates.endDate,
+      limit: 1_000,
+      offset: 0,
+      channel: "organic_search",
+    }),
+  ]);
 
   const ga4ByPage = new Map<string, Record<string, string | number | null>>();
   let invalidGa4Rows = 0;

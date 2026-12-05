@@ -112,59 +112,62 @@ export const getSearchPerformanceReport = createServerFn({ method: "POST" })
     const type = data.searchType;
 
     try {
+      // playbook-seam: share 1 connection lookup + 1 OAuth token mint across all 5 calls
       const [current, previous, queryPages, countries, brands] =
-        await Promise.all([
-          GscService.getPerformance({
-            projectId,
-            startDate,
-            endDate,
-            type,
-            dimensions: ["date"],
-            filters,
-            rowLimit: DAILY_ROW_LIMIT,
-          }),
-          GscService.getPerformance({
-            projectId,
-            startDate: prev.startDate,
-            endDate: prev.endDate,
-            type,
-            dimensions: ["date"],
-            filters,
-            rowLimit: DAILY_ROW_LIMIT,
-          }),
-          // Striking distance needs queries and positions, which only web has.
-          type === "web"
-            ? GscService.getPerformance({
-                projectId,
-                startDate,
-                endDate,
-                type,
-                dimensions: ["query", "page"],
-                filters,
-                rowLimit: STRIKING_DISTANCE_FETCH_LIMIT,
-              })
-            : { rows: [] },
-          GscService.getPerformance({
-            projectId,
-            startDate,
-            endDate,
-            type,
-            dimensions: ["country"],
-            filters: buildGscFilters(data, "country"),
-            rowLimit: COUNTRY_ROW_LIMIT,
-          }),
-          // Google classifies web queries only, and not under a query filter.
-          type === "web" && !data.queryFilter
-            ? GscService.getPerformance({
-                projectId,
-                startDate,
-                endDate,
-                type,
-                dimensions: ["brandedClassification"],
-                filters: buildGscFilters(data, "brandedClassification"),
-              })
-            : null,
-        ]);
+        await GscService.withProjectClient(projectId, (getPerformance) =>
+          Promise.all([
+            getPerformance({
+              projectId,
+              startDate,
+              endDate,
+              type,
+              dimensions: ["date"],
+              filters,
+              rowLimit: DAILY_ROW_LIMIT,
+            }),
+            getPerformance({
+              projectId,
+              startDate: prev.startDate,
+              endDate: prev.endDate,
+              type,
+              dimensions: ["date"],
+              filters,
+              rowLimit: DAILY_ROW_LIMIT,
+            }),
+            // Striking distance needs queries and positions, which only web has.
+            type === "web"
+              ? getPerformance({
+                  projectId,
+                  startDate,
+                  endDate,
+                  type,
+                  dimensions: ["query", "page"],
+                  filters,
+                  rowLimit: STRIKING_DISTANCE_FETCH_LIMIT,
+                })
+              : { rows: [] },
+            getPerformance({
+              projectId,
+              startDate,
+              endDate,
+              type,
+              dimensions: ["country"],
+              filters: buildGscFilters(data, "country"),
+              rowLimit: COUNTRY_ROW_LIMIT,
+            }),
+            // Google classifies web queries only, and not under a query filter.
+            type === "web" && !data.queryFilter
+              ? getPerformance({
+                  projectId,
+                  startDate,
+                  endDate,
+                  type,
+                  dimensions: ["brandedClassification"],
+                  filters: buildGscFilters(data, "brandedClassification"),
+                })
+              : null,
+          ]),
+        );
 
       return {
         connected: true as const,
@@ -215,22 +218,25 @@ export const getSearchPerformanceTable = createServerFn({ method: "POST" })
     };
 
     try {
-      const [result, previous] = await Promise.all([
-        GscService.getPerformance({
-          ...dimension,
-          startDate,
-          endDate,
-          // One extra row tells us whether a further page exists.
-          rowLimit: data.pageSize + 1,
-          startRow: offset,
-        }),
-        GscService.getPerformance({
-          ...dimension,
-          startDate: prev.startDate,
-          endDate: prev.endDate,
-          rowLimit: COMPARISON_ROW_LIMIT,
-        }),
-      ]);
+      const [result, previous] = await GscService.withProjectClient(
+        context.projectId,
+        (getPerf) =>
+          Promise.all([
+            getPerf({
+              ...dimension,
+              startDate,
+              endDate,
+              rowLimit: data.pageSize + 1,
+              startRow: offset,
+            }),
+            getPerf({
+              ...dimension,
+              startDate: prev.startDate,
+              endDate: prev.endDate,
+              rowLimit: COMPARISON_ROW_LIMIT,
+            }),
+          ]),
+      );
 
       const previousClicks = previousClicksLookup(
         previous.rows,
@@ -314,14 +320,18 @@ export const getSearchPerformanceChanges = createServerFn({ method: "POST" })
     };
 
     try {
-      const [current, previous] = await Promise.all([
-        GscService.getPerformance({ ...dimension, startDate, endDate }),
-        GscService.getPerformance({
-          ...dimension,
-          startDate: prev.startDate,
-          endDate: prev.endDate,
-        }),
-      ]);
+      const [current, previous] = await GscService.withProjectClient(
+        context.projectId,
+        (getPerf) =>
+          Promise.all([
+            getPerf({ ...dimension, startDate, endDate }),
+            getPerf({
+              ...dimension,
+              startDate: prev.startDate,
+              endDate: prev.endDate,
+            }),
+          ]),
+      );
       return {
         connected: true as const,
         ...buildClickChanges(current.rows, previous.rows, COMPARISON_ROW_LIMIT),
@@ -364,24 +374,28 @@ export const getSearchPerformanceDetail = createServerFn({ method: "POST" })
     };
 
     try {
-      const [current, previous, related] = await Promise.all([
-        GscService.getPerformance({ ...daily, startDate, endDate }),
-        GscService.getPerformance({
-          ...daily,
-          startDate: prev.startDate,
-          endDate: prev.endDate,
-        }),
-        data.searchType === "web"
-          ? GscService.getPerformance({
-              ...scope,
-              startDate,
-              endDate,
-              dimensions: [data.dimension === "page" ? "query" : "page"],
-              filters,
-              rowLimit: RELATED_ROW_LIMIT,
-            })
-          : { rows: [] },
-      ]);
+      const [current, previous, related] = await GscService.withProjectClient(
+        context.projectId,
+        (getPerf) =>
+          Promise.all([
+            getPerf({ ...daily, startDate, endDate }),
+            getPerf({
+              ...daily,
+              startDate: prev.startDate,
+              endDate: prev.endDate,
+            }),
+            data.searchType === "web"
+              ? getPerf({
+                  ...scope,
+                  startDate,
+                  endDate,
+                  dimensions: [data.dimension === "page" ? "query" : "page"],
+                  filters,
+                  rowLimit: RELATED_ROW_LIMIT,
+                })
+              : { rows: [] },
+          ]),
+      );
       return {
         connected: true as const,
         totals: sumSearchTotals(current.rows),

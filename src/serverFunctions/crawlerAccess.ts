@@ -17,17 +17,16 @@ import {
 export const listCrawlerCredentials = createServerFn({ method: "GET" })
   .middleware(requireAuthenticatedContext)
   .handler(async ({ context }) => {
-    const credentials = await CrawlerCredentialService.listCrawlerCredentials(
+    const projectIds = (await ProjectService.isLimitedToPickedProjects(
+      context.role,
+    ))
+      ? (await ProjectService.listProjects(context)).map(
+          (project) => project.id,
+        )
+      : undefined;
+    return CrawlerCredentialService.listCrawlerCredentials(
       context.organizationId,
-    );
-    if (!(await ProjectService.isLimitedToPickedProjects(context.role))) {
-      return credentials;
-    }
-    const projectIds = new Set(
-      (await ProjectService.listProjects(context)).map((project) => project.id),
-    );
-    return credentials.filter((credential) =>
-      projectIds.has(credential.projectId),
+      projectIds,
     );
   });
 

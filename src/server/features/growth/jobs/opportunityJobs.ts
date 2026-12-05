@@ -49,19 +49,11 @@ export async function opportunityRefreshJob(context: JobContext) {
 
 /** Counts open items that the latest analysis no longer found. */
 export async function recommendationRecheckJob(context: JobContext) {
-  const totals = await Promise.all(
-    (["discovered", "reviewed"] as const).map(
-      async (status) =>
-        (
-          await list(context.projectId, {
-            status,
-            freshness: "stale",
-            limit: 1,
-          })
-        ).total,
-    ),
-  );
-  const stale = totals.reduce((sum, value) => sum + value, 0);
+  const { statusCounts } = await list(context.projectId, {
+    freshness: "stale",
+    limit: 1,
+  });
+  const stale = (statusCounts.discovered ?? 0) + (statusCounts.reviewed ?? 0);
   if (stale)
     await GrowthJobRepository.notify({
       organizationId: context.organizationId,

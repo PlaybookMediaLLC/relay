@@ -27,7 +27,7 @@ const savedKeywordPageSizeSchema = z.union([
 
 export const researchKeywordsSchema = z.object({
   projectId: z.string().min(1),
-  keywords: z.array(z.string().min(1)).min(1).max(200),
+  keywords: z.array(z.string().min(1).max(200)).min(1).max(200),
   locationCode: z.number().int().positive().optional(),
   languageCode: z.string().min(2).max(8).optional(),
   // Canonical DataForSEO name of a city, county, or region inside the
@@ -46,7 +46,7 @@ export const researchKeywordsSchema = z.object({
 });
 
 export const savedKeywordMetricSchema = z.object({
-  keyword: z.string().min(1),
+  keyword: z.string().min(1).max(200),
   searchVolume: z.number().int().nonnegative().nullable().optional(),
   cpc: z.number().nonnegative().nullable().optional(),
   competition: z.number().min(0).max(1).nullable().optional(),
@@ -69,13 +69,14 @@ export const savedKeywordMetricSchema = z.object({
         searchVolume: z.number().int().nonnegative(),
       }),
     )
+    .max(60)
     .optional(),
 });
 
 export const saveKeywordsSchema = z
   .object({
     projectId: z.string().min(1),
-    keywords: z.array(z.string().min(1)).min(1).max(500),
+    keywords: z.array(z.string().min(1).max(200)).min(1).max(500),
     locationCode: z.number().int().positive().optional(),
     languageCode: z.string().min(2).max(8).optional(),
     tags: z.array(savedKeywordTagSchema).max(20).optional(),
@@ -99,8 +100,8 @@ export const keywordSuggestionsSchema = z.object({
 export const getSavedKeywordsSchema = z.object({
   projectId: z.string().min(1),
   search: z.string().trim().max(200).optional(),
-  includeTerms: z.array(z.string().trim().min(1)).max(20).optional(),
-  excludeTerms: z.array(z.string().trim().min(1)).max(20).optional(),
+  includeTerms: z.array(z.string().trim().min(1).max(200)).max(20).optional(),
+  excludeTerms: z.array(z.string().trim().min(1).max(200)).max(20).optional(),
   minVolume: z.number().int().nonnegative().nullable().optional(),
   maxVolume: z.number().int().nonnegative().nullable().optional(),
   minCpc: z.number().nonnegative().nullable().optional(),
@@ -109,7 +110,7 @@ export const getSavedKeywordsSchema = z.object({
   maxDifficulty: z.number().int().min(0).max(100).nullable().optional(),
   tagIds: z.array(z.string().min(1)).max(50).optional(),
   tagNames: z.array(savedKeywordTagSchema).max(50).optional(),
-  page: z.number().int().positive().default(1),
+  page: z.number().int().positive().max(10_000).default(1),
   pageSize: savedKeywordPageSizeSchema.default(50),
   sort: z.enum(savedKeywordSortFields).default("createdAt"),
   order: z.enum(sortDirs).default("desc"),

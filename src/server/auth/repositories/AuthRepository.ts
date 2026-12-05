@@ -13,6 +13,7 @@ import {
   or,
   sql,
 } from "drizzle-orm";
+import { chunk } from "remeda";
 import { db } from "@/db";
 import { runBatch } from "@/db/runBatch";
 import {
@@ -114,13 +115,19 @@ async function getOrganizationOwner(organizationId: string) {
   return owner ?? null;
 }
 
-/** Names for a set of user ids in one query; missing ids are simply absent. */
+/** Names for a set of user ids (chunked for D1); missing ids are simply absent. */
 async function getHostedUserNames(userIds: string[]) {
-  if (userIds.length === 0) return [];
-  return db
-    .select({ id: authUser.id, name: authUser.name })
-    .from(authUser)
-    .where(inArray(authUser.id, userIds));
+  const uniqueIds = [...new Set(userIds)];
+  if (uniqueIds.length === 0) return [];
+  const rows: { id: string; name: string }[] = [];
+  for (const ids of chunk(uniqueIds, 90)) {
+    const batch = await db
+      .select({ id: authUser.id, name: authUser.name })
+      .from(authUser)
+      .where(inArray(authUser.id, ids));
+    rows.push(...batch);
+  }
+  return rows;
 }
 
 // The per-request membership check: session.activeOrganizationId is only an

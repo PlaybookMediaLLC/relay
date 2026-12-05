@@ -86,9 +86,12 @@ function toSummary(row: CredentialRow): CrawlerCredentialSummary {
 
 async function listCrawlerCredentials(
   organizationId: string,
+  projectIds?: readonly string[],
 ): Promise<CrawlerCredentialSummary[]> {
-  const rows =
-    await CrawlerCredentialRepository.listForOrganization(organizationId);
+  const rows = await CrawlerCredentialRepository.listForOrganization(
+    organizationId,
+    projectIds,
+  );
   return rows.map(toSummary);
 }
 

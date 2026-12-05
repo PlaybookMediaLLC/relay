@@ -24,6 +24,7 @@ vi.mock("./DashboardCacheService", () => ({
     readThrough: async (input: { load: () => Promise<unknown> }) => ({
       value: await input.load(),
     }),
+    writeCached: vi.fn().mockResolvedValue(undefined),
   },
 }));
 

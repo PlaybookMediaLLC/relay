@@ -216,8 +216,24 @@ export async function reportCheckRun(runId: string) {
     .where(eq(ciCheckRuns.id, runId));
   if (!run || run.source !== "app" || !run.installationId) return;
   const [findings, urls] = await Promise.all([
-    db.select().from(ciCheckFindings).where(eq(ciCheckFindings.runId, runId)),
-    db.select().from(ciCheckUrls).where(eq(ciCheckUrls.runId, runId)),
+    db
+      .select()
+      .from(ciCheckFindings)
+      .where(
+        and(
+          eq(ciCheckFindings.projectId, run.projectId),
+          eq(ciCheckFindings.runId, runId),
+        ),
+      ),
+    db
+      .select()
+      .from(ciCheckUrls)
+      .where(
+        and(
+          eq(ciCheckUrls.projectId, run.projectId),
+          eq(ciCheckUrls.runId, runId),
+        ),
+      ),
   ]);
   const blocked = run.blockingCount > 0 && !run.overrideUsed;
   const gate = run.gateConfig ? parseGateConfig(run.gateConfig) : null;
@@ -227,8 +243,11 @@ export async function reportCheckRun(runId: string) {
   ]
     .filter(Boolean)
     .join("\n\n");
+  const sourceFileByPath = new Map(
+    urls.map((url) => [url.path, url.sourceFile]),
+  );
   const annotations = findings.flatMap((finding) => {
-    const file = urls.find((url) => url.path === finding.path)?.sourceFile;
+    const file = sourceFileByPath.get(finding.path);
     return file
       ? [
           {

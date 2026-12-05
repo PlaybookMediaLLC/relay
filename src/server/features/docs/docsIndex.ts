@@ -82,38 +82,85 @@ export async function indexDocs(projectId: string, now: Date) {
   );
   const toRead = changed.slice(0, READS_PER_RUN);
   let unreadable = 0;
-  for (const file of toRead) {
-    const source =
-      file.size <= FILE_BYTES
-        ? (await client.readFile(file.path, ref.sha)).source
-        : null;
-    const outline = source === null ? null : outlineOf(source, file.path);
-    if (!outline) unreadable++;
-    const id = stored.get(file.path)?.id ?? crypto.randomUUID();
-    const page = {
-      urlPath: docsUrlPath(file.path, settings.directory, settings.pathPrefix),
-      title: outline?.title ?? null,
-      wordCount: outline?.wordCount ?? 0,
-      blobSha: file.sha,
-      indexedAt: now.toISOString(),
+  const FETCH_CONCURRENCY = 5;
+  const WRITE_BATCH_FILES = 10;
+  const prepared: Array<{
+    id: string;
+    filePath: string;
+    page: {
+      urlPath: string;
+      title: string | null;
+      wordCount: number;
+      blobSha: string;
+      indexedAt: string;
     };
-    const headings = (outline?.headings ?? []).map((heading, position) => ({
-      id: crypto.randomUUID(),
-      projectId,
-      pageId: id,
-      position,
-      ...heading,
-    }));
+    headings: Array<{
+      id: string;
+      projectId: string;
+      pageId: string;
+      position: number;
+      level: number;
+      text: string;
+      anchor: string;
+    }>;
+  }> = [];
+  for (const batch of chunk(toRead, FETCH_CONCURRENCY)) {
+    const read = await Promise.all(
+      batch.map(async (file) => ({
+        file,
+        source:
+          file.size <= FILE_BYTES
+            ? (await client.readFile(file.path, ref.sha)).source
+            : null,
+      })),
+    );
+    for (const { file, source } of read) {
+      const outline = source === null ? null : outlineOf(source, file.path);
+      if (!outline) unreadable++;
+      const id = stored.get(file.path)?.id ?? crypto.randomUUID();
+      const page = {
+        urlPath: docsUrlPath(
+          file.path,
+          settings.directory,
+          settings.pathPrefix,
+        ),
+        title: outline?.title ?? null,
+        wordCount: outline?.wordCount ?? 0,
+        blobSha: file.sha,
+        indexedAt: now.toISOString(),
+      };
+      const headings = (outline?.headings ?? []).map((heading, position) => ({
+        id: crypto.randomUUID(),
+        projectId,
+        pageId: id,
+        position,
+        ...heading,
+      }));
+      prepared.push({ id, filePath: file.path, page, headings });
+    }
+  }
+  for (const group of chunk(prepared, WRITE_BATCH_FILES)) {
+    const groupIds = group.map((item) => item.id);
+    const allHeadings = group.flatMap((item) => item.headings);
     await runBatch((tx) => [
+      ...group.map((item) =>
+        tx
+          .insert(docsPages)
+          .values({
+            id: item.id,
+            projectId,
+            filePath: item.filePath,
+            ...item.page,
+          })
+          .onConflictDoUpdate({
+            target: [docsPages.projectId, docsPages.filePath],
+            set: item.page,
+          }),
+      ),
       tx
-        .insert(docsPages)
-        .values({ id, projectId, filePath: file.path, ...page })
-        .onConflictDoUpdate({
-          target: [docsPages.projectId, docsPages.filePath],
-          set: page,
-        }),
-      tx.delete(docsPageHeadings).where(eq(docsPageHeadings.pageId, id)),
-      ...chunk(headings, HEADING_ROWS).map((rows) =>
+        .delete(docsPageHeadings)
+        .where(inArray(docsPageHeadings.pageId, groupIds)),
+      ...chunk(allHeadings, HEADING_ROWS).map((rows) =>
         tx.insert(docsPageHeadings).values(rows),
       ),
     ]);

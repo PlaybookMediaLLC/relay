@@ -35,5 +35,12 @@ export const samSessions = pgTable(
       table.projectId,
       table.updatedAt,
     ),
+    // playbook-seam: user-scoped session lists and user-deletion cascade/erasure
+    index("sam_sessions_project_user_updated_idx").on(
+      table.projectId,
+      table.userId,
+      table.updatedAt,
+    ),
+    index("sam_sessions_user_idx").on(table.userId),
   ],
 );

@@ -9,10 +9,10 @@ import { captureServerEvent } from "@/server/lib/posthog";
 import { requireAuthenticatedContext } from "@/serverFunctions/middleware";
 
 const onboardingAnswersSchema = z.object({
-  interestedFeatures: z.array(z.string()).optional(),
-  workFor: z.string().optional(),
-  clientWebsiteCount: z.string().optional(),
-  foundVia: z.string().optional(),
+  interestedFeatures: z.array(z.string().max(100)).max(25).optional(),
+  workFor: z.string().max(200).optional(),
+  clientWebsiteCount: z.string().max(100).optional(),
+  foundVia: z.string().max(200).optional(),
   completed: z.boolean().optional(),
 });
 

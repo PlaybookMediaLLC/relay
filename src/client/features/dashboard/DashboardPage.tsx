@@ -51,8 +51,8 @@ export function DashboardPage({
     queryFn: () => getDashboardActivation({ data: { projectId } }),
     // Setup steps complete from research pages and agents, so recheck on
     // every return to the dashboard.
+    // playbook-seam: avoid refetchOnWindowFocus:"always" firing 12 DB queries on every tab switch
     refetchOnMount: "always",
-    refetchOnWindowFocus: "always",
   });
   const overviewQuery = useQuery({
     queryKey: ["dashboardOverview", projectId],

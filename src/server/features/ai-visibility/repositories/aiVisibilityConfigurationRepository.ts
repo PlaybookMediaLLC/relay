@@ -1,4 +1,5 @@
-import { and, asc, eq, isNull } from "drizzle-orm";
+import { and, asc, eq, isNull, sql } from "drizzle-orm";
+import { chunk } from "remeda"; // playbook-seam
 import { db } from "@/db";
 import { runBatch } from "@/db/runBatch";
 import { normalizeAiSuggestion } from "@/shared/ai-prompt-suggestions";
@@ -40,13 +41,42 @@ export async function getConfiguration(
   return { tracker, prompts };
 }
 
-export async function saveConfiguration(rows: ConfigurationRows) {
-  await runBatch((tx) => writeConfiguration(tx, rows));
+export async function saveConfiguration(
+  rows: ConfigurationRows,
+  previousPrompts?: readonly PromptRow[], // playbook-seam
+) {
+  await runBatch((tx) => writeConfiguration(tx, rows, previousPrompts));
 }
 
-/** Upserts the tracker's collection settings and every prompt. */
-export function writeConfiguration(tx: Tx, rows: ConfigurationRows) {
+// playbook-seam: 7 columns per aiPrompts row -> 12 rows = 84 params (< D1 100 cap).
+const PROMPT_UPSERT_CHUNK_SIZE = 12;
+
+function changedPrompts(
+  next: readonly PromptRow[],
+  previous?: readonly PromptRow[],
+): readonly PromptRow[] {
+  if (!previous) return next;
+  const byId = new Map(previous.map((prompt) => [prompt.id, prompt]));
+  return next.filter((prompt) => {
+    const prev = byId.get(prompt.id);
+    return (
+      !prev ||
+      prev.topic !== prompt.topic ||
+      prev.paused !== prompt.paused ||
+      prev.archived !== prompt.archived ||
+      prev.text !== prompt.text
+    );
+  });
+}
+
+/** Upserts the tracker's collection settings and new or changed prompts. */
+export function writeConfiguration(
+  tx: Tx,
+  rows: ConfigurationRows,
+  previousPrompts?: readonly PromptRow[], // playbook-seam
+) {
   const { tracker } = rows;
+  const promptsToWrite = changedPrompts(rows.prompts, previousPrompts);
   return [
     tx
       .insert(aiTrackers)
@@ -64,16 +94,16 @@ export function writeConfiguration(tx: Tx, rows: ConfigurationRows) {
           languageCode: tracker.languageCode,
         },
       }),
-    ...rows.prompts.map((prompt) =>
+    ...chunk([...promptsToWrite], PROMPT_UPSERT_CHUNK_SIZE).map((batch) =>
       tx
         .insert(aiPrompts)
-        .values(prompt)
+        .values(batch)
         .onConflictDoUpdate({
           target: aiPrompts.id,
           set: {
-            topic: prompt.topic,
-            paused: prompt.paused,
-            archived: prompt.archived,
+            topic: sql`excluded.topic`,
+            paused: sql`excluded.paused`,
+            archived: sql`excluded.archived`,
           },
         }),
     ),

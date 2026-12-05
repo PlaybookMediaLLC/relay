@@ -18,7 +18,10 @@ export const auditAccessibilityResults = sqliteTable(
     violationCount: integer("violation_count").notNull(),
     error: text("error"),
   },
-  (t) => [index("audit_accessibility_results_audit_idx").on(t.auditId)],
+  (t) => [
+    index("audit_accessibility_results_audit_idx").on(t.auditId),
+    index("audit_accessibility_results_page_idx").on(t.pageId),
+  ],
 );
 
 export const auditAccessibilityViolations = sqliteTable(

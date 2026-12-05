@@ -59,7 +59,7 @@ async function list(context: OpportunityContext, projectId: string) {
   };
 }
 
-async function get(
+async function loadTestWithDays(
   context: OpportunityContext,
   input: { projectId: string; testId: string },
 ) {
@@ -74,16 +74,20 @@ async function get(
       ),
     );
   if (!test) throw new AppError("NOT_FOUND");
-  const pages = await db
-    .select()
-    .from(splitTestPages)
-    .where(
-      and(
-        eq(splitTestPages.projectId, input.projectId),
-        eq(splitTestPages.testId, input.testId),
+  const [pages, days, approvable, results] = await Promise.all([
+    db
+      .select()
+      .from(splitTestPages)
+      .where(
+        and(
+          eq(splitTestPages.projectId, input.projectId),
+          eq(splitTestPages.testId, input.testId),
+        ),
       ),
-    );
-  const days = await storedDays(input.projectId, input.testId);
+    storedDays(input.projectId, input.testId),
+    canApprove(context, input.projectId),
+    latestResults(input.projectId, input.testId),
+  ]);
   const total = (bucket: "variant" | "control") =>
     sum(
       pages
@@ -91,15 +95,25 @@ async function get(
         .map((page) => page.baselineClicks),
     );
   return {
-    test,
-    pages: sortBy(pages, (page) => page.pairIndex),
-    variantClicks: total("variant"),
-    controlClicks: total("control"),
-    canManage: hasOrgPermission(context.role, { integration: ["manage"] }),
-    canApprove: await canApprove(context, input.projectId),
-    series: groupSeries(test, pages, days),
-    ...(await latestResults(input.projectId, input.testId)),
+    days,
+    detail: {
+      test,
+      pages: sortBy(pages, (page) => page.pairIndex),
+      variantClicks: total("variant"),
+      controlClicks: total("control"),
+      canManage: hasOrgPermission(context.role, { integration: ["manage"] }),
+      canApprove: approvable,
+      series: groupSeries(test, pages, days),
+      ...results,
+    },
   };
+}
+
+async function get(
+  context: OpportunityContext,
+  input: { projectId: string; testId: string },
+) {
+  return (await loadTestWithDays(context, input)).detail;
 }
 
 const storedDays = (projectId: string, testId: string) =>
@@ -122,19 +136,14 @@ async function csv(
   context: OpportunityContext,
   input: { projectId: string; testId: string },
 ) {
-  const { test, pages } = await get(context, input);
+  const { detail, days } = await loadTestWithDays(context, input);
   const through = shiftGa4Date(
     ga4DateInTimeZone(new Date(), "America/Los_Angeles"),
     -3,
   );
   return {
-    filename: `split-test-${test.id.slice(0, 8)}.csv`,
-    csv: pairCsv(
-      test,
-      pages,
-      await storedDays(input.projectId, input.testId),
-      through,
-    ),
+    filename: `split-test-${detail.test.id.slice(0, 8)}.csv`,
+    csv: pairCsv(detail.test, detail.pages, days, through),
   };
 }
 
