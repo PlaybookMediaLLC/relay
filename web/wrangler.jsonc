@@ -7,6 +7,10 @@
   // goes through Cloudflare's front door like any other, not to the origin.
   "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
   "main": "./src/worker.ts",
+  // playbook-seam: route API and report requests closer to DOs and upstream providers
+  "placement": {
+    "mode": "smart",
+  },
   "vars": {
     "FREE_TOOLS_DAILY_BUDGET_USD": "100",
     // The SEO report tool (docs/maintainers/free-seo-report.md).
@@ -46,6 +50,7 @@
     "logs": {
       "enabled": true,
       "invocation_logs": true,
+      "head_sampling_rate": 0.1,
     },
   },
   "routes": [

@@ -10,7 +10,6 @@ import { syncAutumnCustomerStatus } from "./customer-status-sync";
 import { verifySvixSignature } from "./svix";
 import { readRequestText } from "@/server/lib/request-body";
 
-export const AUTUMN_WEBHOOK_PATH = "/api/autumn/webhook";
 
 const autumnWebhookPayloadSchema = z
   .object({

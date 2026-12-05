@@ -8,7 +8,7 @@ import {
 } from "drizzle-orm/pg-core";
 import { projects } from "./app.schema";
 import { CI_URL_REASONS } from "../seo-checks.schema";
-import { GATE_PACKS } from "@/shared/releaseGate";
+import { GATE_PACKS } from "@/shared/gatePacks";
 
 // RFC-0010: SEO checks on pull requests. A project-scoped CI token starts a
 // run that compares a preview deployment with production.

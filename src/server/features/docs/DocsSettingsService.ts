@@ -10,7 +10,6 @@ import {
 } from "@/server/features/publishing/publishingAccess";
 import { validateGithubPath } from "@/server/features/publishing/githubRead";
 import { AppError } from "@/server/lib/errors";
-import { indexDocs, indexSummary } from "./docsIndex";
 
 // RFC-0017 5.2: the docs paths, the index size and a manual index run.
 async function get(context: PublishingContext, projectId: string) {
@@ -108,6 +107,8 @@ async function pages(context: PublishingContext, projectId: string) {
 
 async function indexNow(context: PublishingContext, projectId: string) {
   await authorizePublishing(context, projectId, true);
+  // playbook-seam: lazy-load docsIndex so MDX/YAML parsers stay out of eager Worker startup
+  const { indexDocs, indexSummary } = await import("./docsIndex");
   const result = await indexDocs(projectId, new Date());
   if (!result)
     throw new AppError(

@@ -62,11 +62,15 @@ async function readThrough<T>(input: {
     }
     const value = input.schema.parse(await input.load());
     const result = { value, fetchedAt: new Date().toISOString() };
-    if (input.shouldCache?.(value) ?? true)
-      await setCached(key, result, 90 * 86400).catch((error) => {
-        console.error("dashboard.cache-write failed:", error);
-      });
-    await DataRefreshClaimRepository.finish(key, token, 0);
+    // playbook-seam: write R2 cache and release claim concurrently instead of serially
+    await Promise.all([
+      (input.shouldCache?.(value) ?? true)
+        ? setCached(key, result, 90 * 86400).catch((error) => {
+            console.error("dashboard.cache-write failed:", error);
+          })
+        : Promise.resolve(),
+      DataRefreshClaimRepository.finish(key, token, 0),
+    ]);
     return { ...result, stale: false, refreshError: null };
   } catch (error) {
     await DataRefreshClaimRepository.finish(key, token, 5 * 60_000);

@@ -2,17 +2,10 @@ import {
   createStartHandler,
   defaultStreamHandler,
 } from "@tanstack/react-start/server";
-import { routeAgentRequest } from "agents";
 import { env as workerEnv } from "cloudflare:workers";
-import { everyApp } from "@every-app/sdk/server";
-import { serveEveryAppRequest } from "@/server/lib/gateway-attribution";
 import { resolveUserContextFromHeaders } from "@/middleware/ensure-user/resolve";
 import { ProjectService } from "@/server/features/projects/services/ProjectService";
 import { SamSessionRepository } from "@/server/features/sam/SamSessionRepository";
-import { runScheduledRankChecks } from "@/server/features/rank-tracking/services/scheduledRankChecks";
-import { runGrowthCron } from "@/server/features/growth/cronScheduler"; // playbook-seam
-import { reconcileStaleAudits } from "@/server/features/audit/services/auditReconciler";
-import { sendFirstAuditEmails } from "@/server/features/audit/services/firstAuditEmails";
 import {
   getAuthMode,
   isHostedAuthMode,
@@ -28,22 +21,16 @@ import { MCP_ROUTE } from "@/server/mcp/context";
 import { withPgClient } from "@/db";
 import { ENFORCED_CSP, reportOnlyCsp } from "@/server/lib/csp";
 import { withDataforseoSlots } from "@/server/lib/dataforseo/request-slots";
-import {
-  AUTUMN_WEBHOOK_PATH,
-  handleAutumnWebhookRequest,
-} from "@/server/billing/autumn-webhook";
-import {
-  STRIPE_PROJECTS_PATH_PREFIX,
-  handleStripeProjectsRequest,
-} from "@/server/stripe-projects/handler";
-import { sweepDubReferredOrganizations } from "@/server/referrals/dub";
 import { maybeSendSelfHostHeartbeat } from "@/server/lib/self-host-telemetry";
-import { handleOperatorRequest } from "@/server/standalone/admin";
-import { handleImport, isLegacyImportActive } from "@/server/standalone/import";
 import { EVERY_APP_TRANSFER_PATH } from "@/server/features/every-app-transfer/protocol";
 import { hasOperatorSecret } from "@/server/standalone/operator-auth";
 import { installGrowthFixtures } from "@/server/e2e/growthFixtures"; // playbook-seam
 installGrowthFixtures(); // playbook-seam: growth E2E provider fake, inert outside E2E builds
+
+// playbook-seam: keep webhook prefixes as literals so server.ts can dynamic-import
+// webhook, cron, growth/docs MDX, standalone, and Every App modules on demand.
+const AUTUMN_WEBHOOK_PATH = "/api/autumn/webhook";
+const STRIPE_PROJECTS_PATH_PREFIX = "/api/stripe-projects/";
 
 const startHandler = createStartHandler(defaultStreamHandler);
 
@@ -142,6 +129,7 @@ function authorizeChatAgent(
 // and any HTTP message-history fetch), keeping it off the OAuth wrapper and
 // TanStack route guard below.
 async function routeChatAgents(request: Request, env: Env): Promise<Response> {
+  const { routeAgentRequest } = await import("agents"); // playbook-seam
   const response = await routeAgentRequest(request, env, {
     onBeforeConnect: (req, lobby) => authorizeChatAgent(req, lobby),
     onBeforeRequest: (req, lobby) => authorizeChatAgent(req, lobby),
@@ -178,6 +166,11 @@ async function handleEveryAppRequest(
     return everyAppTools.fetch(request, env, ctx);
   }
   // everyApp() also drops any Set-Cookie on the way out.
+  // playbook-seam: load @every-app/sdk only in everyapp auth mode
+  const [{ everyApp }, { serveEveryAppRequest }] = await Promise.all([
+    import("@every-app/sdk/server"),
+    import("@/server/lib/gateway-attribution"),
+  ]);
   return everyApp<Env>(async (verified, _env, _ctx, user) => {
     // The one public route (everyapp.config.ts): a self-hosted install
     // moving here, gated by the transfer code's secret, not a member.
@@ -218,12 +211,16 @@ async function handleAppRequest(
   // Both handlers answer 404 without the operator secret; the block is also
   // what keeps hosted from paying a KV read per request.
   if (hasOperatorSecret()) {
+    const { handleImport, isLegacyImportActive } =
+      await import("@/server/standalone/import");
     if (pathname === "/api/standalone/import")
       return handleImport(publicRequest);
     if (await isLegacyImportActive()) {
       return new Response("Data import in progress", { status: 503 });
     }
     if (pathname === "/api/standalone/admin") {
+      const { handleOperatorRequest } =
+        await import("@/server/standalone/admin");
       return handleOperatorRequest(publicRequest);
     }
   }
@@ -240,6 +237,8 @@ async function handleAppRequest(
   }
 
   if (isHostedAuthMode(authMode) && pathname === AUTUMN_WEBHOOK_PATH) {
+    const { handleAutumnWebhookRequest } =
+      await import("@/server/billing/autumn-webhook");
     return handleAutumnWebhookRequest(publicRequest);
   }
 
@@ -247,6 +246,8 @@ async function handleAppRequest(
     isHostedAuthMode(authMode) &&
     pathname.startsWith(STRIPE_PROJECTS_PATH_PREFIX)
   ) {
+    const { handleStripeProjectsRequest } =
+      await import("@/server/stripe-projects/handler");
     return handleStripeProjectsRequest(publicRequest);
   }
 
@@ -292,7 +293,11 @@ export default {
     _ctx: ExecutionContext,
   ) {
     // A legacy Docker import owns the database until it finishes.
-    if (hasOperatorSecret() && (await isLegacyImportActive())) return;
+    if (hasOperatorSecret()) {
+      const { isLegacyImportActive } =
+        await import("@/server/standalone/import");
+      if (await isLegacyImportActive()) return;
+    }
     // So does a move from a self-hosted install: a tracker that arrived
     // before its keywords would run half a check.
     if (getAuthMode(env.AUTH_MODE) === "everyapp") {
@@ -314,6 +319,8 @@ export default {
         // Daily referral-sale sweep: catches paid Autumn invoices the
         // billing.updated webhook path misses (renewals, one-time top-ups).
         try {
+          const { sweepDubReferredOrganizations } =
+            await import("@/server/referrals/dub");
           await sweepDubReferredOrganizations();
         } catch (err) {
           console.error("[cron] Dub referral sale sweep failed:", err);
@@ -352,6 +359,8 @@ export default {
     // then rethrown so the invocation still reports as failed.
     let watchdogError: unknown;
     try {
+      const { reconcileStaleAudits } =
+        await import("@/server/features/audit/services/auditReconciler");
       await withPgClient(() => reconcileStaleAudits());
     } catch (err) {
       watchdogError = err;
@@ -362,14 +371,26 @@ export default {
     // the organization that owns the tracker, which every gateway call the
     // run makes names (gateway-attribution.ts).
     const checks = await Promise.allSettled([
-      withPgClient(() => runScheduledRankChecks(env)),
+      withPgClient(async () => {
+        const { runScheduledRankChecks } =
+          await import("@/server/features/rank-tracking/services/scheduledRankChecks");
+        await runScheduledRankChecks(env);
+      }),
       withPgClient(async () => {
         const { runScheduledAiVisibility } =
           await import("@/server/features/ai-visibility/services/scheduledAiVisibility");
         await runScheduledAiVisibility();
       }),
-      withPgClient(() => runGrowthCron(controller.scheduledTime)), // playbook-seam: growth jobs on the Worker cron
-      withPgClient(() => sendFirstAuditEmails()),
+      withPgClient(async () => {
+        const { runGrowthCron } =
+          await import("@/server/features/growth/cronScheduler"); // playbook-seam
+        await runGrowthCron(controller.scheduledTime);
+      }),
+      withPgClient(async () => {
+        const { sendFirstAuditEmails } =
+          await import("@/server/features/audit/services/firstAuditEmails");
+        await sendFirstAuditEmails();
+      }),
     ]);
     for (const result of checks)
       if (result.status === "rejected") throw result.reason;
