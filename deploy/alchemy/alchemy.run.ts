@@ -609,6 +609,9 @@ export default Alchemy.Stack(
         AUTUMN_SECRET_KEY: dataEnv.AUTUMN_SECRET_KEY,
         POSTHOG_PUBLIC_KEY: dataEnv.POSTHOG_PUBLIC_KEY,
         POSTHOG_HOST: dataEnv.POSTHOG_HOST,
+        // playbook-seam: allow auditFollowup to respect GROWTH_JOBS_MODE and trigger immediately
+        GROWTH_JOBS_MODE: dataEnv.GROWTH_JOBS_MODE,
+        TRIGGER_SECRET_KEY: dataEnv.TRIGGER_SECRET_KEY,
         AUTH_MODE: authMode,
         DATABASE_PROVIDER: databaseProvider || "d1",
         // This worker is the code home of the scratchpad DO and the

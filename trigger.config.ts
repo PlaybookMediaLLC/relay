@@ -13,9 +13,10 @@ export default defineConfig({
     enabledInDev: false,
     default: {
       maxAttempts: 3,
-      minTimeoutInMs: 300_000,
-      maxTimeoutInMs: 1_800_000,
-      factor: 6,
+      minTimeoutInMs: 10_000,
+      maxTimeoutInMs: 300_000,
+      factor: 4,
+      randomize: true,
     },
   },
 });

@@ -2,6 +2,8 @@ import { createServerFn } from "@tanstack/react-start";
 import { DocsDetectionService } from "@/server/features/docs/DocsDetectionService";
 import { DocsResultService } from "@/server/features/docs/DocsResultService";
 import { DocsSettingsService } from "@/server/features/docs/DocsSettingsService";
+import { triggerRealtimeTask } from "@/server/features/growth/triggerClient";
+import { authorizePublishing } from "@/server/features/publishing/publishingAccess";
 import { requireProjectContext } from "@/serverFunctions/middleware";
 import {
   docsDraftInputSchema,
@@ -32,9 +34,36 @@ export const saveDocsSettings = createServerFn({ method: "POST" })
 export const indexDocsNow = createServerFn({ method: "POST" })
   .middleware(requireProjectContext)
   .validator(docsProjectSchema)
-  .handler(({ context }) =>
-    DocsSettingsService.indexNow(context, context.projectId),
-  );
+  .handler(async ({ context }) => {
+    await authorizePublishing(context, context.projectId, true);
+    const triggerRun = await triggerRealtimeTask(
+      "ondemand-project-job",
+      {
+        kind: "index_docs",
+        projectId: context.projectId,
+        organizationId: context.organizationId,
+        userId: context.userId,
+        userEmail: context.userEmail,
+        role: context.role,
+      },
+      {
+        concurrencyKey: context.projectId,
+        tags: [`project:${context.projectId}`, "ondemand:docs"],
+      },
+    );
+    if (triggerRun) {
+      return {
+        summary:
+          "Docs indexing started in background. This view will update when finished.",
+        triggerRun,
+      };
+    }
+    const result = await DocsSettingsService.indexNow(
+      context,
+      context.projectId,
+    );
+    return { ...result, triggerRun: null };
+  });
 
 // RFC-0017 5.3: one free docs run from Search Console, GA4 and the index.
 export const findDocsOpportunities = createServerFn({ method: "POST" })

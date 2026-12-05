@@ -42,10 +42,19 @@ export const TRACKING_JOBS: Kind[] = [
 ];
 const RUN_LIMIT = 20;
 
-/** The next time the clock shows `hourUtc`, after now. */
-function firstSlot(hourUtc: number, now = new Date()) {
+/** Deterministic 0..59 minute offset per project to spread scheduled bursts. */
+function projectMinuteJitter(projectId: string): number {
+  let hash = 0;
+  for (let i = 0; i < projectId.length; i++) {
+    hash = (hash * 31 + projectId.charCodeAt(i)) >>> 0;
+  }
+  return hash % 60;
+}
+
+/** The next time the clock shows `hourUtc:jitter`, after now. */
+function firstSlot(hourUtc: number, projectId: string, now = new Date()) {
   const slot = new Date(now);
-  slot.setUTCHours(hourUtc, 0, 0, 0);
+  slot.setUTCHours(hourUtc, projectMinuteJitter(projectId), 0, 0);
   if (slot <= now) slot.setUTCDate(slot.getUTCDate() + 1);
   return slot.toISOString();
 }
@@ -69,7 +78,7 @@ export async function ensureDefaultSchedules(
         kind,
         enabled: true,
         ...DEFAULTS[kind],
-        nextRunAt: firstSlot(DEFAULTS[kind].hourUtc),
+        nextRunAt: firstSlot(DEFAULTS[kind].hourUtc, projectId),
         ownerUserId,
         updatedBy: ownerUserId,
         updatedAt: now,
@@ -139,7 +148,7 @@ async function save(context: OpportunityContext, input: SaveScheduleInput) {
     enabled: input.enabled,
     interval: input.interval,
     hourUtc: input.hourUtc,
-    nextRunAt: firstSlot(input.hourUtc),
+    nextRunAt: firstSlot(input.hourUtc, input.projectId),
     ownerUserId: context.userId,
     updatedBy: context.userId,
     updatedAt: now,
