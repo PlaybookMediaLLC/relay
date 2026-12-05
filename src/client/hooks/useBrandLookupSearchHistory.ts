@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { useTimestampedSearchHistory } from "@/client/hooks/useTimestampedSearchHistory";
-import { researchScopeSchema } from "@/shared/researchScope";
+import { researchScopeSchema } from "@/shared/researchScopeSchema";
 
 const brandLookupSearchBodySchema = z.object({
   query: z.string(),

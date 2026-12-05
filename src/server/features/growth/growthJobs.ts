@@ -27,6 +27,7 @@ export type JobContext = {
     scheduled?: boolean;
   };
   now: Date;
+  skipOpportunityRefresh?: boolean;
   log: (level: LogLine["level"], message: string) => void;
 };
 type Job = (context: JobContext) => Promise<{ summary: string }>;

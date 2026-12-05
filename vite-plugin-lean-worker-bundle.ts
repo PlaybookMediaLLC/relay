@@ -23,6 +23,7 @@ const EAGER_DENYLIST: Array<{
   // Enforced by code splitting rather than by a stub/alias, so it cannot
   // hold in the single-module standalone build (see vite.config.ts).
   requiresCodeSplitting?: boolean;
+  environments?: readonly string[];
 }> = [
   {
     requiresCodeSplitting: true,
@@ -78,6 +79,21 @@ const EAGER_DENYLIST: Array<{
     expected:
       "lazy-loaded behind the page-analyzer dynamic import " +
       "(site-audit-workflow-helpers.ts)",
+  },
+  // playbook-seam: keep heavy regex/YAML parsers out of eager Worker startup
+  {
+    requiresCodeSplitting: true,
+    environments: ["open_seo_audit"],
+    pattern: /node_modules\/re2js\//,
+    expected:
+      "kept out of DB schemas via src/shared/gatePacks.ts so open-seo-audit never loads re2js eagerly",
+  },
+  {
+    requiresCodeSplitting: true,
+    environments: ["open_seo_audit"],
+    pattern: /node_modules\/yaml\//,
+    expected:
+      "kept out of open-seo-audit via pure frontmatter parsing in samSkills.ts/docsMarkdown.ts",
   },
 ];
 
@@ -175,7 +191,9 @@ export function leanWorkerBundle(): Plugin {
         denylist = CLIENT_ENTRY_DENYLIST;
       } else if (["ssr", "open_seo_audit"].includes(environment)) {
         denylist = EAGER_DENYLIST.filter(
-          (rule) => !standalone || !rule.requiresCodeSplitting,
+          (rule) =>
+            (!standalone || !rule.requiresCodeSplitting) &&
+            (!rule.environments || rule.environments.includes(environment)),
         );
       } else {
         return;

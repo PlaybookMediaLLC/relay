@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { cn } from "cn";
 import { Link, useNavigate } from "@tanstack/react-router";
 import {
@@ -88,6 +88,28 @@ export function PromptInventory({
         No matching prompts. Add prompts or adjust your search and filter.
       </p>
     );
+  // playbook-seam: pre-index rows by promptId once so topic/prompt rendering is O(1) per lookup
+  const rowsByPromptId = useMemo(() => {
+    if (!rows) return null;
+    const map = new Map<string, AiObservationRow[]>();
+    for (const row of rows) {
+      const list = map.get(row.promptId);
+      if (list) list.push(row);
+      else map.set(row.promptId, [row]);
+    }
+    return map;
+  }, [rows]);
+
+  const promptsByTopic = useMemo(() => {
+    const map = new Map<string, AiPrompt[]>();
+    for (const prompt of prompts) {
+      const list = map.get(prompt.topic);
+      if (list) list.push(prompt);
+      else map.set(prompt.topic, [prompt]);
+    }
+    return map;
+  }, [prompts]);
+
   return (
     <>
       <Table className="min-w-[900px]">
@@ -104,15 +126,15 @@ export function PromptInventory({
           </TableRow>
         </TableHeader>
         {topics.map((topic) => {
-          const topicPrompts = prompts.filter(
-            (prompt) => prompt.topic === topic,
-          );
+          const topicPrompts = promptsByTopic.get(topic) ?? [];
           const shownPrompts = topicPrompts.filter(matches);
           if (!shownPrompts.length) return null;
           const paused = topicPrompts.every((prompt) => prompt.paused);
-          const topicRows = rows?.filter((row) =>
-            shownPrompts.some((prompt) => prompt.id === row.promptId),
-          );
+          const topicRows = rowsByPromptId
+            ? shownPrompts.flatMap(
+                (prompt) => rowsByPromptId.get(prompt.id) ?? [],
+              )
+            : undefined;
           const open = !collapsed.includes(topic);
           return (
             <TableBody key={topic}>
@@ -188,10 +210,10 @@ export function PromptInventory({
               </TableRow>
               {open &&
                 shownPrompts.map((prompt) => {
-                  const promptRows = rows?.filter(
-                    (row) => row.promptId === prompt.id,
-                  );
-                  const ready = promptHasResults(prompt, rows);
+                  const promptRows = rowsByPromptId
+                    ? (rowsByPromptId.get(prompt.id) ?? [])
+                    : undefined;
+                  const ready = promptHasResults(prompt, promptRows);
                   const running =
                     !ready &&
                     !!promptRows?.some((row) => row.status === "pending");

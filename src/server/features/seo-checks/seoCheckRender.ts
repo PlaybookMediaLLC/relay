@@ -52,15 +52,19 @@ export async function renderPages(plan: CheckPlan, paths: string[]) {
     }
   };
   try {
-    await Promise.all(
-      paths.map(async (path) => {
-        const [base, preview] = await Promise.all([
-          facts(pageUrl(plan.baseOrigin, path, plan.trailingSlash)),
-          facts(pageUrl(plan.previewOrigin, path, plan.trailingSlash)),
-        ]);
-        if (base && preview) rendered.set(path, { base, preview });
-      }),
-    );
+    // 2 pages at a time (4 browser requests) keeps within Cloudflare's 6-connection limit.
+    const RENDER_PAGE_CONCURRENCY = 2;
+    for (let i = 0; i < paths.length; i += RENDER_PAGE_CONCURRENCY) {
+      await Promise.all(
+        paths.slice(i, i + RENDER_PAGE_CONCURRENCY).map(async (path) => {
+          const [base, preview] = await Promise.all([
+            facts(pageUrl(plan.baseOrigin, path, plan.trailingSlash)),
+            facts(pageUrl(plan.previewOrigin, path, plan.trailingSlash)),
+          ]);
+          if (base && preview) rendered.set(path, { base, preview });
+        }),
+      );
+    }
   } finally {
     await settleRenderingLocks({
       customer,

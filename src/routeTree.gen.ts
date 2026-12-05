@@ -56,6 +56,7 @@ import { Route as AuthenticatedOnboardingIndexRouteImport } from './routes/_auth
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
 import { Route as ApiAutumnSplatRouteImport } from './routes/api/autumn/$'
 import { Route as ApiDocsSplatRouteImport } from './routes/api/docs/$'
+import { Route as ApiWebhooksDataforseoRouteImport } from './routes/api/webhooks/dataforseo'
 import { Route as ETokenIndexRouteImport } from './routes/e/$token/index'
 import { Route as ETokenWidgetRouteImport } from './routes/e/$token/$widget'
 import { Route as ETokenDataRouteImport } from './routes/e/$token/data'
@@ -84,9 +85,13 @@ import { Route as ApiGithubAppSetupRouteImport } from './routes/api/github/app/s
 import { Route as ApiGithubAppWebhookRouteImport } from './routes/api/github/app/webhook'
 import { Route as ApiGscOauthCallbackRouteImport } from './routes/api/gsc/oauth/callback'
 import { Route as ApiInternalBillingReconcileRouteImport } from './routes/api/internal/billing/reconcile'
+import { Route as ApiInternalGrowthDigestsRouteImport } from './routes/api/internal/growth/digests'
 import { Route as ApiInternalGrowthDueRouteImport } from './routes/api/internal/growth/due'
+import { Route as ApiInternalGrowthOndemandRouteImport } from './routes/api/internal/growth/ondemand'
 import { Route as ApiInternalGrowthRetentionRouteImport } from './routes/api/internal/growth/retention'
 import { Route as ApiInternalGrowthRunRouteImport } from './routes/api/internal/growth/run'
+import { Route as ApiInternalWebhooksAutumnRouteImport } from './routes/api/internal/webhooks/autumn'
+import { Route as ApiInternalWebhooksGithubAppRouteImport } from './routes/api/internal/webhooks/github-app'
 import { Route as AppPProjectIdAiVisibilityIndexRouteImport } from './routes/_app/p/$projectId/ai-visibility/index'
 import { Route as AppPProjectIdAiVisibilityResearchRouteImport } from './routes/_app/p/$projectId/ai-visibility/research'
 import { Route as AppPProjectIdAuditIndexRouteImport } from './routes/_app/p/$projectId/audit/index'
@@ -352,6 +357,11 @@ const ApiDocsSplatRoute = ApiDocsSplatRouteImport.update({
   path: '/api/docs/$',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiWebhooksDataforseoRoute = ApiWebhooksDataforseoRouteImport.update({
+  id: '/api/webhooks/dataforseo',
+  path: '/api/webhooks/dataforseo',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ETokenIndexRoute = ETokenIndexRouteImport.update({
   id: '/e/$token/',
   path: '/e/$token/',
@@ -498,11 +508,23 @@ const ApiInternalBillingReconcileRoute =
     path: '/api/internal/billing/reconcile',
     getParentRoute: () => rootRouteImport,
   } as any)
+const ApiInternalGrowthDigestsRoute =
+  ApiInternalGrowthDigestsRouteImport.update({
+    id: '/api/internal/growth/digests',
+    path: '/api/internal/growth/digests',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const ApiInternalGrowthDueRoute = ApiInternalGrowthDueRouteImport.update({
   id: '/api/internal/growth/due',
   path: '/api/internal/growth/due',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiInternalGrowthOndemandRoute =
+  ApiInternalGrowthOndemandRouteImport.update({
+    id: '/api/internal/growth/ondemand',
+    path: '/api/internal/growth/ondemand',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const ApiInternalGrowthRetentionRoute =
   ApiInternalGrowthRetentionRouteImport.update({
     id: '/api/internal/growth/retention',
@@ -514,6 +536,18 @@ const ApiInternalGrowthRunRoute = ApiInternalGrowthRunRouteImport.update({
   path: '/api/internal/growth/run',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiInternalWebhooksAutumnRoute =
+  ApiInternalWebhooksAutumnRouteImport.update({
+    id: '/api/internal/webhooks/autumn',
+    path: '/api/internal/webhooks/autumn',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const ApiInternalWebhooksGithubAppRoute =
+  ApiInternalWebhooksGithubAppRouteImport.update({
+    id: '/api/internal/webhooks/github-app',
+    path: '/api/internal/webhooks/github-app',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const AppPProjectIdAiVisibilityIndexRoute =
   AppPProjectIdAiVisibilityIndexRouteImport.update({
     id: '/',
@@ -723,6 +757,7 @@ export interface FileRoutesByFullPath {
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/autumn/$': typeof ApiAutumnSplatRoute
   '/api/docs/$': typeof ApiDocsSplatRoute
+  '/api/webhooks/dataforseo': typeof ApiWebhooksDataforseoRoute
   '/e/$token/$widget': typeof ETokenWidgetRoute
   '/e/$token/data': typeof ETokenDataRoute
   '/report-map/$grant/copyright': typeof ReportMapGrantCopyrightRoute
@@ -752,9 +787,13 @@ export interface FileRoutesByFullPath {
   '/api/github/app/webhook': typeof ApiGithubAppWebhookRoute
   '/api/gsc/oauth/callback': typeof ApiGscOauthCallbackRoute
   '/api/internal/billing/reconcile': typeof ApiInternalBillingReconcileRoute
+  '/api/internal/growth/digests': typeof ApiInternalGrowthDigestsRoute
   '/api/internal/growth/due': typeof ApiInternalGrowthDueRoute
+  '/api/internal/growth/ondemand': typeof ApiInternalGrowthOndemandRoute
   '/api/internal/growth/retention': typeof ApiInternalGrowthRetentionRoute
   '/api/internal/growth/run': typeof ApiInternalGrowthRunRoute
+  '/api/internal/webhooks/autumn': typeof ApiInternalWebhooksAutumnRoute
+  '/api/internal/webhooks/github-app': typeof ApiInternalWebhooksGithubAppRoute
   '/p/$projectId/': typeof AppPProjectIdIndexRoute
   '/p/$projectId/ai-visibility/research': typeof AppPProjectIdAiVisibilityResearchRoute
   '/p/$projectId/experiments/$experimentId': typeof AppPProjectIdExperimentsExperimentIdRoute
@@ -826,6 +865,7 @@ export interface FileRoutesByTo {
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/autumn/$': typeof ApiAutumnSplatRoute
   '/api/docs/$': typeof ApiDocsSplatRoute
+  '/api/webhooks/dataforseo': typeof ApiWebhooksDataforseoRoute
   '/e/$token/$widget': typeof ETokenWidgetRoute
   '/e/$token/data': typeof ETokenDataRoute
   '/report-map/$grant/copyright': typeof ReportMapGrantCopyrightRoute
@@ -851,9 +891,13 @@ export interface FileRoutesByTo {
   '/api/github/app/webhook': typeof ApiGithubAppWebhookRoute
   '/api/gsc/oauth/callback': typeof ApiGscOauthCallbackRoute
   '/api/internal/billing/reconcile': typeof ApiInternalBillingReconcileRoute
+  '/api/internal/growth/digests': typeof ApiInternalGrowthDigestsRoute
   '/api/internal/growth/due': typeof ApiInternalGrowthDueRoute
+  '/api/internal/growth/ondemand': typeof ApiInternalGrowthOndemandRoute
   '/api/internal/growth/retention': typeof ApiInternalGrowthRetentionRoute
   '/api/internal/growth/run': typeof ApiInternalGrowthRunRoute
+  '/api/internal/webhooks/autumn': typeof ApiInternalWebhooksAutumnRoute
+  '/api/internal/webhooks/github-app': typeof ApiInternalWebhooksGithubAppRoute
   '/p/$projectId': typeof AppPProjectIdIndexRoute
   '/p/$projectId/ai-visibility/research': typeof AppPProjectIdAiVisibilityResearchRoute
   '/p/$projectId/experiments/$experimentId': typeof AppPProjectIdExperimentsExperimentIdRoute
@@ -931,6 +975,7 @@ export interface FileRoutesById {
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/autumn/$': typeof ApiAutumnSplatRoute
   '/api/docs/$': typeof ApiDocsSplatRoute
+  '/api/webhooks/dataforseo': typeof ApiWebhooksDataforseoRoute
   '/e/$token/$widget': typeof ETokenWidgetRoute
   '/e/$token/data': typeof ETokenDataRoute
   '/report-map/$grant/copyright': typeof ReportMapGrantCopyrightRoute
@@ -960,9 +1005,13 @@ export interface FileRoutesById {
   '/api/github/app/webhook': typeof ApiGithubAppWebhookRoute
   '/api/gsc/oauth/callback': typeof ApiGscOauthCallbackRoute
   '/api/internal/billing/reconcile': typeof ApiInternalBillingReconcileRoute
+  '/api/internal/growth/digests': typeof ApiInternalGrowthDigestsRoute
   '/api/internal/growth/due': typeof ApiInternalGrowthDueRoute
+  '/api/internal/growth/ondemand': typeof ApiInternalGrowthOndemandRoute
   '/api/internal/growth/retention': typeof ApiInternalGrowthRetentionRoute
   '/api/internal/growth/run': typeof ApiInternalGrowthRunRoute
+  '/api/internal/webhooks/autumn': typeof ApiInternalWebhooksAutumnRoute
+  '/api/internal/webhooks/github-app': typeof ApiInternalWebhooksGithubAppRoute
   '/_app/p/$projectId/': typeof AppPProjectIdIndexRoute
   '/_app/p/$projectId/ai-visibility/research': typeof AppPProjectIdAiVisibilityResearchRoute
   '/_app/p/$projectId/experiments/$experimentId': typeof AppPProjectIdExperimentsExperimentIdRoute
@@ -1038,6 +1087,7 @@ export interface FileRouteTypes {
     | '/api/auth/$'
     | '/api/autumn/$'
     | '/api/docs/$'
+    | '/api/webhooks/dataforseo'
     | '/e/$token/$widget'
     | '/e/$token/data'
     | '/report-map/$grant/copyright'
@@ -1067,9 +1117,13 @@ export interface FileRouteTypes {
     | '/api/github/app/webhook'
     | '/api/gsc/oauth/callback'
     | '/api/internal/billing/reconcile'
+    | '/api/internal/growth/digests'
     | '/api/internal/growth/due'
+    | '/api/internal/growth/ondemand'
     | '/api/internal/growth/retention'
     | '/api/internal/growth/run'
+    | '/api/internal/webhooks/autumn'
+    | '/api/internal/webhooks/github-app'
     | '/p/$projectId/'
     | '/p/$projectId/ai-visibility/research'
     | '/p/$projectId/experiments/$experimentId'
@@ -1141,6 +1195,7 @@ export interface FileRouteTypes {
     | '/api/auth/$'
     | '/api/autumn/$'
     | '/api/docs/$'
+    | '/api/webhooks/dataforseo'
     | '/e/$token/$widget'
     | '/e/$token/data'
     | '/report-map/$grant/copyright'
@@ -1166,9 +1221,13 @@ export interface FileRouteTypes {
     | '/api/github/app/webhook'
     | '/api/gsc/oauth/callback'
     | '/api/internal/billing/reconcile'
+    | '/api/internal/growth/digests'
     | '/api/internal/growth/due'
+    | '/api/internal/growth/ondemand'
     | '/api/internal/growth/retention'
     | '/api/internal/growth/run'
+    | '/api/internal/webhooks/autumn'
+    | '/api/internal/webhooks/github-app'
     | '/p/$projectId'
     | '/p/$projectId/ai-visibility/research'
     | '/p/$projectId/experiments/$experimentId'
@@ -1245,6 +1304,7 @@ export interface FileRouteTypes {
     | '/api/auth/$'
     | '/api/autumn/$'
     | '/api/docs/$'
+    | '/api/webhooks/dataforseo'
     | '/e/$token/$widget'
     | '/e/$token/data'
     | '/report-map/$grant/copyright'
@@ -1274,9 +1334,13 @@ export interface FileRouteTypes {
     | '/api/github/app/webhook'
     | '/api/gsc/oauth/callback'
     | '/api/internal/billing/reconcile'
+    | '/api/internal/growth/digests'
     | '/api/internal/growth/due'
+    | '/api/internal/growth/ondemand'
     | '/api/internal/growth/retention'
     | '/api/internal/growth/run'
+    | '/api/internal/webhooks/autumn'
+    | '/api/internal/webhooks/github-app'
     | '/_app/p/$projectId/'
     | '/_app/p/$projectId/ai-visibility/research'
     | '/_app/p/$projectId/experiments/$experimentId'
@@ -1337,6 +1401,7 @@ export interface RootRouteChildren {
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
   ApiAutumnSplatRoute: typeof ApiAutumnSplatRoute
   ApiDocsSplatRoute: typeof ApiDocsSplatRoute
+  ApiWebhooksDataforseoRoute: typeof ApiWebhooksDataforseoRoute
   ETokenWidgetRoute: typeof ETokenWidgetRoute
   ETokenDataRoute: typeof ETokenDataRoute
   ReportMapGrantCopyrightRoute: typeof ReportMapGrantCopyrightRoute
@@ -1350,9 +1415,13 @@ export interface RootRouteChildren {
   ApiGithubAppWebhookRoute: typeof ApiGithubAppWebhookRoute
   ApiGscOauthCallbackRoute: typeof ApiGscOauthCallbackRoute
   ApiInternalBillingReconcileRoute: typeof ApiInternalBillingReconcileRoute
+  ApiInternalGrowthDigestsRoute: typeof ApiInternalGrowthDigestsRoute
   ApiInternalGrowthDueRoute: typeof ApiInternalGrowthDueRoute
+  ApiInternalGrowthOndemandRoute: typeof ApiInternalGrowthOndemandRoute
   ApiInternalGrowthRetentionRoute: typeof ApiInternalGrowthRetentionRoute
   ApiInternalGrowthRunRoute: typeof ApiInternalGrowthRunRoute
+  ApiInternalWebhooksAutumnRoute: typeof ApiInternalWebhooksAutumnRoute
+  ApiInternalWebhooksGithubAppRoute: typeof ApiInternalWebhooksGithubAppRoute
   ReportMapGrantZXYRoute: typeof ReportMapGrantZXYRoute
   ApiLocalSeoMapsProjectIdZXYRoute: typeof ApiLocalSeoMapsProjectIdZXYRoute
 }
@@ -1688,6 +1757,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiDocsSplatRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/webhooks/dataforseo': {
+      id: '/api/webhooks/dataforseo'
+      path: '/api/webhooks/dataforseo'
+      fullPath: '/api/webhooks/dataforseo'
+      preLoaderRoute: typeof ApiWebhooksDataforseoRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/e/$token/': {
       id: '/e/$token/'
       path: '/e/$token'
@@ -1884,11 +1960,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiInternalBillingReconcileRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/internal/growth/digests': {
+      id: '/api/internal/growth/digests'
+      path: '/api/internal/growth/digests'
+      fullPath: '/api/internal/growth/digests'
+      preLoaderRoute: typeof ApiInternalGrowthDigestsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/internal/growth/due': {
       id: '/api/internal/growth/due'
       path: '/api/internal/growth/due'
       fullPath: '/api/internal/growth/due'
       preLoaderRoute: typeof ApiInternalGrowthDueRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/internal/growth/ondemand': {
+      id: '/api/internal/growth/ondemand'
+      path: '/api/internal/growth/ondemand'
+      fullPath: '/api/internal/growth/ondemand'
+      preLoaderRoute: typeof ApiInternalGrowthOndemandRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/internal/growth/retention': {
@@ -1903,6 +1993,20 @@ declare module '@tanstack/react-router' {
       path: '/api/internal/growth/run'
       fullPath: '/api/internal/growth/run'
       preLoaderRoute: typeof ApiInternalGrowthRunRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/internal/webhooks/autumn': {
+      id: '/api/internal/webhooks/autumn'
+      path: '/api/internal/webhooks/autumn'
+      fullPath: '/api/internal/webhooks/autumn'
+      preLoaderRoute: typeof ApiInternalWebhooksAutumnRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/internal/webhooks/github-app': {
+      id: '/api/internal/webhooks/github-app'
+      path: '/api/internal/webhooks/github-app'
+      fullPath: '/api/internal/webhooks/github-app'
+      preLoaderRoute: typeof ApiInternalWebhooksGithubAppRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/_app/p/$projectId/ai-visibility/': {
@@ -2365,6 +2469,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiAuthSplatRoute: ApiAuthSplatRoute,
   ApiAutumnSplatRoute: ApiAutumnSplatRoute,
   ApiDocsSplatRoute: ApiDocsSplatRoute,
+  ApiWebhooksDataforseoRoute: ApiWebhooksDataforseoRoute,
   ETokenWidgetRoute: ETokenWidgetRoute,
   ETokenDataRoute: ETokenDataRoute,
   ReportMapGrantCopyrightRoute: ReportMapGrantCopyrightRoute,
@@ -2378,9 +2483,13 @@ const rootRouteChildren: RootRouteChildren = {
   ApiGithubAppWebhookRoute: ApiGithubAppWebhookRoute,
   ApiGscOauthCallbackRoute: ApiGscOauthCallbackRoute,
   ApiInternalBillingReconcileRoute: ApiInternalBillingReconcileRoute,
+  ApiInternalGrowthDigestsRoute: ApiInternalGrowthDigestsRoute,
   ApiInternalGrowthDueRoute: ApiInternalGrowthDueRoute,
+  ApiInternalGrowthOndemandRoute: ApiInternalGrowthOndemandRoute,
   ApiInternalGrowthRetentionRoute: ApiInternalGrowthRetentionRoute,
   ApiInternalGrowthRunRoute: ApiInternalGrowthRunRoute,
+  ApiInternalWebhooksAutumnRoute: ApiInternalWebhooksAutumnRoute,
+  ApiInternalWebhooksGithubAppRoute: ApiInternalWebhooksGithubAppRoute,
   ReportMapGrantZXYRoute: ReportMapGrantZXYRoute,
   ApiLocalSeoMapsProjectIdZXYRoute: ApiLocalSeoMapsProjectIdZXYRoute,
 }

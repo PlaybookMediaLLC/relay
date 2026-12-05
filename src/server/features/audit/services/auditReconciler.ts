@@ -95,36 +95,44 @@ export async function reconcileRunningAudit(
 export async function reconcileStaleAudits() {
   const cutoff = new Date(Date.now() - STALE_RUNNING_AFTER_MS);
   const stale = await getStaleRunningAudits(cutoff, WATCHDOG_BATCH_LIMIT);
+  // playbook-seam: reconcile stale audits in 5-way waves to avoid serial Workflow status RTTs
+  const RECONCILE_CONCURRENCY = 5;
+  for (let i = 0; i < stale.length; i += RECONCILE_CONCURRENCY) {
+    await Promise.all(
+      stale.slice(i, i + RECONCILE_CONCURRENCY).map(async (audit) => {
+        try {
+          const errorInfo = await reconcileRunningAudit(audit);
+          if (!errorInfo) return;
 
-  for (const audit of stale) {
-    try {
-      const errorInfo = await reconcileRunningAudit(audit);
-      if (!errorInfo) continue;
-
-      console.log(
-        `Audit watchdog: marked ${audit.id} failed (${errorInfo.errorCode}, phase=${audit.currentPhase})`,
-      );
-      const project = await db.query.projects.findFirst({
-        where: eq(projects.id, audit.projectId),
-      });
-      if (!project) continue;
-      await captureServerEvent({
-        distinctId: audit.startedByUserId,
-        event: "site_audit:complete",
-        organizationId: project.organizationId,
-        properties: {
-          project_id: audit.projectId,
-          status: AuditStatus.Failed,
-          reconciled_by: "watchdog",
-          error_code: errorInfo.errorCode,
-          pages_crawled: audit.pagesCrawled,
-          pages_total: audit.pagesTotal,
-        },
-      });
-    } catch (error) {
-      // One unreconcilable audit must not stop the sweep.
-      console.error(`Audit watchdog: failed to reconcile ${audit.id}:`, error);
-    }
+          console.log(
+            `Audit watchdog: marked ${audit.id} failed (${errorInfo.errorCode}, phase=${audit.currentPhase})`,
+          );
+          const project = await db.query.projects.findFirst({
+            where: eq(projects.id, audit.projectId),
+          });
+          if (!project) return;
+          await captureServerEvent({
+            distinctId: audit.startedByUserId,
+            event: "site_audit:complete",
+            organizationId: project.organizationId,
+            properties: {
+              project_id: audit.projectId,
+              status: AuditStatus.Failed,
+              reconciled_by: "watchdog",
+              error_code: errorInfo.errorCode,
+              pages_crawled: audit.pagesCrawled,
+              pages_total: audit.pagesTotal,
+            },
+          });
+        } catch (error) {
+          // One unreconcilable audit must not stop the sweep.
+          console.error(
+            `Audit watchdog: failed to reconcile ${audit.id}:`,
+            error,
+          );
+        }
+      }),
+    );
   }
 }
 

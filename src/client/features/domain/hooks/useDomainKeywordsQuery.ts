@@ -1,4 +1,4 @@
-import { useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { getDomainKeywordsPage } from "@/serverFunctions/domain";
 import type { ResearchScope } from "@/shared/researchScope";
 import type {
@@ -77,5 +77,7 @@ export function useDomainKeywordsQuery(input: DomainKeywordsQueryInput) {
         },
       }),
     staleTime: 60_000,
+    // playbook-seam: avoid blank table flash when paging/sorting/filtering domain keywords
+    placeholderData: keepPreviousData,
   });
 }

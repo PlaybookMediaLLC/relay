@@ -54,19 +54,41 @@ export function getOpenRouterAccess(env: object): OpenRouterAccess | null {
   return apiKey ? { apiKey, baseURL } : null;
 }
 
+export type OpenRouterReasoningEffort = "max" | "high" | "medium" | "low";
+
+function resolveSamReasoningEffort(env: object): OpenRouterReasoningEffort {
+  const configured = getEnvValueSync(env, "OPENROUTER_SAM_REASONING_EFFORT");
+  if (
+    configured === "max" ||
+    configured === "high" ||
+    configured === "medium" ||
+    configured === "low"
+  ) {
+    return configured;
+  }
+  return "medium";
+}
+
 /** SAM's model, from its Durable Object env. Sync: Think's getModel() is. */
 export function buildSamChatModel(
   env: object,
-  reasoningEffort: "max" | "low",
+  reasoningEffort?: OpenRouterReasoningEffort,
+  // playbook-seam: sticky prompt_cache_key + optional fast-tier routing
+  options?: { promptCacheKey?: string; fast?: boolean },
 ): LanguageModelV3 {
   const access = getOpenRouterAccess(env);
   if (!access) {
     throw new Error("OPENROUTER_API_KEY is required for the SAM agent");
   }
+  const modelId = options?.fast
+    ? (getEnvValueSync(env, "OPENROUTER_FAST_MODEL") ??
+      getEnvValueSync(env, "OPENROUTER_MODEL"))
+    : getEnvValueSync(env, "OPENROUTER_MODEL");
   return buildChatAgentModel(
     access,
-    getEnvValueSync(env, "OPENROUTER_MODEL"),
-    reasoningEffort,
+    modelId,
+    reasoningEffort ?? resolveSamReasoningEffort(env),
+    options?.promptCacheKey,
   );
 }
 
@@ -103,7 +125,8 @@ const DEFAULT_CHAT_AGENT_MODEL = "openai/gpt-5.6-luna";
 export function buildChatAgentModel(
   access: OpenRouterAccess,
   modelId?: string,
-  reasoningEffort: "max" | "high" | "low" = "max",
+  reasoningEffort: OpenRouterReasoningEffort = "medium",
+  promptCacheKey?: string,
 ): LanguageModelV3 {
   const model = modelId ?? DEFAULT_CHAT_AGENT_MODEL;
   const openrouter =
@@ -116,6 +139,10 @@ export function buildChatAgentModel(
         });
   return openrouter(model, {
     usage: { include: true },
-    extraBody: { reasoning: { effort: reasoningEffort } },
+    extraBody: {
+      reasoning: { effort: reasoningEffort },
+      // playbook-seam: sticky cache routing across multi-step SAM & report turns
+      ...(promptCacheKey ? { prompt_cache_key: promptCacheKey } : {}),
+    },
   });
 }

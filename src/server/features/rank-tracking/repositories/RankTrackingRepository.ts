@@ -30,19 +30,7 @@ import {
   getConfigTrend,
   getPositionMatrix,
 } from "./snapshotQueries";
-import {
-  tryCreateRun,
-  updateRun,
-  getRunById,
-  getLatestRunForConfig,
-  getActiveRunForConfig,
-  getTaskUnitsInFlight,
-  insertSnapshots,
-  upsertSnapshots,
-  updateSnapshotUrls,
-  deleteNotFoundSnapshots,
-  getSnapshotsForRun,
-} from "./runQueries";
+import * as runQueries from "./runQueries"; // playbook-seam: keep file under 400-line limit
 
 // ---------------------------------------------------------------------------
 // Config CRUD
@@ -439,17 +427,7 @@ export const RankTrackingRepository = {
   updateConfig,
   getDueConfigsWithOrganization,
   claimDueConfig,
-  tryCreateRun,
-  updateRun,
-  getRunById,
-  getLatestRunForConfig,
-  getActiveRunForConfig,
-  getTaskUnitsInFlight,
-  insertSnapshots,
-  upsertSnapshots,
-  updateSnapshotUrls,
-  deleteNotFoundSnapshots,
-  getSnapshotsForRun,
+  ...runQueries,
   getKeywordsForConfig,
   getTopKeywordsForProject,
   addKeywordsToConfig,

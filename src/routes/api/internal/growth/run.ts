@@ -1,5 +1,4 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { GrowthJobService } from "@/server/features/growth/GrowthJobService";
 import {
   jsonNoStore,
   notFound,
@@ -17,6 +16,9 @@ export const Route = createFileRoute("/api/internal/growth/run")({
         if (body === null) return notFound();
         const input = growthRunInputSchema.safeParse(body);
         if (!input.success) return jsonNoStore({ error: "Invalid body." }, 422);
+        // playbook-seam: lazy-load GrowthJobService so docs MDX/YAML/acorn stay out of eager Worker startup
+        const { GrowthJobService } =
+          await import("@/server/features/growth/GrowthJobService");
         const result = await GrowthJobService.run(input.data);
         return jsonNoStore(result.body, result.status);
       },

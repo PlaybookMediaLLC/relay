@@ -1,5 +1,10 @@
 import { z } from "zod";
-import { fetchDataforseoTask } from "@/lib/free-tools/server";
+import {
+  fetchDataforseoTask,
+  readCached,
+  writeCached,
+} from "@/lib/free-tools/server";
+import { sha256Hex } from "./site";
 
 // The search data a report is written from, asked of DataForSEO directly.
 // These are the five lookups the customer-keywords skill names, answered in
@@ -12,18 +17,44 @@ const MARKET = { location_code: 2840, language_code: "en" };
 const DOMAIN_KEYWORDS = 100;
 const SEED_KEYWORDS = 150;
 const SERP_ROWS = 20;
+const RESEARCH_CACHE_TTL_SECONDS = 6 * 60 * 60;
 
 /** What a lookup was charged, added to the report's running total. */
 type Charge = (usd: number) => void;
 type Lookup = { apiKey: string; charge: Charge };
+
+function hasEdgeCache(): boolean {
+  return (
+    typeof caches !== "undefined" &&
+    Boolean((caches as unknown as { default?: Cache }).default)
+  );
+}
 
 async function ask(
   lookup: Lookup,
   path: string,
   payload: Record<string, unknown>,
 ) {
+  const useCache = hasEdgeCache();
+  const cacheKey = useCache
+    ? await sha256Hex(`${path}:${JSON.stringify(payload)}`)
+    : null;
+  if (cacheKey) {
+    const hit = await readCached<unknown>("seo-report-research", cacheKey).catch(
+      () => null,
+    );
+    if (hit?.ok) return hit.data;
+  }
   const task = await fetchDataforseoTask(path, payload, lookup.apiKey);
   lookup.charge(task.cost);
+  if (cacheKey) {
+    void writeCached(
+      "seo-report-research",
+      cacheKey,
+      { ok: true, data: task.result },
+      RESEARCH_CACHE_TTL_SECONDS,
+    );
+  }
   return task.result;
 }
 

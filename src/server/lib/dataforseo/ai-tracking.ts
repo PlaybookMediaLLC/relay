@@ -102,6 +102,8 @@ export async function postAiTrackingTasks(
   input: AiTrackingMarket & {
     engine: AiEngine;
     tasks: AiTrackingTaskInput[];
+    // playbook-seam: optional signed pingback_url to wake AiVisibilityWorkflow early
+    pingbackUrl?: string;
   },
 ): Promise<DataforseoApiResponse<PostedAiTrackingTask[]>> {
   if (input.tasks.length === 0 || input.tasks.length > MAX_TASKS_PER_POST) {
@@ -115,7 +117,10 @@ export async function postAiTrackingTasks(
     DataforseoTaskLike & { id?: string; data?: Record<string, unknown> }
   >(
     `${endpoint}/task_post`,
-    input.tasks.map((task) => aiTrackingTaskBody(input.engine, input, task)),
+    input.tasks.map((task) => ({
+      ...aiTrackingTaskBody(input.engine, input, task),
+      ...(input.pingbackUrl ? { pingback_url: input.pingbackUrl } : {}),
+    })),
     // A billed task_post must never be replayed on an ambiguous 5xx.
     { maxServerErrorRetries: 0 },
   );

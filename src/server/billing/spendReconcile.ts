@@ -125,53 +125,64 @@ export async function reconcileSpend(now = new Date()) {
       ),
     )
     .limit(BATCH);
-  for (const row of rows) {
-    if (row.status === "admitted") {
-      // The hold expired without a settlement, so nothing was charged.
-      await db
-        .update(spendLedger)
-        .set({
-          status: "released",
-          lastError: "Expired without settlement",
-          settledAt: now.toISOString(),
-        })
-        .where(
-          and(eq(spendLedger.id, row.id), eq(spendLedger.status, "admitted")),
-        );
-      counts.released++;
-      continue;
-    }
-    // Claim the attempt, so two runs never charge the same row.
-    const [claimed] = await db
-      .update(spendLedger)
-      .set({ attempts: row.attempts + 1 })
-      .where(
-        and(
-          eq(spendLedger.id, row.id),
-          eq(spendLedger.status, "settle_failed"),
-          eq(spendLedger.attempts, row.attempts),
-        ),
-      )
-      .returning({ id: spendLedger.id });
-    if (!claimed) continue;
-    try {
-      await charge(row, now);
-      await db
-        .update(spendLedger)
-        .set({
-          status: "settled",
-          lastError: null,
-          settledAt: now.toISOString(),
-        })
-        .where(eq(spendLedger.id, row.id));
-      counts.settled++;
-    } catch (error) {
-      await db
-        .update(spendLedger)
-        .set({ lastError: error instanceof Error ? error.name : "unknown" })
-        .where(eq(spendLedger.id, row.id));
-      counts.failed++;
-    }
+  const RECONCILE_CONCURRENCY = 5;
+  const DEADLINE_MS = 80_000;
+  const deadline = Date.now() + DEADLINE_MS;
+  for (let i = 0; i < rows.length; i += RECONCILE_CONCURRENCY) {
+    if (Date.now() >= deadline) break;
+    await Promise.all(
+      rows.slice(i, i + RECONCILE_CONCURRENCY).map(async (row) => {
+        if (row.status === "admitted") {
+          // The hold expired without a settlement, so nothing was charged.
+          await db
+            .update(spendLedger)
+            .set({
+              status: "released",
+              lastError: "Expired without settlement",
+              settledAt: now.toISOString(),
+            })
+            .where(
+              and(
+                eq(spendLedger.id, row.id),
+                eq(spendLedger.status, "admitted"),
+              ),
+            );
+          counts.released++;
+          return;
+        }
+        // Claim the attempt, so two runs never charge the same row.
+        const [claimed] = await db
+          .update(spendLedger)
+          .set({ attempts: row.attempts + 1 })
+          .where(
+            and(
+              eq(spendLedger.id, row.id),
+              eq(spendLedger.status, "settle_failed"),
+              eq(spendLedger.attempts, row.attempts),
+            ),
+          )
+          .returning({ id: spendLedger.id });
+        if (!claimed) return;
+        try {
+          await charge(row, now);
+          await db
+            .update(spendLedger)
+            .set({
+              status: "settled",
+              lastError: null,
+              settledAt: now.toISOString(),
+            })
+            .where(eq(spendLedger.id, row.id));
+          counts.settled++;
+        } catch (error) {
+          await db
+            .update(spendLedger)
+            .set({ lastError: error instanceof Error ? error.name : "unknown" })
+            .where(eq(spendLedger.id, row.id));
+          counts.failed++;
+        }
+      }),
+    );
   }
   return counts;
 }

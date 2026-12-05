@@ -12,7 +12,7 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import * as React from "react";
 import { DefaultCatchBoundary } from "@/client/components/DefaultCatchBoundary";
 import { captureGoogleLinkError } from "@/client/features/integrations/googleLinkError";
-import { ExportToSheetsModal } from "@/client/components/table/ExportToSheetsModal";
+import interFontUrl from "@fontsource-variable/inter/files/inter-latin-wght-normal.woff2?url"; // playbook-seam
 import { themePreferenceInitScript } from "@/client/lib/theme";
 import { LandingNotFound } from "@/client/features/landing/LandingNotFound"; // playbook-seam
 import { runtimeAuthModeScript } from "@/lib/auth-mode";
@@ -39,6 +39,12 @@ captureGoogleLinkError();
 // The three inline scripts below go through ScriptOnce, which gives each the
 // response's Content-Security-Policy nonce (router.tsx).
 const zodJitlessScript = "globalThis.__zod_globalConfig={jitless:true}";
+// playbook-seam: keep export modal out of the initial root bundle until hydrated
+const ExportToSheetsModal = React.lazy(() =>
+  import("@/client/components/table/ExportToSheetsModal").then((m) => ({
+    default: m.ExportToSheetsModal,
+  })),
+);
 
 export const Route = createRootRoute({
   head: () => ({
@@ -72,6 +78,13 @@ export const Route = createRootRoute({
       },
     ],
     links: [
+      {
+        rel: "preload",
+        as: "font",
+        type: "font/woff2",
+        href: interFontUrl,
+        crossOrigin: "anonymous",
+      },
       { rel: "stylesheet", href: appCss },
       ...relayIconLinks, // playbook-seam
     ],
@@ -106,7 +119,9 @@ function RootDocument({ children }: { children: React.ReactNode }) {
               <TooltipProvider>
                 <PrivacyBootstrap />
                 {children}
-                <ExportToSheetsModal />
+                <React.Suspense fallback={null}>
+                  <ExportToSheetsModal />
+                </React.Suspense>
                 <Toaster
                   position="bottom-right"
                   mobileOffset={{ bottom: 100 }}

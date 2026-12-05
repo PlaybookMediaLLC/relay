@@ -1,5 +1,26 @@
 import { parse as parseTld } from "tldts";
-import { z } from "zod";
+// playbook-seam: schema & constants live in zero-dep researchScopeSchema so routes stay tldts-free
+import {
+  RESEARCH_SCOPES,
+  RESEARCH_SCOPE_DESCRIPTIONS,
+  RESEARCH_SCOPE_EXAMPLES,
+  RESEARCH_SCOPE_LABELS,
+  RESEARCH_SCOPE_PARAM_DESCRIPTION,
+  defaultScopeForPath,
+  researchScopeSchema,
+  type ResearchScope,
+} from "./researchScopeSchema";
+
+export {
+  RESEARCH_SCOPES,
+  RESEARCH_SCOPE_DESCRIPTIONS,
+  RESEARCH_SCOPE_EXAMPLES,
+  RESEARCH_SCOPE_LABELS,
+  RESEARCH_SCOPE_PARAM_DESCRIPTION,
+  defaultScopeForPath,
+  researchScopeSchema,
+  type ResearchScope,
+};
 
 /**
  * True when `host` resolves to a real registrable domain (public-suffix list),
@@ -13,51 +34,6 @@ export function isValidDomainHost(host: string): boolean {
     (parsed.isIcann === true || parsed.isPrivate === true)
   );
 }
-
-/**
- * Research scope for any URL/domain input:
- * - exact_url:  one normalized page URL only
- * - subfolder:  the selected path and its children (not similarly named siblings)
- * - domain:     the selected hostname, excluding its subdomains
- * - subdomains: the selected hostname and all of its subdomains
- */
-export const RESEARCH_SCOPES = [
-  "exact_url",
-  "subfolder",
-  "domain",
-  "subdomains",
-] as const;
-
-export type ResearchScope = (typeof RESEARCH_SCOPES)[number];
-
-export const researchScopeSchema = z.enum(RESEARCH_SCOPES);
-
-export const RESEARCH_SCOPE_LABELS: Record<ResearchScope, string> = {
-  exact_url: "Exact URL",
-  subfolder: "Subfolder",
-  domain: "Domain",
-  subdomains: "Subdomains",
-};
-
-/** Base wording for MCP `scope` params; tools append their own caveats. */
-export const RESEARCH_SCOPE_PARAM_DESCRIPTION =
-  "Research scope: 'domain' (hostname without subdomains), 'subdomains' (hostname plus all subdomains), 'subfolder' (path and its children), or 'exact_url' (one page). Defaults to 'subdomains' for root inputs and 'subfolder' when the input has a path.";
-
-/** One-line explanations shown in the scope dropdown. */
-export const RESEARCH_SCOPE_DESCRIPTIONS: Record<ResearchScope, string> = {
-  exact_url: "One page only",
-  subfolder: "The path and everything under it",
-  domain: "The hostname, without subdomains",
-  subdomains: "The domain plus all its subdomains",
-};
-
-/** Wildcard-style pattern examples shown under each scope option. */
-export const RESEARCH_SCOPE_EXAMPLES: Record<ResearchScope, string> = {
-  exact_url: "example.com/path",
-  subfolder: "example.com/path/*",
-  domain: "example.com/*",
-  subdomains: "*.example.com/*",
-};
 
 export type ResearchTarget = {
   scope: ResearchScope;
@@ -90,11 +66,6 @@ export function isScopeAllowedForInput(
   path: string,
 ): boolean {
   return scope !== "subfolder" || path !== "";
-}
-
-/** Root inputs default to subdomains scope; inputs with a path to subfolder. */
-export function defaultScopeForPath(path: string): ResearchScope {
-  return path === "" ? "subdomains" : "subfolder";
 }
 
 /** Scope implied by the input itself; unparseable input falls back to domain. */

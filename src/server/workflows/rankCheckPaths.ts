@@ -51,6 +51,8 @@ export interface CheckContext {
   languageCode: string;
   locationName?: string;
   runId: string;
+  // playbook-seam: optional signed pingback_url to wake RankCheckWorkflow early
+  pingbackUrl?: string;
 }
 
 /** Expand keywords into one task input per keyword/device pair. */
@@ -100,15 +102,13 @@ const FIRST_READ_POLL_INTERVALS: WorkflowSleepDuration[] = [
 ];
 
 /** Concurrent task_get requests within a collect step. */
-const TASK_GET_CONCURRENCY = 25;
+// playbook-seam: cap to Cloudflare Workers' 6-connection pool (24 req/s = 1,440/min)
+const TASK_GET_CONCURRENCY = 6;
+const POST_CONCURRENCY = 3;
 
 // Every batch of TASK_GET_CONCURRENCY task_gets takes at least this long, so
-// one check sends at most 1,500 a minute however fast DataForSEO answers. The
-// scheduler's limit on checks in flight (scheduledRankChecks.ts) is sized on
-// that figure against DataForSEO's 10,000 requests a minute. Measured, a batch
-// takes about 1.2 seconds, so a tracker of 5,000 keywords on both devices
-// (10,000 tasks) is polled once in about 8 minutes.
-const TASK_GET_BATCH_MS = 1000;
+// one check sends at most ~1,440 a minute without oversubscribing CF's 6 sockets.
+const TASK_GET_BATCH_MS = 250;
 
 /** Max task_get calls per collect step. A poll round runs one step per chunk. */
 const TASK_GETS_PER_COLLECT = 500;
@@ -215,24 +215,37 @@ export async function runQueuedTasks(
   // A failed post must not abort the run: earlier chunks were already
   // charged at DataForSEO, so their results have to be collected.
   let pending = [...carried];
+  const postChunks: Array<{ index: number; chunk: RankCheckTaskInput[] }> = [];
   for (let i = 0; i < tasks.length; i += MAX_TASKS_PER_POST) {
-    const chunk = tasks.slice(i, i + MAX_TASKS_PER_POST);
-    const postLabel = `${label}post-tasks-${Math.floor(i / MAX_TASKS_PER_POST)}`;
-    try {
-      pending.push(
-        ...(await pgStep(step, postLabel, SINGLE_ATTEMPT_STEP_CONFIG, () =>
-          ctx.client.serp.rankCheckTaskPost({
-            tasks: chunk,
-            locationCode: ctx.locationCode,
-            languageCode: ctx.languageCode,
-            locationName: ctx.locationName,
-            depth: ctx.serpDepth,
-          }),
-        )),
-      );
-    } catch (error) {
-      console.warn(`[rank-check] ${ctx.runId} ${postLabel} failed:`, error);
-    }
+    postChunks.push({
+      index: Math.floor(i / MAX_TASKS_PER_POST),
+      chunk: tasks.slice(i, i + MAX_TASKS_PER_POST),
+    });
+  }
+  // playbook-seam: post chunks in waves of 3 instead of serially
+  for (let w = 0; w < postChunks.length; w += POST_CONCURRENCY) {
+    const wave = postChunks.slice(w, w + POST_CONCURRENCY);
+    const postedWave = await Promise.all(
+      wave.map(async ({ index, chunk }) => {
+        const postLabel = `${label}post-tasks-${index}`;
+        try {
+          return await pgStep(step, postLabel, SINGLE_ATTEMPT_STEP_CONFIG, () =>
+            ctx.client.serp.rankCheckTaskPost({
+              tasks: chunk,
+              locationCode: ctx.locationCode,
+              languageCode: ctx.languageCode,
+              locationName: ctx.locationName,
+              depth: ctx.serpDepth,
+              ...(ctx.pingbackUrl ? { pingbackUrl: ctx.pingbackUrl } : {}),
+            }),
+          );
+        } catch (error) {
+          console.warn(`[rank-check] ${ctx.runId} ${postLabel} failed:`, error);
+          return [];
+        }
+      }),
+    );
+    for (const posted of postedWave) pending.push(...posted);
   }
   const collected: RankCheckResultWithDevice[] = [];
   const fewEnoughToCarry = Math.floor(pending.length * STRAGGLER_SHARE);
@@ -244,7 +257,21 @@ export async function runQueuedTasks(
     round < pollIntervals.length && pending.length > 0;
     round++
   ) {
-    await step.sleep(`${label}wait-${round}`, pollIntervals[round]);
+    // playbook-seam: wake early on DataForSEO pingback when configured
+    if (
+      round === 0 &&
+      ctx.pingbackUrl &&
+      typeof step.waitForEvent === "function"
+    ) {
+      await step
+        .waitForEvent(`${label}wait-${round}`, {
+          type: "dataforseo-ready",
+          timeout: pollIntervals[round],
+        })
+        .catch(() => null);
+    } else {
+      await step.sleep(`${label}wait-${round}`, pollIntervals[round]);
+    }
 
     // One step per TASK_GETS_PER_COLLECT tasks keeps each step's task_gets
     // and its output small. Every pending task is polled each round, oldest
@@ -272,7 +299,9 @@ export async function runQueuedTasks(
               await onCollected(fetched.completed);
             }
             return {
-              ...fetched,
+              // playbook-seam: omit already-persisted results from durable step output
+              completed: onCollected ? [] : fetched.completed,
+              stillPending: fetched.stillPending,
               canMoveOn: moveOnUntil !== undefined && Date.now() < moveOnUntil,
             };
           },
@@ -318,13 +347,20 @@ export async function runQueuedCheck(
         await RankTrackingRepository.insertSnapshots(
           mapResultsToSnapshotRows(ctx.runId, results),
         );
-        // Progress for the UI; finalize recounts from the DB anyway.
-        const snapshots = await RankTrackingRepository.getSnapshotsForRun(
-          ctx.runId,
-        );
+        // playbook-seam: O(1) SQL COUNT(DISTINCT) instead of loading all snapshots into heap
+        const keywordsChecked =
+          typeof RankTrackingRepository.countDistinctKeywordsForRun ===
+          "function"
+            ? await RankTrackingRepository.countDistinctKeywordsForRun(
+                ctx.runId,
+              )
+            : new Set(
+                (
+                  await RankTrackingRepository.getSnapshotsForRun(ctx.runId)
+                ).map((s) => s.trackingKeywordId),
+              ).size;
         await RankTrackingRepository.updateRun(ctx.runId, {
-          keywordsChecked: new Set(snapshots.map((s) => s.trackingKeywordId))
-            .size,
+          keywordsChecked,
         });
       },
       pollIntervals: FIRST_READ_POLL_INTERVALS,

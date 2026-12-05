@@ -137,21 +137,48 @@ export default defineConfig(
       },
       // celld's no_bundle deployment accepts a single JS module plus sibling
       // WASM files, so the standalone server build inlines its dynamic imports.
-      environments: standalone
-        ? {
-            ssr: {
-              build: {
-                rolldownOptions: { output: { codeSplitting: false } },
+      // playbook-seam: coalesce high-fanout client vendor micro-chunks into stable cacheable chunks
+      environments: {
+        client: {
+          build: {
+            rolldownOptions: {
+              output: {
+                codeSplitting: {
+                  groups: [
+                    {
+                      name: "vendor-icons",
+                      test: /node_modules\/@phosphor-icons\/react/,
+                    },
+                    {
+                      name: "vendor-base-ui",
+                      test: /node_modules\/@base-ui\/react/,
+                    },
+                    {
+                      name: "vendor-tanstack",
+                      test: /node_modules\/@tanstack\//,
+                    },
+                  ],
+                },
               },
             },
-          }
-        : undefined,
+          },
+        },
+        ...(standalone
+          ? {
+              ssr: {
+                build: {
+                  rolldownOptions: { output: { codeSplitting: false } },
+                },
+              },
+            }
+          : {}),
+      },
       plugins: [
         relayBrand(), // playbook-seam
         relayDocs(), // playbook-seam
         mcpWidgets(),
         leanWorkerBundle(),
-        showDevtools
+        command === "serve" && showDevtools
           ? devtools({
               consolePiping: {
                 enabled: true,

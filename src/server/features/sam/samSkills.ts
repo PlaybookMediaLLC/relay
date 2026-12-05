@@ -1,7 +1,57 @@
 import { sort } from "remeda";
-import { parse as parseYaml } from "yaml";
 import { z } from "zod";
 import type { SkillSource } from "agents/skills";
+
+// playbook-seam: parse the simple key/value frontmatter of .agents/skills/*/SKILL.md
+// without importing the 188 KB `yaml` package into the eager Worker startup graph.
+function unquoteYamlScalar(raw: string): string {
+  const trimmed = raw.trim();
+  if (trimmed.length >= 2 && trimmed.startsWith('"') && trimmed.endsWith('"')) {
+    try {
+      const parsed: unknown = JSON.parse(trimmed);
+      if (typeof parsed === "string") return parsed;
+    } catch {
+      return trimmed.slice(1, -1);
+    }
+  }
+  if (trimmed.length >= 2 && trimmed.startsWith("'") && trimmed.endsWith("'")) {
+    return trimmed.slice(1, -1).replace(/''/g, "'");
+  }
+  return trimmed;
+}
+
+function parseSkillFrontmatter(block: string): Record<string, unknown> {
+  const result: Record<string, unknown> = {};
+  let inMetadata = false;
+  let metadata: Record<string, unknown> | undefined;
+  for (const line of block.split(/\r?\n/)) {
+    if (!line.trim() || line.trimStart().startsWith("#")) continue;
+    if (inMetadata && /^\s+/.test(line)) {
+      const nested = /^\s+([A-Za-z0-9_-]+):\s*(.*)$/.exec(line);
+      if (nested && metadata) {
+        const val = nested[2].trim();
+        metadata[nested[1]] =
+          val === "true"
+            ? true
+            : val === "false"
+              ? false
+              : unquoteYamlScalar(val);
+      }
+      continue;
+    }
+    inMetadata = false;
+    const top = /^([A-Za-z0-9_-]+):\s*(.*)$/.exec(line);
+    if (!top) continue;
+    if (top[1] === "metadata" && top[2].trim() === "") {
+      metadata = {};
+      result.metadata = metadata;
+      inMetadata = true;
+    } else {
+      result[top[1]] = unquoteYamlScalar(top[2]);
+    }
+  }
+  return result;
+}
 
 // Bundle the repo's public-facing skills (.agents/skills) into SAM at build
 // time. Skills marked `metadata.internal: true` are repo-dev tooling and stay
@@ -43,7 +93,7 @@ const frontmatterSchema = z.looseObject({
 function parseSkill(path: string, raw: string): SamSkill | null {
   const match = /^---\n([\s\S]*?)\n---\n?([\s\S]*)$/.exec(raw);
   if (!match) throw new Error(`Skill has no frontmatter: ${path}`);
-  const parsed = frontmatterSchema.safeParse(parseYaml(match[1]));
+  const parsed = frontmatterSchema.safeParse(parseSkillFrontmatter(match[1]));
   if (!parsed.success) {
     throw new Error(`Skill frontmatter needs name + description: ${path}`);
   }

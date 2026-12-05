@@ -28,6 +28,8 @@ export const SCRATCHPAD_SCHEMA_SQL = `
     chunk_no INTEGER
   );
   CREATE INDEX IF NOT EXISTS frontier_claim_idx ON frontier (state, source);
+  -- playbook-seam: index pending sitemap count subquery in FRONTIER_CLAIM_SQL
+  CREATE INDEX IF NOT EXISTS frontier_sitemap_idx ON frontier (state, in_sitemap);
   CREATE TABLE IF NOT EXISTS page_links (
     page_id TEXT PRIMARY KEY,
     url TEXT NOT NULL,

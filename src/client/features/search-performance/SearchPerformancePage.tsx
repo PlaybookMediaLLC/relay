@@ -152,7 +152,8 @@ export function SearchPerformancePage({
   const dimension = tabDimension(tab);
   const tableQuery = useQuery({
     ...tableQueryOptions(projectId, dimension, page, pageSize, filterInput),
-    enabled: report?.connected === true && isTableTab,
+    // playbook-seam: fire tableQuery in parallel with reportQuery on ?tab=queries|pages unless GSC is known disconnected
+    enabled: report?.connected !== false && isTableTab,
     // Hold the current rows while paging or filtering, but not across a tab
     // or project change: Query rows must not render under the Pages header.
     placeholderData: (previous, previousQuery) =>

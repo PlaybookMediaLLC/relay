@@ -57,7 +57,12 @@ const wrangler = z
     observability: z
       .object({
         enabled: z.boolean().optional(),
-        traces: z.object({ enabled: z.boolean().optional() }).optional(),
+        traces: z
+          .object({
+            enabled: z.boolean().optional(),
+            head_sampling_rate: z.number().min(0).max(1).optional(),
+          })
+          .optional(),
       })
       .optional(),
     placement: z.object({ mode: z.enum(["off", "smart"]) }).optional(),
@@ -573,10 +578,17 @@ export default Alchemy.Stack(
       // Audit workflow steps parse and persist batches of HTML — the same
       // CPU allowance the app worker used to carry for them.
       ...workerLimits,
+      // playbook-seam: pin open-seo-audit next to Postgres primary (matching app)
+      placement: prod
+        ? { mode: "targeted", region: "aws:us-east-1" }
+        : undefined,
       // playbook-seam: Axiom export (deploy/alchemy/relay-env.ts)
       observability: yield* relayObservability({
         enabled: wrangler.observability?.enabled ?? true,
-        traces: { enabled: wrangler.observability?.traces?.enabled ?? false },
+        traces: {
+          enabled: wrangler.observability?.traces?.enabled ?? false,
+          headSamplingRate: wrangler.observability?.traces?.head_sampling_rate,
+        },
       }),
       env: {
         ...(resources.DB ? { DB: resources.DB } : {}),
@@ -597,6 +609,9 @@ export default Alchemy.Stack(
         AUTUMN_SECRET_KEY: dataEnv.AUTUMN_SECRET_KEY,
         POSTHOG_PUBLIC_KEY: dataEnv.POSTHOG_PUBLIC_KEY,
         POSTHOG_HOST: dataEnv.POSTHOG_HOST,
+        // playbook-seam: allow auditFollowup to respect GROWTH_JOBS_MODE and trigger immediately
+        GROWTH_JOBS_MODE: dataEnv.GROWTH_JOBS_MODE,
+        TRIGGER_SECRET_KEY: dataEnv.TRIGGER_SECRET_KEY,
         AUTH_MODE: authMode,
         DATABASE_PROVIDER: databaseProvider || "d1",
         // This worker is the code home of the scratchpad DO and the
@@ -647,7 +662,10 @@ export default Alchemy.Stack(
       // playbook-seam: Axiom export (deploy/alchemy/relay-env.ts)
       observability: yield* relayObservability({
         enabled: wrangler.observability?.enabled ?? true,
-        traces: { enabled: wrangler.observability?.traces?.enabled ?? false },
+        traces: {
+          enabled: wrangler.observability?.traces?.enabled ?? false,
+          headSamplingRate: wrangler.observability?.traces?.head_sampling_rate,
+        },
       }),
       // Hosted prod pins the fetch handler next to its Postgres primary
       // (PlanetScale, AWS us-east-1); each request makes several sequential

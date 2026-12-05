@@ -43,11 +43,11 @@ import {
 } from "@/server/workflows/auditStepConfigs";
 
 /**
- * URLs fetched concurrently per wave. Each URL runs mobile + desktop, so one
- * wave holds up to 10 paid DataForSEO calls in flight; the aux worker's parse
- * lock serializes the memory-heavy payload parsing behind them.
+ * URLs fetched concurrently per wave. Each URL runs mobile + desktop (4 in-flight
+ * calls per wave), keeping within Cloudflare Workers' 6-connection limit.
  */
-const LIGHTHOUSE_URL_CONCURRENCY = 5;
+// playbook-seam: cap to 2 URLs (4 sockets) to prevent 6-connection oversubscription
+const LIGHTHOUSE_URL_CONCURRENCY = 2;
 /** Frontier seeds per scratchpad RPC call. */
 const SEED_RPC_BATCH = 2_000;
 
@@ -101,15 +101,18 @@ export async function runAuditPhases(
     renderJavaScript: config.renderJavaScript,
     sitePlatform: config.sitePlatform,
   });
-  await runLighthousePhase(step, {
-    auditId,
-    workflowInstanceId,
-    billingCustomer,
-    projectId,
-    startUrl,
-    config,
-  });
-  await runAccessibilityStep(step, { auditId, projectId, billingCustomer }); // playbook-seam: RFC-0013 axe-core
+  // playbook-seam: Lighthouse (DataForSEO) and axe-core (CF BROWSER) are independent — run concurrently
+  await Promise.all([
+    runLighthousePhase(step, {
+      auditId,
+      workflowInstanceId,
+      billingCustomer,
+      projectId,
+      startUrl,
+      config,
+    }),
+    runAccessibilityStep(step, { auditId, projectId, billingCustomer }),
+  ]);
   await finalizeAudit({
     step,
     auditId,
@@ -242,8 +245,14 @@ export async function runLighthousePhase(
           LIGHTHOUSE_FETCH_STEP,
           () =>
             Promise.all([
-              fetchLighthouseResult(url, pageId, "mobile", billingCustomer),
-              fetchLighthouseResult(url, pageId, "desktop", billingCustomer),
+              fetchLighthouseResult(url, pageId, "mobile", billingCustomer, {
+                projectId,
+                auditId,
+              }),
+              fetchLighthouseResult(url, pageId, "desktop", billingCustomer, {
+                projectId,
+                auditId,
+              }),
             ]),
         ),
       ),

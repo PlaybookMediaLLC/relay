@@ -18,14 +18,19 @@ import { generateText, type UIMessage } from "ai";
 import { z } from "zod";
 import { eq } from "drizzle-orm";
 import { db, withPgClient } from "@/db";
-import { user } from "@/db/schema";
+import {
+  ga4Connections,
+  gscConnections,
+  projects,
+  samSessions,
+  user,
+} from "@/db/schema";
 import {
   openRouterCostUsd,
   staticAssistantModel,
 } from "@/server/lib/chatAgent";
 import { SamSessionRepository } from "@/server/features/sam/SamSessionRepository";
 import { ProjectContextService } from "@/server/features/project-context/services/ProjectContextService";
-import { ProjectRepository } from "@/server/features/projects/repositories/ProjectRepository";
 import { ProjectService } from "@/server/features/projects/services/ProjectService";
 import { buildSamSkillSource } from "@/server/features/sam/samSkills";
 import { buildSamSystemPrompt } from "@/server/features/sam/samSystemPrompt";
@@ -105,12 +110,8 @@ function firstUserText(messages: UIMessage[]): string {
 }
 
 type SamContext = {
-  row: NonNullable<
-    Awaited<ReturnType<typeof SamSessionRepository.getSessionById>>
-  >;
-  project: NonNullable<
-    Awaited<ReturnType<typeof ProjectRepository.getProjectById>>
-  >;
+  row: typeof samSessions.$inferSelect;
+  project: typeof projects.$inferSelect;
   // The session row is normalized (project/user ids only); the creating
   // user's current email is resolved here for the billing/MCP auth context.
   userEmail: string;
@@ -219,11 +220,10 @@ export class SamChatAgent extends Think {
   }
 
   getModel() {
-    return this.buildModel("max");
-  }
-
-  private buildModel(reasoningEffort: "max" | "low") {
-    return buildSamChatModel(this.env, reasoningEffort);
+    // playbook-seam: medium default reasoning + sticky prompt_cache_key per session
+    return buildSamChatModel(this.env, undefined, {
+      promptCacheKey: `sam:${this.name}`,
+    });
   }
 
   override getSkills() {
@@ -253,10 +253,14 @@ export class SamChatAgent extends Think {
   }
 
   // Compaction summaries run outside the step loop (so outside onStepFinish),
-  // on the same model at low reasoning; their cost joins the turn's total.
+  // on the fast tier at low reasoning; their cost joins the turn's total.
   private async summarizeForCompaction(prompt: string): Promise<string> {
     const result = await generateText({
-      model: this.buildModel("low"),
+      // playbook-seam: route transcript compaction to OPENROUTER_FAST_MODEL when configured
+      model: buildSamChatModel(this.env, "low", {
+        promptCacheKey: `sam-compact:${this.name}`,
+        fast: true,
+      }),
       prompt,
     });
     this.recordSpend(openRouterCostUsd(result.providerMetadata));
@@ -264,19 +268,43 @@ export class SamChatAgent extends Think {
     return result.text;
   }
 
+  // playbook-seam: deduplicate back-to-back getProjectContext calls across soul + project_context providers
+  private projectContextMemo: {
+    projectId: string;
+    at: number;
+    promise: ReturnType<typeof ProjectContextService.getProjectContext>;
+  } | null = null;
+
+  private getProjectContextMemoized(projectId: string) {
+    const now = Date.now();
+    if (
+      this.projectContextMemo &&
+      this.projectContextMemo.projectId === projectId &&
+      now - this.projectContextMemo.at < 2_000
+    ) {
+      return this.projectContextMemo.promise;
+    }
+    const promise = ProjectContextService.getProjectContext(projectId);
+    this.projectContextMemo = { projectId, at: now, promise };
+    return promise;
+  }
+
   private async loadSamContext(): Promise<SamContext | null> {
     if (this.samContext) return this.samContext;
-    const row = await SamSessionRepository.getSessionById(this.name);
-    if (!row) return null;
-    const project = await ProjectRepository.getProjectById(row.projectId);
-    if (!project) return null;
-    const [creator] = await db
-      .select({ email: user.email })
-      .from(user)
-      .where(eq(user.id, row.userId))
+    // playbook-seam: collapse 3 serial queries (session -> project -> user) into 1 JOIN
+    const [joined] = await db
+      .select({
+        row: samSessions,
+        project: projects,
+        userEmail: user.email,
+      })
+      .from(samSessions)
+      .innerJoin(projects, eq(projects.id, samSessions.projectId))
+      .innerJoin(user, eq(user.id, samSessions.userId))
+      .where(eq(samSessions.id, this.name))
       .limit(1);
-    if (!creator) return null;
-    this.samContext = { row, project, userEmail: creator.email };
+    if (!joined) return null;
+    this.samContext = joined;
     return this.samContext;
   }
 
@@ -289,9 +317,7 @@ export class SamChatAgent extends Think {
       if (!ctx) {
         return "You are SAM, the SEO agent inside OpenSEO. This chat session no longer exists; tell the user to start a new chat.";
       }
-      const context = await ProjectContextService.getProjectContext(
-        ctx.project.id,
-      );
+      const context = await this.getProjectContextMemoized(ctx.project.id);
       return buildSamSystemPrompt(
         {
           projectId: ctx.project.id,
@@ -314,7 +340,7 @@ export class SamChatAgent extends Think {
       const ctx = await this.loadSamContext();
       if (!ctx) return null;
       return ProjectContextService.renderProjectContextMarkdown(
-        await ProjectContextService.getProjectContext(ctx.project.id),
+        await this.getProjectContextMemoized(ctx.project.id),
       );
     });
   }
@@ -348,19 +374,27 @@ export class SamChatAgent extends Think {
       }
 
       const { organizationId } = ctx.project;
-      // Delegated/self-host orgs have no member rows — implicit owner. With
-      // real accounts (hosted and password modes) a missing member row means the
-      // user was removed from the workspace; fail closed instead of letting
-      // the open socket keep owner-level tools (WebSockets authorize at
-      // connect time only, so this per-turn check is what actually revokes a
-      // removed member's chat).
-      const membership = await AuthRepository.getMembership(
-        ctx.row.userId,
-        organizationId,
-      );
+      // playbook-seam: parallelize independent per-turn checks and integration probes
+      const [membership, usesBetterAuth, hosted, storedOrigin, gscRow, ga4Row] =
+        await Promise.all([
+          AuthRepository.getMembership(ctx.row.userId, organizationId),
+          usesBetterAuthServer(),
+          isHostedServerAuthMode(),
+          this.ctx.storage.get<string>(PUBLIC_ORIGIN_KEY),
+          db
+            .select({ id: gscConnections.id })
+            .from(gscConnections)
+            .where(eq(gscConnections.projectId, ctx.project.id))
+            .limit(1),
+          db
+            .select({ id: ga4Connections.id })
+            .from(ga4Connections)
+            .where(eq(ga4Connections.projectId, ctx.project.id))
+            .limit(1),
+        ]);
       // Every App has no member rows either: the gateway's member list is
       // the source, so a person removed there loses the open chat too.
-      const removed = (await usesBetterAuthServer())
+      const removed = usesBetterAuth
         ? !membership
         : (await isEveryAppServerAuthMode()) &&
           !(await isEveryAppMember(ctx.row.userId));
@@ -391,7 +425,6 @@ export class SamChatAgent extends Think {
       // keys and has no Autumn balance, so it's ungated. Depletion is
       // confirmed against a second Autumn read path before refusing — a
       // stale check reading here once locked a paying customer out of chat.
-      const hosted = await isHostedServerAuthMode();
       if (hosted) {
         const customer = {
           userId: ctx.row.userId,
@@ -432,9 +465,7 @@ export class SamChatAgent extends Think {
         this.turnMonthlyRemaining = gate.monthlyRemaining;
       }
 
-      const baseUrl =
-        (await this.ctx.storage.get<string>(PUBLIC_ORIGIN_KEY)) ??
-        "https://app.openseo.so";
+      const baseUrl = storedOrigin ?? "https://app.openseo.so";
       const authContext: ToolAuthContext = {
         userId: ctx.row.userId,
         userEmail: ctx.userEmail,
@@ -448,7 +479,15 @@ export class SamChatAgent extends Think {
       // Loaded per turn, not at startup: the tool schemas are costly to build.
       const samTools = await import("@/server/features/sam/samChatTools");
       return {
-        tools: samTools.buildSamMcpTools(authContext, ctx.project, turn.turnId),
+        tools: samTools.buildSamMcpTools(
+          authContext,
+          ctx.project,
+          turn.turnId,
+          {
+            gsc: gscRow.length > 0,
+            ga4: ga4Row.length > 0,
+          },
+        ),
         // SAM runs complex multi-step work in one turn (site-read intake plus
         // a full research chain, multi-competitor sweeps), so the step budget
         // is generous; cost is bounded by per-step metering and the model

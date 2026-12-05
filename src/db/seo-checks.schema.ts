@@ -6,7 +6,7 @@ import {
   uniqueIndex,
 } from "drizzle-orm/sqlite-core";
 import { projects } from "./app.schema";
-import { GATE_PACKS } from "@/shared/releaseGate";
+import { GATE_PACKS } from "@/shared/gatePacks";
 
 // RFC-0010: SEO checks on pull requests. A project-scoped CI token starts a
 // run that compares a preview deployment with production.

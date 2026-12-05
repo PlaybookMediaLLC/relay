@@ -4,10 +4,20 @@ import { auditSearchSchema } from "@/types/schemas/audit";
 import { LaunchView } from "@/client/features/audit/launch/LaunchView";
 import { AuditDetail } from "@/client/features/audit/AuditDetail";
 import { pageHead } from "@/client/lib/pageHead";
+import { queryClient } from "@/client/tanstack-db/queryClient";
+import { getAuditStatus } from "@/serverFunctions/audit";
 
 export const Route = createFileRoute("/_app/p/$projectId/audit/")({
   head: () => pageHead("Site Audit"),
   validateSearch: auditSearchSchema,
+  loaderDeps: ({ search }) => ({ auditId: search.auditId }),
+  loader: ({ params: { projectId }, deps: { auditId } }) => {
+    if (!auditId) return;
+    void queryClient.prefetchQuery({
+      queryKey: ["audit-status", projectId, auditId],
+      queryFn: () => getAuditStatus({ data: { projectId, auditId } }),
+    });
+  },
   component: SiteAuditPage,
 });
 

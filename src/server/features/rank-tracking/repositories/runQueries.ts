@@ -1,4 +1,13 @@
-import { and, desc, eq, gte, inArray, isNull, sql } from "drizzle-orm";
+import {
+  and,
+  countDistinct,
+  desc,
+  eq,
+  gte,
+  inArray,
+  isNull,
+  sql,
+} from "drizzle-orm";
 import type { InferInsertModel } from "drizzle-orm";
 import { chunk } from "remeda"; // playbook-seam
 import { db } from "@/db";
@@ -232,4 +241,15 @@ export async function deleteNotFoundSnapshots(
 
 export async function getSnapshotsForRun(runId: string) {
   return db.select().from(rankSnapshots).where(eq(rankSnapshots.runId, runId));
+}
+
+// playbook-seam: count distinct keywords in SQL instead of loading all snapshots into Worker heap
+export async function countDistinctKeywordsForRun(
+  runId: string,
+): Promise<number> {
+  const [row] = await db
+    .select({ total: countDistinct(rankSnapshots.trackingKeywordId) })
+    .from(rankSnapshots)
+    .where(eq(rankSnapshots.runId, runId));
+  return Number(row?.total ?? 0);
 }

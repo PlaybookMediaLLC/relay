@@ -22,7 +22,7 @@ import {
 // `<origin>/api/stripe-projects/`; Stripe appends `provisioning/<name>` and
 // calls the token endpoint at `oauth/token`. Hosted only, and off until the
 // signing secret is set.
-export const STRIPE_PROJECTS_PATH_PREFIX = "/api/stripe-projects/";
+const STRIPE_PROJECTS_PATH_PREFIX = "/api/stripe-projects/";
 const API_VERSION = "0.1d";
 
 const SERVICES = [

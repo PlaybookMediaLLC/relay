@@ -292,7 +292,9 @@ async function relevantQuestions(
 
   const model = buildChatAgentModel(
     input.openRouter,
-    await getOptionalEnvValue("OPENROUTER_MODEL"),
+    // playbook-seam: route prompt relevance filtering to OPENROUTER_FAST_MODEL when set
+    (await getOptionalEnvValue("OPENROUTER_FAST_MODEL")) ??
+      (await getOptionalEnvValue("OPENROUTER_MODEL")),
     "low",
   );
   // playbook-seam: cached prompt data does not admit a fresh paid verdict.

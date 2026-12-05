@@ -4,6 +4,7 @@ import {
   type WorkflowStep,
 } from "cloudflare:workers";
 import { pgStep } from "@/server/workflows/pgStep";
+import { yieldingStep } from "@/server/workflows/yieldingStep";
 import { reportCheckRun } from "./githubAppMode";
 import { MAX_ACCESSIBILITY_PAGES } from "./accessibilityPack";
 import { MAX_RENDERED_PAGES } from "./seoCheckRender";
@@ -30,7 +31,8 @@ export class SeoCheckWorkflow extends WorkflowEntrypoint<
   Env,
   { runId: string }
 > {
-  async run(event: WorkflowEvent<{ runId: string }>, step: WorkflowStep) {
+  async run(event: WorkflowEvent<{ runId: string }>, engineStep: WorkflowStep) {
+    const step = yieldingStep(engineStep);
     const { runId } = event.payload;
     try {
       const plan = await pgStep(step, "plan", STEP, () => planCheck(runId));

@@ -55,26 +55,47 @@ export async function fetchLighthouseResult(
   pageId: string,
   strategy: "mobile" | "desktop",
   billingCustomer: BillingCustomerContext,
+  // playbook-seam: upload full JSON directly to R2 so Workflow step checkpoints stay small
+  r2Target?: { projectId: string; auditId: string },
 ): Promise<LighthouseFetchResult> {
   const dataforseo = createDataforseoClient(billingCustomer);
   try {
     const data = await dataforseo.lighthouse.live({ url, strategy });
+    const payloadJson = JSON.stringify(data);
+    const result: LighthouseResult = {
+      url,
+      pageId,
+      strategy,
+      performanceScore: data.scores.performance,
+      accessibilityScore: data.scores.accessibility,
+      bestPracticesScore: data.scores["best-practices"],
+      seoScore: data.scores.seo,
+      lcpMs: data.metrics.largestContentfulPaint.numericValue,
+      cls: data.metrics.cumulativeLayoutShift.numericValue,
+      inpMs: data.metrics.interactionToNextPaint.numericValue,
+      ttfbMs: data.metrics.serverResponseTime.numericValue,
+    };
+
+    if (r2Target) {
+      try {
+        const key = `site-audit/${r2Target.projectId}/${r2Target.auditId}/${pageId}-${strategy}.json`;
+        const uploaded = await putTextToR2(key, payloadJson);
+        return {
+          result: {
+            ...result,
+            r2Key: uploaded.key,
+            payloadSizeBytes: uploaded.sizeBytes,
+          },
+          payloadJson: null,
+        };
+      } catch {
+        // Fall through to checkpointing payloadJson if R2 is transiently unavailable.
+      }
+    }
 
     return {
-      result: {
-        url,
-        pageId,
-        strategy,
-        performanceScore: data.scores.performance,
-        accessibilityScore: data.scores.accessibility,
-        bestPracticesScore: data.scores["best-practices"],
-        seoScore: data.scores.seo,
-        lcpMs: data.metrics.largestContentfulPaint.numericValue,
-        cls: data.metrics.cumulativeLayoutShift.numericValue,
-        inpMs: data.metrics.interactionToNextPaint.numericValue,
-        ttfbMs: data.metrics.serverResponseTime.numericValue,
-      },
-      payloadJson: JSON.stringify(data),
+      result,
+      payloadJson,
     };
   } catch (error) {
     const failed = error instanceof Error ? error : new Error(String(error));

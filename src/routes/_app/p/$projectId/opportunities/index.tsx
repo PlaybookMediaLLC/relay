@@ -30,9 +30,18 @@ import {
   detectProjectOpportunities,
   listOpportunities,
 } from "@/serverFunctions/opportunities";
+import { queryClient as appQueryClient } from "@/client/tanstack-db/queryClient";
 
 export const Route = createFileRoute("/_app/p/$projectId/opportunities/")({
   validateSearch: opportunitySearchSchema,
+  loaderDeps: ({ search }) => search,
+  loader: ({ params: { projectId }, deps }) => {
+    void appQueryClient.prefetchQuery({
+      queryKey: [...opportunityKeys.all(projectId), "list", deps],
+      queryFn: () =>
+        listOpportunities({ data: { projectId, ...deps, limit: PAGE_SIZE } }),
+    });
+  },
   component: OpportunitiesPage,
 });
 

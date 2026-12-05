@@ -16,7 +16,8 @@ const MAX_429_RETRIES = 1;
 /** URLs given up on in a row, with no page served between them, before the crawl stops. */
 const MAX_REFUSED_URLS = 3;
 const FIRST_DELAY_MS = 30_000;
-const MIN_INTERVAL_MS = 1_000;
+// playbook-seam: pace healthy origins at 250ms (4 req/s) while keeping instant 429 backoff
+const MIN_INTERVAL_MS = 250;
 const MAX_INTERVAL_MS = 10_000;
 /** Pages served in a row before pacing returns to normal. */
 const RECOVERY_PAGES = 20;

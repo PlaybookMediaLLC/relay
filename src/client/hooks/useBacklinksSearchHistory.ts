@@ -4,7 +4,7 @@ import { jsonCodec } from "@/shared/json";
 import {
   researchScopeSchema,
   type ResearchScope,
-} from "@/shared/researchScope";
+} from "@/shared/researchScopeSchema";
 
 export interface BacklinksSearchHistoryItem {
   target: string;

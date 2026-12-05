@@ -10,8 +10,6 @@ import { syncAutumnCustomerStatus } from "./customer-status-sync";
 import { verifySvixSignature } from "./svix";
 import { readRequestText } from "@/server/lib/request-body";
 
-export const AUTUMN_WEBHOOK_PATH = "/api/autumn/webhook";
-
 const autumnWebhookPayloadSchema = z
   .object({
     type: z.string(),
@@ -56,6 +54,24 @@ export async function handleAutumnWebhookRequest(request: Request) {
   const customerId = getCustomerId(payload);
   if (isBillingUpdated && !customerId) {
     return json({ error: "Missing customer_id" }, 400);
+  }
+
+  // playbook-seam: debounce rapid billing.updated webhooks via Trigger.dev when enabled
+  if (customerId && isBillingUpdated) {
+    const { triggerTask } =
+      await import("@/server/features/growth/triggerClient");
+    const queued = await triggerTask(
+      "autumn-webhook",
+      { customerId },
+      {
+        debounce: {
+          key: `autumn:${customerId}`,
+          delay: "5s",
+          mode: "trailing",
+        },
+      },
+    );
+    if (queued) return json({ received: true }, 202);
   }
 
   // Re-syncing the customer's current state from Autumn is idempotent, so a

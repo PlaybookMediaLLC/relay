@@ -17,22 +17,24 @@ export async function weeklyCycleJob(context: JobContext) {
   const { projectId, now } = context;
   const settings = await workSettingsFor(projectId);
   const week = weekOf(now, settings);
-  const latest = await OpportunityRepository.latestRun(
-    projectId,
-    undefined,
-    "search_console",
-  );
-  if (
-    !latest ||
-    now.getTime() - Date.parse(latest.startedAt) > DETECTION_DAYS * 86_400_000
-  )
-    // Detection keeps its own cooldown; a failure leaves the older data.
-    await opportunityRefreshJob(context).catch((error: unknown) =>
-      context.log(
-        "warn",
-        `Detection refresh failed: ${error instanceof Error ? error.message : "unknown"}`,
-      ),
+  if (!context.skipOpportunityRefresh) {
+    const latest = await OpportunityRepository.latestRun(
+      projectId,
+      undefined,
+      "search_console",
     );
+    if (
+      !latest ||
+      now.getTime() - Date.parse(latest.startedAt) > DETECTION_DAYS * 86_400_000
+    )
+      // Detection keeps its own cooldown; a failure leaves the older data.
+      await opportunityRefreshJob(context).catch((error: unknown) =>
+        context.log(
+          "warn",
+          `Detection refresh failed: ${error instanceof Error ? error.message : "unknown"}`,
+        ),
+      );
+  }
   const cycle = await writeCycle(projectId, week, now, settings);
   if (!cycle)
     return { summary: `The cycle for the week of ${week.startDate} exists.` };

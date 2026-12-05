@@ -14,7 +14,7 @@ import {
   projects,
 } from "@/db/schema";
 import { executeInBatches } from "@/db/runBatch";
-import { insertIssues } from "./auditIssueWrites";
+import { insertIssues, upsertAuditPages } from "./auditIssueWrites"; // playbook-seam
 import { deterministicAuditRowId } from "@/server/lib/audit/ids";
 import type { DetectedIssue } from "@/server/lib/audit/issues/page-reporters";
 import type {
@@ -171,45 +171,8 @@ async function insertCrawledBatch(
   pages: CrawledPageResult[],
   issues: DetectedIssue[],
 ) {
-  await executeInBatches(pages, (tx, page) => {
-    const dataColumns = {
-      url: page.url,
-      statusCode: page.statusCode,
-      redirectUrl: page.redirectUrl,
-      title: page.title,
-      metaDescription: page.metaDescription,
-      canonicalUrl: page.canonicalUrl,
-      robotsMeta: page.robotsMeta,
-      xRobotsTag: page.xRobotsTag,
-      headerCanonicalUrl: page.headerCanonicalUrl,
-      ogTitle: page.ogTitle,
-      ogDescription: page.ogDescription,
-      ogImage: page.ogImage,
-      h1Count: page.h1Count,
-      h2Count: page.h2Count,
-      h3Count: page.h3Count,
-      h4Count: page.h4Count,
-      h5Count: page.h5Count,
-      h6Count: page.h6Count,
-      wordCount: page.wordCount,
-      contentHash: page.contentHash,
-      imagesTotal: page.imagesTotal,
-      imagesMissingAlt: page.imagesMissingAlt,
-      internalLinkCount: page.links.filter((l) => l.isInternal).length,
-      externalLinkCount: page.links.filter((l) => !l.isInternal).length,
-      hasStructuredData: page.hasStructuredData,
-      isIndexable: page.isIndexable,
-      fetchClass: page.fetchClass,
-      crawlDepth: page.crawlDepth,
-      inSitemap: page.inSitemap,
-      responseTimeMs: page.responseTimeMs,
-    };
-    return tx
-      .insert(auditPages)
-      .values({ id: page.id, auditId, ...dataColumns })
-      .onConflictDoUpdate({ target: auditPages.id, set: dataColumns });
-  });
-
+  // playbook-seam: single multi-row upsert on Postgres instead of 25-100 single-row statements
+  await upsertAuditPages(auditId, pages);
   await insertIssues(auditId, issues);
 }
 

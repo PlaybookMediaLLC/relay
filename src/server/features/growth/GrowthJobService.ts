@@ -35,7 +35,8 @@ function nextRunAt(
 ) {
   const step = (schedule.interval === "weekly" ? 7 : 1) * DAY_MS;
   const slot = new Date(schedule.nextRunAt);
-  slot.setUTCHours(schedule.hourUtc, 0, 0, 0);
+  // Preserve per-project minute jitter across cycles while honoring hourUtc.
+  slot.setUTCHours(schedule.hourUtc, slot.getUTCMinutes(), 0, 0);
   // UTC days have no daylight-saving jumps, so steps of whole days are exact.
   let next = slot.getTime() + step;
   while (next <= now.getTime()) next += step;
@@ -204,6 +205,7 @@ async function run(
         scheduled: true,
       },
       now,
+      skipOpportunityRefresh: input.skipOpportunityRefresh,
       log: (level, message) =>
         logs.push({ at: new Date().toISOString(), level, message }),
     });
