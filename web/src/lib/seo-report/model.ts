@@ -39,6 +39,10 @@ export async function reportModel(
     // its own count against.
     usage: { include: true },
     provider: { only: [HOST], allow_fallbacks: false },
-    extraBody: { reasoning: { effort: config.effort } },
+    extraBody: {
+      reasoning: { effort: config.effort },
+      // Keep multi-step tool loops and the clean-copy edit pass on one prompt cache prefix.
+      prompt_cache_key: `seo-report:${site}`,
+    },
   });
 }

@@ -146,18 +146,38 @@ export function toModelOutput(result: CallToolResult): {
 // server-side: any tool with a `projectId` input has it stripped from the schema
 // the model sees and injected at call time. The model never has to know or pass
 // the id, can't target another project, and can't hallucinate a wrong one.
+// playbook-seam: cache stripped model-facing Zod schemas per isolate instead of rebuilding 78 schemas on every SAM turn
+const modelSchemaCache = new WeakMap<
+  ZodRawShape,
+  { bindsProject: boolean; schema: z.ZodObject<ZodRawShape> }
+>();
+
+function getMemoizedModelSchema(rawShape: ZodRawShape) {
+  const cached = modelSchemaCache.get(rawShape);
+  if (cached) return cached;
+  const bindsProject = "projectId" in rawShape;
+  const { projectId: _projectIdSchema, ...modelShape } = rawShape;
+  const entry = {
+    bindsProject,
+    schema: z.object(bindsProject ? modelShape : rawShape),
+  };
+  modelSchemaCache.set(rawShape, entry);
+  return entry;
+}
+
 function adaptMcpTool<Shape extends ZodRawShape>(
   def: McpToolDefinition<Shape>,
   context: ToolContext,
   projectId: string,
 ): Tool {
-  const { projectId: _projectIdSchema, ...modelShape } = def.config.inputSchema;
-  const bindsProject = "projectId" in def.config.inputSchema;
+  const { bindsProject, schema } = getMemoizedModelSchema(
+    def.config.inputSchema,
+  );
   const handler = instrumentMcpToolHandler(def.name, undefined, def.handler);
 
   return tool({
     description: def.config.description,
-    inputSchema: z.object(bindsProject ? modelShape : def.config.inputSchema),
+    inputSchema: schema,
     execute: async (args) => {
       // Reconstruct the handler's validated arg shape by injecting the session
       // projectId that we stripped from the model-facing schema above.
@@ -275,6 +295,8 @@ export function buildSamMcpTools(
   authContext: ToolAuthContext,
   project: { id: string; domain: string | null },
   turnId?: string,
+  // playbook-seam: omit disconnected GSC/GA4 tool families to save ~4k-6k schema tokens per LLM step
+  integrations?: { gsc?: boolean; ga4?: boolean },
 ): ToolSet {
   const projectId = project.id;
   const toolContext: ToolContext = { auth: authContext, turnId };
@@ -369,38 +391,47 @@ export function buildSamMcpTools(
     list_business_categories: adaptTool(listBusinessCategoriesTool),
     get_local_rank_grid: adaptTool(getLocalRankGridTool),
     get_keyword_metrics: adaptTool(getKeywordMetricsTool),
-    get_search_console_performance: adaptTool(getSearchConsolePerformanceTool),
-    inspect_urls: adaptTool(inspectUrlsTool),
-    // Unconditional like the MCP server's registrations — the GA4 launch gate
-    // was removed in #505.
-    get_google_analytics_organic_landing_pages: adaptObjectTool(
-      getGoogleAnalyticsOrganicLandingPagesTool,
-    ),
-    get_google_analytics_page_performance: adaptObjectTool(
-      getGoogleAnalyticsPagePerformanceTool,
-    ),
-    get_google_analytics_key_events: adaptObjectTool(
-      getGoogleAnalyticsKeyEventsTool,
-    ),
-    get_search_opportunities: adaptObjectTool(getSearchOpportunitiesTool),
-    get_google_analytics_organic_overview: adaptObjectTool(
-      getGoogleAnalyticsOrganicOverviewTool,
-    ),
-    get_google_analytics_traffic_acquisition: adaptObjectTool(
-      getGoogleAnalyticsTrafficAcquisitionTool,
-    ),
-    get_google_analytics_measurement_health: adaptObjectTool(
-      getGoogleAnalyticsMeasurementHealthTool,
-    ),
-    get_google_analytics_ecommerce_performance: adaptObjectTool(
-      getGoogleAnalyticsEcommercePerformanceTool,
-    ),
-    get_google_analytics_site_search: adaptObjectTool(
-      getGoogleAnalyticsSiteSearchTool,
-    ),
-    get_google_analytics_audience_breakdown: adaptObjectTool(
-      getGoogleAnalyticsAudienceBreakdownTool,
-    ),
+    ...(integrations?.gsc !== false
+      ? {
+          get_search_console_performance: adaptTool(
+            getSearchConsolePerformanceTool,
+          ),
+          inspect_urls: adaptTool(inspectUrlsTool),
+        }
+      : {}),
+    // Unconditional when integrations is omitted; skip when project has no GA4 connection.
+    ...(integrations?.ga4 !== false
+      ? {
+          get_google_analytics_organic_landing_pages: adaptObjectTool(
+            getGoogleAnalyticsOrganicLandingPagesTool,
+          ),
+          get_google_analytics_page_performance: adaptObjectTool(
+            getGoogleAnalyticsPagePerformanceTool,
+          ),
+          get_google_analytics_key_events: adaptObjectTool(
+            getGoogleAnalyticsKeyEventsTool,
+          ),
+          get_search_opportunities: adaptObjectTool(getSearchOpportunitiesTool),
+          get_google_analytics_organic_overview: adaptObjectTool(
+            getGoogleAnalyticsOrganicOverviewTool,
+          ),
+          get_google_analytics_traffic_acquisition: adaptObjectTool(
+            getGoogleAnalyticsTrafficAcquisitionTool,
+          ),
+          get_google_analytics_measurement_health: adaptObjectTool(
+            getGoogleAnalyticsMeasurementHealthTool,
+          ),
+          get_google_analytics_ecommerce_performance: adaptObjectTool(
+            getGoogleAnalyticsEcommercePerformanceTool,
+          ),
+          get_google_analytics_site_search: adaptObjectTool(
+            getGoogleAnalyticsSiteSearchTool,
+          ),
+          get_google_analytics_audience_breakdown: adaptObjectTool(
+            getGoogleAnalyticsAudienceBreakdownTool,
+          ),
+        }
+      : {}),
     run_site_audit: adaptTool(runSiteAuditTool),
     get_audit_status: waitingAuditStatusTool(adaptTool),
     get_audit_issues: adaptTool(getAuditIssuesTool),
