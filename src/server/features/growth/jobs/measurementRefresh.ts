@@ -28,8 +28,10 @@ export async function measurementRefreshJob(context: JobContext) {
       result.ok ? "info" : "warn",
       `${item.targetUrl}: ${result.message}`,
     );
-    const detail = await ExperimentRepository.get(context.projectId, item.id);
-    const final = detail?.latestRun;
+    const final = await ExperimentRepository.getLatestPrimaryRun(
+      context.projectId,
+      item.id,
+    );
     if (!final?.windowComplete) continue;
     finals++;
     const path = new URL(item.targetUrl).pathname;

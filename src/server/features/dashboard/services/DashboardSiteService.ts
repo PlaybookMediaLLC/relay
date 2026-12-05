@@ -1,6 +1,10 @@
 import { sort } from "remeda";
 import { z } from "zod";
 import type { BillingCustomerContext } from "@/server/billing/subscription";
+import {
+  getCachedKeywordTotals,
+  writeKeywordTotalsSummary,
+} from "@/server/features/portfolio/services/portfolioSearchCache"; // playbook-seam
 import { DashboardCacheService } from "./DashboardCacheService";
 import {
   createDataforseoClient,
@@ -112,21 +116,32 @@ async function getKeywords(projectId: string, organizationId: string) {
           rowLimit: 25000,
           dataState: "final",
         });
+        const rows = result.rows.flatMap((row) => {
+          const query = row.keys?.[0];
+          return query
+            ? [
+                {
+                  query,
+                  clicks: row.clicks,
+                  impressions: row.impressions,
+                  position: row.position,
+                },
+              ]
+            : [];
+        });
+        // playbook-seam: persist compact 28-day totals so portfolio views never
+        // download or Zod-parse the 25k-row keywords blob.
+        await writeKeywordTotalsSummary({
+          projectId,
+          organizationId,
+          connection,
+          rows,
+          startDate,
+          endDate,
+        });
         return {
           connected: true,
-          rows: result.rows.flatMap((row) => {
-            const query = row.keys?.[0];
-            return query
-              ? [
-                  {
-                    query,
-                    clicks: row.clicks,
-                    impressions: row.impressions,
-                    position: row.position,
-                  },
-                ]
-              : [];
-          }),
+          rows,
           startDate,
           endDate,
         };
@@ -164,19 +179,6 @@ function keywordsCache(
       startDate: z.string(),
       endDate: z.string(),
     }),
-  };
-}
-
-// playbook-seam: RFC-0007 6.2, the stored queries only, or null. Never calls
-// Google.
-async function getCachedKeywords(projectId: string, organizationId: string) {
-  const connection = await GscConnectionRepository.getByProjectId(projectId);
-  if (!connection) return { connected: false as const, cached: null };
-  return {
-    connected: true as const,
-    cached: await DashboardCacheService.readCached(
-      keywordsCache(projectId, organizationId, connection),
-    ),
   };
 }
 
@@ -370,7 +372,7 @@ async function getLinkActivity(
 
 export const DashboardSiteService = {
   getKeywords,
-  getCachedKeywords, // playbook-seam
+  getCachedKeywordTotals, // playbook-seam
   getBacklinks,
   getEmergingQueries,
   getLinkActivity,

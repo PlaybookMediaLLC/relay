@@ -24,26 +24,36 @@ const NO_EXPERIMENTS = {
 };
 
 // RFC-0007 6.2: Search Console totals from the dashboard's stored 28-day
-// queries only. A project whose dashboard has not loaded them shows that, and
+// summary only. A project whose dashboard has not loaded them shows that, and
 // the page never calls Google.
-async function searchTotals(
-  projectId: string,
-  organizationId: string,
-): Promise<PortfolioProject["search"]> {
-  const { connected, cached } = await DashboardSiteService.getCachedKeywords(
-    projectId,
-    organizationId,
-  );
-  if (!connected) return { status: "not_connected" };
-  if (!cached?.value.connected) return { status: "not_loaded" };
-  const { rows, startDate, endDate } = cached.value;
+function toSearchSummary(
+  entry:
+    | { connected: false; cached: null }
+    | {
+        connected: true;
+        cached: {
+          fetchedAt: string;
+          value: {
+            connected: boolean;
+            clicks: number;
+            impressions: number;
+            startDate: string;
+            endDate: string;
+          };
+        } | null;
+      }
+    | undefined,
+): PortfolioProject["search"] {
+  if (!entry?.connected) return { status: "not_connected" };
+  if (!entry.cached?.value.connected) return { status: "not_loaded" };
+  const { clicks, impressions, startDate, endDate } = entry.cached.value;
   return {
     status: "loaded",
-    clicks: rows.reduce((sum, row) => sum + row.clicks, 0),
-    impressions: rows.reduce((sum, row) => sum + row.impressions, 0),
+    clicks,
+    impressions,
     startDate,
     endDate,
-    fetchedAt: cached.fetchedAt,
+    fetchedAt: entry.cached.fetchedAt,
     sameDates: true,
   };
 }
@@ -56,14 +66,23 @@ async function organizationSummary(
   const canViewAllProjects = hasOrgPermission(access.role, {
     project: ["accessAll"],
   });
-  const [projects, opportunityRows, experiments, spend] = await Promise.all([
+  const [projects, opportunityRows, experiments] = await Promise.all([
     listProjects(access),
     PortfolioRepository.openOpportunityCounts(organizationId),
     ExperimentRepository.labelCountsForOrganization(organizationId),
-    organizationSpend(organizationId),
   ]);
-  const searches = await Promise.all(
-    projects.map((project) => searchTotals(project.id, organizationId)),
+  const [spend, searchTotalsByProject] = await Promise.all([
+    organizationSpend(
+      organizationId,
+      canViewAllProjects ? projects : undefined,
+    ),
+    DashboardSiteService.getCachedKeywordTotals(
+      projects.map((project) => project.id),
+      organizationId,
+    ),
+  ]);
+  const searches = projects.map((project) =>
+    toSearchSummary(searchTotalsByProject.get(project.id)),
   );
   // Compare like with like: the newest stored window is the reference.
   const newest = searches.reduce(

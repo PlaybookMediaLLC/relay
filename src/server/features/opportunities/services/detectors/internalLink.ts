@@ -39,12 +39,22 @@ export function internalLinks(
       .map((page) => urlJoinKey(page.url)),
   );
   const rowsByPage = new Map<string, UsableGscRow[]>();
+  const eligibleSourcesByQuery = new Map<
+    string,
+    Array<{ sourceKey: string; row: UsableGscRow }>
+  >();
   for (const row of nonBrandedQueryPages) {
     const key = urlJoinKey(row.keys[1]);
     if (!key || row.impressions <= 0) continue;
-    const rows = rowsByPage.get(key) ?? [];
-    rows.push(row);
-    rowsByPage.set(key, rows);
+    const rows = rowsByPage.get(key);
+    if (rows) rows.push(row);
+    else rowsByPage.set(key, [row]);
+    if (row.position <= MAX_SOURCE_POSITION && live.has(key)) {
+      const query = row.keys[0];
+      const list = eligibleSourcesByQuery.get(query);
+      if (list) list.push({ sourceKey: key, row });
+      else eligibleSourcesByQuery.set(query, [{ sourceKey: key, row }]);
+    }
   }
   const candidates: OpportunityCandidate[] = [];
   for (const keyPage of keyPages) {
@@ -64,25 +74,19 @@ export function internalLinks(
         .map((row) => [row.keys[0], row]),
     );
     const sources = new Map<string, Source>();
-    for (const row of nonBrandedQueryPages) {
-      const sourceKey = urlJoinKey(row.keys[1]);
-      if (
-        !sourceKey ||
-        sourceKey === targetKey ||
-        !topQueries.has(row.keys[0]) ||
-        row.position > MAX_SOURCE_POSITION ||
-        !live.has(sourceKey) ||
-        linked?.has(sourceKey)
-      )
-        continue;
-      const source = sources.get(sourceKey);
-      if (!source)
-        sources.set(sourceKey, {
-          url: row.keys[1],
-          impressions: row.impressions,
-          best: row,
-        });
-      else {
+    for (const query of topQueries.keys()) {
+      for (const { sourceKey, row } of eligibleSourcesByQuery.get(query) ??
+        []) {
+        if (sourceKey === targetKey || linked?.has(sourceKey)) continue;
+        const source = sources.get(sourceKey);
+        if (!source) {
+          sources.set(sourceKey, {
+            url: row.keys[1],
+            impressions: row.impressions,
+            best: row,
+          });
+          continue;
+        }
         source.impressions += row.impressions;
         if (row.impressions > source.best.impressions) source.best = row;
       }

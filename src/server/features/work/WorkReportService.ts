@@ -1,4 +1,4 @@
-import { and, eq, gte, isNull, lt } from "drizzle-orm";
+import { and, desc, eq, gte, isNull, lt } from "drizzle-orm";
 import { db } from "@/db";
 import {
   growthExperiments,
@@ -53,6 +53,7 @@ async function monthly(
       ),
     db
       .select({
+        runId: measurementRuns.id,
         experimentId: measurementRuns.experimentId,
         outcome: measurementRuns.outcome,
         explanation: measurementRuns.explanation,
@@ -76,7 +77,8 @@ async function monthly(
           gte(measurementRuns.finishedAt, start),
           lt(measurementRuns.finishedAt, end),
         ),
-      ),
+      )
+      .orderBy(desc(measurementRuns.startedAt), desc(measurementRuns.id)),
     db
       .select({
         proposalId: proposalApprovals.proposalId,
@@ -137,26 +139,34 @@ async function monthly(
     ]),
   );
   // One result per experiment: the newest complete primary run of the month.
-  const results = [
-    ...new Map(runs.map((run) => [run.experimentId, run])).values(),
-  ];
+  const newestByExperiment = new Map<string, (typeof runs)[number]>();
+  for (const run of runs) {
+    if (!newestByExperiment.has(run.experimentId)) {
+      newestByExperiment.set(run.experimentId, run);
+    }
+  }
+  const results = [...newestByExperiment.values()];
+  const { experimentsById, conversionEvent, ga4DaysByRunId } =
+    await ExperimentRepository.getMonthlyReportDetails(
+      projectId,
+      results.map((run) => run.experimentId),
+      results.map((run) => run.runId),
+    );
   const details = await Promise.all(
     results.map(async (run) => {
-      const detail = await ExperimentRepository.get(
-        projectId,
-        run.experimentId,
-      );
-      const revenue = detail
-        ? await experimentRevenue(projectId, detail.experiment)
+      const experiment = experimentsById.get(run.experimentId);
+      const ga4Days = ga4DaysByRunId.get(run.runId) ?? [];
+      const revenue = experiment
+        ? await experimentRevenue(projectId, experiment)
         : null;
       const total = (period: "baseline" | "observation") =>
-        (detail?.ga4Days ?? [])
+        ga4Days
           .filter((day) => day.period === period)
           .reduce((sum, day) => sum + day.keyEvents, 0);
       return {
         ...run,
         conversions:
-          detail?.conversionEvent && detail.ga4Days.length
+          conversionEvent && ga4Days.length
             ? { baseline: total("baseline"), observation: total("observation") }
             : null,
         revenue,

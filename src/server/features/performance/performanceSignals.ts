@@ -72,19 +72,10 @@ export async function loadPerformanceSignals(
     if (!newest.has(key)) newest.set(key, row);
   }
   if (!newest.size) return null;
-  const reports = await db
-    .select({
-      auditId: audits.id,
-      url: auditPages.url,
-      strategy: auditLighthouseResults.strategy,
-      lcpMs: auditLighthouseResults.lcpMs,
-      inpMs: auditLighthouseResults.inpMs,
-      cls: auditLighthouseResults.cls,
-      r2Key: auditLighthouseResults.r2Key,
-    })
+  const [latestAudit] = await db
+    .select({ auditId: audits.id })
     .from(auditLighthouseResults)
     .innerJoin(audits, eq(audits.id, auditLighthouseResults.auditId))
-    .innerJoin(auditPages, eq(auditPages.id, auditLighthouseResults.pageId))
     .where(
       and(
         eq(audits.projectId, projectId),
@@ -92,12 +83,38 @@ export async function loadPerformanceSignals(
         gte(audits.startedAt, daysBefore(now, LAB_MAX_AGE_DAYS)),
       ),
     )
-    .orderBy(desc(audits.startedAt));
-  const auditId = reports[0]?.auditId;
-  const lab = await Promise.all(
-    reports
-      .filter((report) => report.auditId === auditId)
-      .map(async ({ auditId: _auditId, r2Key, ...page }) => {
+    .orderBy(desc(audits.startedAt))
+    .limit(1);
+  const reports = latestAudit
+    ? await db
+        .select({
+          url: auditPages.url,
+          strategy: auditLighthouseResults.strategy,
+          lcpMs: auditLighthouseResults.lcpMs,
+          inpMs: auditLighthouseResults.inpMs,
+          cls: auditLighthouseResults.cls,
+          r2Key: auditLighthouseResults.r2Key,
+        })
+        .from(auditLighthouseResults)
+        .innerJoin(auditPages, eq(auditPages.id, auditLighthouseResults.pageId))
+        .where(
+          and(
+            eq(auditLighthouseResults.auditId, latestAudit.auditId),
+            isNotNull(auditLighthouseResults.r2Key),
+          ),
+        )
+    : [];
+  const lab: LabPage[] = [];
+  // Bound concurrent R2 Lighthouse JSON hydrations to keep isolate heap flat.
+  const R2_HYDRATION_CONCURRENCY = 4;
+  for (
+    let index = 0;
+    index < reports.length;
+    index += R2_HYDRATION_CONCURRENCY
+  ) {
+    const batch = reports.slice(index, index + R2_HYDRATION_CONCURRENCY);
+    const hydrated = await Promise.all(
+      batch.map(async ({ r2Key, ...page }) => {
         try {
           const { report } = readStoredLighthousePayload(
             await getJsonFromR2(r2Key ?? ""),
@@ -111,7 +128,9 @@ export async function loadPerformanceSignals(
           return { ...page, causes: [] };
         }
       }),
-  );
+    );
+    lab.push(...hydrated);
+  }
   return { field: [...newest.values()], lab };
 }
 

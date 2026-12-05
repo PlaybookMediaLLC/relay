@@ -1,4 +1,5 @@
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
+import { chunk } from "remeda";
 import { db } from "@/db";
 import { gscConnections } from "@/db/schema";
 import { connectorIsMember } from "@/server/features/google/connectorIsMember";
@@ -21,6 +22,24 @@ async function getByProjectId(
     )
     .limit(1);
   return rows[0] ?? null;
+}
+
+// playbook-seam: batch lookup for portfolio summary without per-project N+1.
+async function listByProjectIds(
+  projectIds: readonly string[],
+): Promise<Map<string, GscConnection>> {
+  const uniqueIds = [...new Set(projectIds)];
+  if (!uniqueIds.length) return new Map();
+  const membershipCondition = await connectorIsMember(gscConnections);
+  const rows: GscConnection[] = [];
+  for (const ids of chunk(uniqueIds, 90)) {
+    const batch = await db
+      .select()
+      .from(gscConnections)
+      .where(and(inArray(gscConnections.projectId, ids), membershipCondition));
+    rows.push(...batch);
+  }
+  return new Map(rows.map((row) => [row.projectId, row]));
 }
 
 async function upsert(input: {
@@ -65,6 +84,7 @@ async function deleteByProjectId(projectId: string): Promise<void> {
 
 export const GscConnectionRepository = {
   getByProjectId,
+  listByProjectIds, // playbook-seam
   upsert,
   deleteByProjectId,
 };

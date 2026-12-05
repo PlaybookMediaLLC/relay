@@ -112,9 +112,32 @@ async function readCached<T>(input: {
   return parsed.success ? parsed.data : null;
 }
 
+// playbook-seam: store a compact summary alongside a large cached payload so
+// aggregate readers (such as PortfolioService) avoid downloading 25k-row blobs.
+async function writeCached<T>(input: {
+  namespace: string;
+  organizationId: string;
+  params: Record<string, unknown>;
+  value: T;
+  fetchedAt: string;
+}) {
+  const key = await buildCacheKey(input.namespace, {
+    ...input.params,
+    organizationId: input.organizationId,
+  });
+  await setCached(
+    key,
+    { value: input.value, fetchedAt: input.fetchedAt },
+    90 * 86400,
+  ).catch((error) => {
+    console.error("dashboard.cache-summary-write failed:", error);
+  });
+}
+
 export const DashboardCacheService = {
   readThrough,
   readCached, // playbook-seam
+  writeCached, // playbook-seam
   gscNamespace,
   deleteGscCache,
 };

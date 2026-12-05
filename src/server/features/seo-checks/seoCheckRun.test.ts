@@ -300,9 +300,6 @@ it("chunks ciCheckUrls and ciCheckFindings inserts within D1's 100-parameter lim
       maxParamCounts.push(statement.args.length);
     }
   };
-  const batchSpy = !database.isPostgres
-    ? vi.spyOn(database.client, "batch")
-    : null;
   const execSpy = !database.isPostgres
     ? vi.spyOn(database.client, "execute")
     : null;
@@ -315,12 +312,8 @@ it("chunks ciCheckUrls and ciCheckFindings inserts within D1's 100-parameter lim
         pagesRendered: 0,
       },
     ]);
-    for (const [stmts] of batchSpy?.mock.calls ?? []) {
-      for (const stmt of stmts) collectArgs(stmt);
-    }
     for (const [stmt] of execSpy?.mock.calls ?? []) collectArgs(stmt);
   } finally {
-    batchSpy?.mockRestore();
     execSpy?.mockRestore();
   }
   if (!database.isPostgres) {

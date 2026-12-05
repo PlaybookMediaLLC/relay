@@ -12,7 +12,8 @@ const mocks = vi.hoisted(() => ({
   listOpportunities: vi.fn(),
   performance: vi.fn(),
   listExperiments: vi.fn(),
-  getExperiment: vi.fn(),
+  getPullState: vi.fn(),
+  listSignals: vi.fn(),
   refreshPull: vi.fn(),
   refreshSignals: vi.fn(),
   notify: vi.fn<(row: { kind: string; title: string }) => Promise<void>>(),
@@ -32,7 +33,8 @@ vi.mock(
   () => ({
     ExperimentRepository: {
       list: mocks.listExperiments,
-      get: mocks.getExperiment,
+      getPullState: mocks.getPullState,
+      listSignals: mocks.listSignals,
     },
   }),
 );
@@ -58,7 +60,11 @@ const notified = () =>
   mocks.notify.mock.calls.map(([row]) => [row.kind, row.title]);
 
 beforeEach(() => {
-  mocks.listOpportunities.mockResolvedValue({ rows: [], total: 0 });
+  mocks.listOpportunities.mockResolvedValue({
+    rows: [],
+    total: 0,
+    statusCounts: {},
+  });
 });
 
 describe("opportunity refresh", () => {
@@ -92,15 +98,15 @@ describe("opportunity refresh", () => {
 
 describe("recommendation re-check", () => {
   it("counts open items that the latest analysis no longer found", async () => {
-    mocks.listOpportunities.mockImplementation(
-      async (input: { status: string }) => ({
-        rows: [],
-        total: input.status === "discovered" ? 2 : 1,
-      }),
-    );
+    mocks.listOpportunities.mockResolvedValueOnce({
+      rows: [],
+      total: 3,
+      statusCounts: { discovered: 2, reviewed: 1 },
+    });
     expect(await recommendationRecheckJob(context)).toEqual({
       summary: "3 open items are not in the latest analysis.",
     });
+    expect(mocks.listOpportunities).toHaveBeenCalledTimes(1);
     expect(notified()).toEqual([
       [
         "stale_recommendations",
@@ -161,10 +167,8 @@ describe("deployment check", () => {
     });
     mocks.refreshPull.mockResolvedValue({ ok: true, message: "Merged." });
     mocks.refreshSignals.mockResolvedValue({ ok: true, message: "Seen." });
-    mocks.getExperiment.mockResolvedValue({
-      experiment: { pullRequestState: "merged" },
-      signals: [{ kind: "github_deployment" }],
-    });
+    mocks.getPullState.mockResolvedValue("merged");
+    mocks.listSignals.mockResolvedValue([{ kind: "github_deployment" }]);
     await deploymentCheckJob(context);
     expect(mocks.refreshPull).toHaveBeenCalledTimes(1);
     expect(notified()).toEqual([

@@ -2,6 +2,11 @@ import { completeRun } from "./completeMeasurement";
 import { confirmDeployment } from "./confirmDeployment";
 import { listSignals, recordSignal } from "./deploymentSignals";
 import {
+  getLatestPrimaryRun,
+  getMonthlyReportDetails,
+  getPullState,
+} from "./experimentBatchReads";
+import {
   get,
   getExecutionHistory,
   getForExecution,
@@ -18,6 +23,9 @@ export const ExperimentRepository = {
   listForOpportunity,
   labelCountsForOrganization,
   get,
+  getPullState,
+  getLatestPrimaryRun,
+  getMonthlyReportDetails,
   getForExecution,
   getExecutionHistory,
   register,
