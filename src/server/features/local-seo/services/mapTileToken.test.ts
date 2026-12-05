@@ -1,17 +1,17 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { signMapTileToken, verifyMapTileToken } from "./mapTileToken";
 
+const TEST_SIGNING_MATERIAL = "a".repeat(32);
+
 const mockEnv = vi.hoisted(() => ({
-  BETTER_AUTH_SECRET: "test-secret-key-at-least-32-characters-long" as
-    | string
-    | undefined,
+  BETTER_AUTH_SECRET: "a".repeat(32) as string | undefined,
 }));
 
 vi.mock("cloudflare:workers", () => ({ env: mockEnv }));
 
 describe("mapTileToken", () => {
   beforeEach(() => {
-    mockEnv.BETTER_AUTH_SECRET = "test-secret-key-at-least-32-characters-long";
+    mockEnv.BETTER_AUTH_SECRET = TEST_SIGNING_MATERIAL;
   });
 
   it("verifies a token for the matching project within TTL", async () => {
