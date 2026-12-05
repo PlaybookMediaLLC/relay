@@ -120,8 +120,6 @@ export async function checkBatch(
         ),
       ].slice(0, budget.assets ?? 0)
     : [];
-  const measured = await inPool(wanted, (url) => assetSize(url, access));
-  wanted.forEach((url, index) => sizes.set(url, measured[index]));
   // RFC-0015 5.3: axe-core on pages that loaded on both hosts.
   const a11yPaths = plan.packs.includes("accessibility")
     ? pages
@@ -131,9 +129,14 @@ export async function checkBatch(
         .map(({ url }) => url.path)
         .slice(0, budget.accessibility ?? 0)
     : [];
-  findings.push(
-    ...(await checkAccessibility(plan, a11yPaths, access !== null)),
-  );
+  const [measured, a11yFindings] = await Promise.all([
+    inPool(wanted, (url) => assetSize(url, access)),
+    checkAccessibility(plan, a11yPaths, access !== null),
+  ]);
+  wanted.forEach((url, index) => sizes.set(url, measured[index]));
+  findings.push(...a11yFindings);
+
+  const linkChecks: Array<{ path: string; link: string }> = [];
   for (const { url, base, preview } of pages) {
     if (seo)
       findings.push(
@@ -169,23 +172,24 @@ export async function checkBatch(
     );
     const checks = added.slice(0, Math.max(0, linkBudget - linksChecked));
     linksChecked += checks.length;
-    const statuses = await inPool(checks, (link) =>
-      linkStatus(pageUrl(plan.previewOrigin, link, plan.trailingSlash), access),
-    );
-    checks.forEach((link, index) => {
-      const status = statuses[index];
-      if (status && status >= 400)
-        findings.push({
-          path: url.path,
-          rule: "broken-internal-link",
-          pack: links ? "links" : "seo",
-          severity: links ? "blocking" : "warning",
-          before: null,
-          after: `${link} (${status})`,
-          message: "A link that is new on the preview is broken.",
-        });
-    });
+    for (const link of checks) linkChecks.push({ path: url.path, link });
   }
+  const linkStatuses = await inPool(linkChecks, ({ link }) =>
+    linkStatus(pageUrl(plan.previewOrigin, link, plan.trailingSlash), access),
+  );
+  linkChecks.forEach(({ path, link }, index) => {
+    const status = linkStatuses[index];
+    if (status && status >= 400)
+      findings.push({
+        path,
+        rule: "broken-internal-link",
+        pack: links ? "links" : "seo",
+        severity: links ? "blocking" : "warning",
+        before: null,
+        after: `${link} (${status})`,
+        message: "A link that is new on the preview is broken.",
+      });
+  });
   return {
     urls: pages.map(({ url, base, preview }) => ({
       ...url,

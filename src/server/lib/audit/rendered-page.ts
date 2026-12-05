@@ -84,6 +84,8 @@ async function renderWithCloudflare(
     const response = await browser.quickAction("content", {
       url,
       cacheTTL: 0,
+      // playbook-seam: skip binary assets during HTML extraction
+      rejectResourceTypes: ["image", "media", "font"],
       gotoOptions: {
         waitUntil: "networkidle2",
         timeout: CLOUDFLARE_RENDER_TIMEOUT_MS,

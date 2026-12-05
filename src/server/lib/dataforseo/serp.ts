@@ -198,6 +198,8 @@ export async function postRankCheckTasks(input: {
   languageCode: string;
   locationName?: string;
   depth: number;
+  // playbook-seam: optional signed pingback_url to wake Workflows early
+  pingbackUrl?: string;
 }): Promise<DataforseoApiResponse<PostedRankCheckTask[]>> {
   if (input.tasks.length === 0 || input.tasks.length > MAX_TASKS_PER_POST) {
     throw new AppError(
@@ -218,6 +220,7 @@ export async function postRankCheckTasks(input: {
       ...locationParams,
       language_code: input.languageCode,
       device: task.device,
+      ...(input.pingbackUrl ? { pingback_url: input.pingbackUrl } : {}),
       os: task.device === "desktop" ? "windows" : "android",
       depth,
       // DataForSEO checks the page against Google's plain web results and

@@ -157,6 +157,7 @@ export async function runAxe(
     const response = await browser.quickAction("content", {
       url,
       cacheTTL: 0,
+      rejectResourceTypes: ["image", "media", "font"],
       gotoOptions: { waitUntil: "networkidle2", timeout: RENDER_TIMEOUT_MS },
       addScriptTag: [{ content: source }, { content: RUNNER }],
       waitForSelector: { selector: `#${RESULT_ID}`, timeout: AXE_TIMEOUT_MS },

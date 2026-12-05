@@ -68,6 +68,7 @@ describe("rendered page providers", () => {
     expect(browser.quickAction).toHaveBeenCalledWith("content", {
       url,
       cacheTTL: 0,
+      rejectResourceTypes: ["image", "media", "font"],
       gotoOptions: { waitUntil: "networkidle2", timeout: 20_000 },
     });
   });

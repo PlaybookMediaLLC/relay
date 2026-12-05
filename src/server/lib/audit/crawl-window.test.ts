@@ -66,10 +66,10 @@ describe("adjustCrawlWindow", () => {
     expect(adjustCrawlWindow(1, [page("error", 15_000)])).toBe(1);
   });
 
-  it("never grows beyond two concurrent requests, even on a fast site", () => {
+  it("grows up to five concurrent requests on a fast site within the byte budget", () => {
     const recent = Array.from({ length: 25 }, () => page("ok", 400));
-    expect(adjustCrawlWindow(2, recent)).toBe(2);
-    expect(adjustCrawlWindow(1, recent)).toBe(2);
+    expect(adjustCrawlWindow(2, recent)).toBe(5);
+    expect(adjustCrawlWindow(1, recent)).toBe(5);
   });
 
   it("preserves the byte budget if page sizes increase", () => {

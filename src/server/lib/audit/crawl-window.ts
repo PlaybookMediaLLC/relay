@@ -25,7 +25,8 @@ interface CrawlWindowLimits {
 export const CRAWL_WINDOW: CrawlWindowLimits = {
   initial: 2,
   min: 1,
-  max: 2,
+  // playbook-seam: allow adaptive scale-up to 5 on healthy fast sites within the 8 MiB byte budget
+  max: 5,
   budgetBytes: 8 * 1024 * 1024,
 };
 

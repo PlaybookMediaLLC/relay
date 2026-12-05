@@ -145,6 +145,8 @@ export async function postAiBatch(
   customer: BillingCustomerContext,
   market: AiRunMarket,
   batch: AiTaskBatch,
+  // playbook-seam: optional signed pingback_url to wake AiVisibilityWorkflow early
+  pingbackUrl?: string,
 ): Promise<{ pending: AiPendingTask[]; hold: AiPostedHold | null }> {
   let posted: PostedAiTrackingTask[] = [];
   let hold: AiPostedHold | null = null;
@@ -157,6 +159,7 @@ export async function postAiBatch(
       engine: batch.engine,
       tasks: batch.tasks,
       ...market,
+      ...(pingbackUrl ? { pingbackUrl } : {}),
     });
     posted = result.tasks;
     if (result.hold) hold = { ...result.hold, tasks: posted };
@@ -316,7 +319,9 @@ export async function collectAiModelBatch(
 const MODEL_MAX_OUTPUT_TOKENS = 4096;
 
 /** Concurrent task_get requests within a collect step. */
-const TASK_GET_CONCURRENCY = 25;
+// playbook-seam: cap to Cloudflare Workers' 6-connection limit to avoid socket queueing
+const TASK_GET_CONCURRENCY = 6;
+const PERSIST_CONCURRENCY = 5;
 
 /**
  * Reads each pending answer once (task_get is free) and saves finished ones
@@ -399,11 +404,21 @@ async function readAiTasks(
     const outcomes = await Promise.allSettled(
       chunk.map((task) => fetchAiTrackingTaskResult(task)),
     );
-    for (const [index, outcome] of outcomes.entries())
-      await onResult(
-        chunk[index],
-        outcome.status === "fulfilled" ? outcome.value : { status: "pending" },
+    // playbook-seam: persist finished observations in a 5-way pool instead of serially
+    for (let j = 0; j < outcomes.length; j += PERSIST_CONCURRENCY) {
+      await Promise.all(
+        outcomes
+          .slice(j, j + PERSIST_CONCURRENCY)
+          .map((outcome, offset) =>
+            onResult(
+              chunk[j + offset],
+              outcome.status === "fulfilled"
+                ? outcome.value
+                : { status: "pending" },
+            ),
+          ),
       );
+    }
   }
 }
 

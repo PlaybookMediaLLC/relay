@@ -56,6 +56,7 @@ import { Route as AuthenticatedOnboardingIndexRouteImport } from './routes/_auth
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
 import { Route as ApiAutumnSplatRouteImport } from './routes/api/autumn/$'
 import { Route as ApiDocsSplatRouteImport } from './routes/api/docs/$'
+import { Route as ApiWebhooksDataforseoRouteImport } from './routes/api/webhooks/dataforseo'
 import { Route as ETokenIndexRouteImport } from './routes/e/$token/index'
 import { Route as ETokenWidgetRouteImport } from './routes/e/$token/$widget'
 import { Route as ETokenDataRouteImport } from './routes/e/$token/data'
@@ -354,6 +355,11 @@ const ApiAutumnSplatRoute = ApiAutumnSplatRouteImport.update({
 const ApiDocsSplatRoute = ApiDocsSplatRouteImport.update({
   id: '/api/docs/$',
   path: '/api/docs/$',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiWebhooksDataforseoRoute = ApiWebhooksDataforseoRouteImport.update({
+  id: '/api/webhooks/dataforseo',
+  path: '/api/webhooks/dataforseo',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ETokenIndexRoute = ETokenIndexRouteImport.update({
@@ -751,6 +757,7 @@ export interface FileRoutesByFullPath {
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/autumn/$': typeof ApiAutumnSplatRoute
   '/api/docs/$': typeof ApiDocsSplatRoute
+  '/api/webhooks/dataforseo': typeof ApiWebhooksDataforseoRoute
   '/e/$token/$widget': typeof ETokenWidgetRoute
   '/e/$token/data': typeof ETokenDataRoute
   '/report-map/$grant/copyright': typeof ReportMapGrantCopyrightRoute
@@ -858,6 +865,7 @@ export interface FileRoutesByTo {
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/autumn/$': typeof ApiAutumnSplatRoute
   '/api/docs/$': typeof ApiDocsSplatRoute
+  '/api/webhooks/dataforseo': typeof ApiWebhooksDataforseoRoute
   '/e/$token/$widget': typeof ETokenWidgetRoute
   '/e/$token/data': typeof ETokenDataRoute
   '/report-map/$grant/copyright': typeof ReportMapGrantCopyrightRoute
@@ -967,6 +975,7 @@ export interface FileRoutesById {
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/autumn/$': typeof ApiAutumnSplatRoute
   '/api/docs/$': typeof ApiDocsSplatRoute
+  '/api/webhooks/dataforseo': typeof ApiWebhooksDataforseoRoute
   '/e/$token/$widget': typeof ETokenWidgetRoute
   '/e/$token/data': typeof ETokenDataRoute
   '/report-map/$grant/copyright': typeof ReportMapGrantCopyrightRoute
@@ -1078,6 +1087,7 @@ export interface FileRouteTypes {
     | '/api/auth/$'
     | '/api/autumn/$'
     | '/api/docs/$'
+    | '/api/webhooks/dataforseo'
     | '/e/$token/$widget'
     | '/e/$token/data'
     | '/report-map/$grant/copyright'
@@ -1185,6 +1195,7 @@ export interface FileRouteTypes {
     | '/api/auth/$'
     | '/api/autumn/$'
     | '/api/docs/$'
+    | '/api/webhooks/dataforseo'
     | '/e/$token/$widget'
     | '/e/$token/data'
     | '/report-map/$grant/copyright'
@@ -1293,6 +1304,7 @@ export interface FileRouteTypes {
     | '/api/auth/$'
     | '/api/autumn/$'
     | '/api/docs/$'
+    | '/api/webhooks/dataforseo'
     | '/e/$token/$widget'
     | '/e/$token/data'
     | '/report-map/$grant/copyright'
@@ -1389,6 +1401,7 @@ export interface RootRouteChildren {
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
   ApiAutumnSplatRoute: typeof ApiAutumnSplatRoute
   ApiDocsSplatRoute: typeof ApiDocsSplatRoute
+  ApiWebhooksDataforseoRoute: typeof ApiWebhooksDataforseoRoute
   ETokenWidgetRoute: typeof ETokenWidgetRoute
   ETokenDataRoute: typeof ETokenDataRoute
   ReportMapGrantCopyrightRoute: typeof ReportMapGrantCopyrightRoute
@@ -1742,6 +1755,13 @@ declare module '@tanstack/react-router' {
       path: '/api/docs/$'
       fullPath: '/api/docs/$'
       preLoaderRoute: typeof ApiDocsSplatRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/webhooks/dataforseo': {
+      id: '/api/webhooks/dataforseo'
+      path: '/api/webhooks/dataforseo'
+      fullPath: '/api/webhooks/dataforseo'
+      preLoaderRoute: typeof ApiWebhooksDataforseoRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/e/$token/': {
@@ -2449,6 +2469,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiAuthSplatRoute: ApiAuthSplatRoute,
   ApiAutumnSplatRoute: ApiAutumnSplatRoute,
   ApiDocsSplatRoute: ApiDocsSplatRoute,
+  ApiWebhooksDataforseoRoute: ApiWebhooksDataforseoRoute,
   ETokenWidgetRoute: ETokenWidgetRoute,
   ETokenDataRoute: ETokenDataRoute,
   ReportMapGrantCopyrightRoute: ReportMapGrantCopyrightRoute,

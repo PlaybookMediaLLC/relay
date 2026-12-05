@@ -24,6 +24,7 @@ import {
 import { resolveRunGotoUrls } from "@/server/workflows/rankCheckGotoUrls";
 import { pgStep } from "@/server/workflows/pgStep";
 import { createDataforseoClient } from "@/server/lib/dataforseo";
+import { buildDataforseoPingbackUrl } from "@/server/lib/dataforseo/pingback"; // playbook-seam
 import { captureServerEvent } from "@/server/lib/posthog";
 import { sendCreditsExhaustedEvent } from "@/server/email/onboarding-drip";
 import { AppError, describeError } from "@/server/lib/errors";
@@ -406,6 +407,10 @@ export class RankCheckWorkflow extends WorkflowEntrypoint<
       let batchError: string | null = null;
 
       try {
+        const pingbackUrl = await buildDataforseoPingbackUrl(
+          "rank-check",
+          event.instanceId,
+        );
         const checkContext = {
           client,
           keywords,
@@ -416,6 +421,7 @@ export class RankCheckWorkflow extends WorkflowEntrypoint<
           languageCode,
           locationName,
           runId,
+          pingbackUrl,
         };
         // Shown only if no keyword gets a result: a run that got some reports
         // the rest as not checked.

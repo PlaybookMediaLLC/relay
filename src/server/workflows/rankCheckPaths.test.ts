@@ -205,7 +205,7 @@ describe("retryRankChecks", () => {
     expect(posted).toEqual([["kw_never"], ["kw_0"]]);
   });
 
-  it("polls every task of a large read in each round, 25 a second", async () => {
+  it("polls every task of a large read in each round, 6 every 250ms", async () => {
     // Every first read errored, so each pair gets a second.
     mocks.getSnapshotsForRun.mockResolvedValue([]);
     vi.useFakeTimers();
@@ -217,9 +217,9 @@ describe("retryRankChecks", () => {
     await vi.runAllTimersAsync();
     await done;
 
-    // 24 batches of 25, a second apart.
+    // 84 batches (500/6) + 17 batches (100/6) = 101 batches, 250ms apart.
     expect(mocks.fetchRankCheckTaskResult).toHaveBeenCalledTimes(600);
-    expect(Date.now() - startedAt).toBe(24_000);
+    expect(Date.now() - startedAt).toBe(25_250);
     expect(vi.mocked(step.sleep).mock.calls).toEqual([
       ["read-2-wait-0", "4 minutes"],
     ]);

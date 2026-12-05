@@ -41,29 +41,51 @@ export class LocalRankWorkflow extends WorkflowEntrypoint<
       const plans = await pgStep(step, "prepare", undefined, () =>
         prepareLocalCheck(projectId, checkId),
       );
-      for (const plan of plans) {
+      // playbook-seam: run up to 2 search steps concurrently across grid chunks
+      const STEP_WAVE_CONCURRENCY = 2;
+      const chunks = plans.flatMap((plan) => {
+        const list: Array<{
+          plan: (typeof plans)[number];
+          offset: number;
+          points: (typeof plan.points)[number][];
+        }> = [];
         for (
           let offset = 0;
           offset < plan.points.length;
           offset += SEARCHES_PER_STEP
         ) {
-          const points = plan.points.slice(offset, offset + SEARCHES_PER_STEP);
-          try {
-            // Paid searches run once; a failed step fails its points instead
-            // of buying the same searches again.
-            await pgStep(step, `search-${plan.scanId}-${offset}`, ONCE, () =>
-              searchLocalPoints(plan, points, customer),
-            );
-          } catch (error) {
-            console.error(
-              `[local-seo] keyword ${plan.scanId} points ${offset}+ failed:`,
-              error,
-            );
-            await pgStep(step, `fail-${plan.scanId}-${offset}`, undefined, () =>
-              failLocalPoints(points),
-            );
-          }
+          list.push({
+            plan,
+            offset,
+            points: plan.points.slice(offset, offset + SEARCHES_PER_STEP),
+          });
         }
+        return list;
+      });
+      for (let i = 0; i < chunks.length; i += STEP_WAVE_CONCURRENCY) {
+        const wave = chunks.slice(i, i + STEP_WAVE_CONCURRENCY);
+        await Promise.all(
+          wave.map(async ({ plan, offset, points }) => {
+            try {
+              // Paid searches run once; a failed step fails its points instead
+              // of buying the same searches again.
+              await pgStep(step, `search-${plan.scanId}-${offset}`, ONCE, () =>
+                searchLocalPoints(plan, points, customer),
+              );
+            } catch (error) {
+              console.error(
+                `[local-seo] keyword ${plan.scanId} points ${offset}+ failed:`,
+                error,
+              );
+              await pgStep(
+                step,
+                `fail-${plan.scanId}-${offset}`,
+                undefined,
+                () => failLocalPoints(points),
+              );
+            }
+          }),
+        );
       }
       await pgStep(step, "complete", undefined, () =>
         finalizeLocalCheck(projectId, checkId),

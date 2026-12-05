@@ -337,6 +337,15 @@ export default {
           console.error("[cron] Google data cleanup failed:", err);
         }
 
+        // playbook-seam: AI visibility retention runs once daily instead of 288x/day on the 5-min cron
+        try {
+          const { pruneAiVisibility } =
+            await import("@/server/features/ai-visibility/services/aiVisibilityRetention");
+          await withPgClient(() => pruneAiVisibility());
+        } catch (err) {
+          console.error("[cron] AI visibility retention sweep failed:", err);
+        }
+
         // Self-serve account deletions whose 14-day wait is over.
         try {
           const { AccountDeletionService } =

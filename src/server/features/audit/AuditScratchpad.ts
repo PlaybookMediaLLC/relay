@@ -132,15 +132,18 @@ export class AuditScratchpad extends DurableObject {
   }
 
   async seedSitemapUrls(urls: string[]): Promise<void> {
-    for (const url of urls) {
-      // Upsert so a URL that already exists (e.g. the start URL) still gets
-      // its in-sitemap flag; queue position and depth stay as first seen.
-      this.ctx.storage.sql.exec(
-        `INSERT INTO frontier (url, depth, source, in_sitemap) VALUES (?, NULL, 'sitemap', 1)
-         ON CONFLICT(url) DO UPDATE SET in_sitemap = 1`,
-        url,
-      );
-    }
+    // playbook-seam: single atomic transaction for sitemap batch seeding
+    this.ctx.storage.transactionSync(() => {
+      for (const url of urls) {
+        // Upsert so a URL that already exists (e.g. the start URL) still gets
+        // its in-sitemap flag; queue position and depth stay as first seen.
+        this.ctx.storage.sql.exec(
+          `INSERT INTO frontier (url, depth, source, in_sitemap) VALUES (?, NULL, 'sitemap', 1)
+           ON CONFLICT(url) DO UPDATE SET in_sitemap = 1`,
+          url,
+        );
+      }
+    });
   }
 
   /**
@@ -178,62 +181,75 @@ export class AuditScratchpad extends DurableObject {
       pagesLeft - limit,
       limit,
     );
-    for (const row of fresh) {
-      this.ctx.storage.sql.exec(
-        `UPDATE frontier SET state = 'leased', chunk_no = ? WHERE url = ?`,
-        chunkNo,
-        row.url,
-      );
-    }
+    // playbook-seam: batch lease updates in one SQLite transaction
+    this.ctx.storage.transactionSync(() => {
+      for (const row of fresh) {
+        this.ctx.storage.sql.exec(
+          `UPDATE frontier SET state = 'leased', chunk_no = ? WHERE url = ?`,
+          chunkNo,
+          row.url,
+        );
+      }
+    });
     return { urls: fresh, isRetry: false };
   }
 
   /** Persist one crawled sub-batch: completions, mirror rows, links, frontier. */
   async recordBatch(input: RecordBatchInput): Promise<FrontierStats> {
-    for (const url of input.crawledUrls) {
-      this.ctx.storage.sql.exec(
-        `UPDATE frontier SET state = 'crawled' WHERE url = ?`,
-        url,
-      );
-    }
-    for (const page of input.pages) {
-      this.ctx.storage.sql.exec(
-        `INSERT OR REPLACE INTO page_mirror (page_id, url, status_code, fetch_class, redirect_url)
-         VALUES (?, ?, ?, ?, ?)`,
-        page.pageId,
-        page.url,
-        page.statusCode,
-        page.fetchClass,
-        page.redirectUrl,
-      );
-    }
-    // Database size only ever grows (deletes happen solely via destroy), so
-    // once the budget trips it stays tripped — runFinalizeChecks uses the
-    // same comparison to know the link graph is incomplete.
-    if (this.ctx.storage.sql.databaseSize < LINK_STORAGE_BUDGET_BYTES) {
-      for (const page of input.links) {
+    // playbook-seam: commit full sub-batch in one atomic DO SQLite transaction
+    return this.ctx.storage.transactionSync(() => {
+      for (const url of input.crawledUrls) {
         this.ctx.storage.sql.exec(
-          `INSERT OR REPLACE INTO page_links (page_id, url, targets_json) VALUES (?, ?, ?)`,
-          page.pageId,
-          page.url,
-          JSON.stringify(page.targets),
+          `UPDATE frontier SET state = 'crawled' WHERE url = ?`,
+          url,
         );
       }
-    }
-    for (const found of input.discovered) {
-      this.ctx.storage.sql.exec(FRONTIER_DISCOVER_SQL, found.url, found.depth);
-    }
-    return this.stats();
+      for (const page of input.pages) {
+        this.ctx.storage.sql.exec(
+          `INSERT OR REPLACE INTO page_mirror (page_id, url, status_code, fetch_class, redirect_url)
+           VALUES (?, ?, ?, ?, ?)`,
+          page.pageId,
+          page.url,
+          page.statusCode,
+          page.fetchClass,
+          page.redirectUrl,
+        );
+      }
+      // Database size only ever grows (deletes happen solely via destroy), so
+      // once the budget trips it stays tripped — runFinalizeChecks uses the
+      // same comparison to know the link graph is incomplete.
+      if (this.ctx.storage.sql.databaseSize < LINK_STORAGE_BUDGET_BYTES) {
+        for (const page of input.links) {
+          this.ctx.storage.sql.exec(
+            `INSERT OR REPLACE INTO page_links (page_id, url, targets_json) VALUES (?, ?, ?)`,
+            page.pageId,
+            page.url,
+            JSON.stringify(page.targets),
+          );
+        }
+      }
+      for (const found of input.discovered) {
+        this.ctx.storage.sql.exec(
+          FRONTIER_DISCOVER_SQL,
+          found.url,
+          found.depth,
+        );
+      }
+      return this.stats();
+    });
   }
 
   /** Return unattempted leases to the queue (chunk soft-deadline hit). */
   async releaseUrls(urls: string[]): Promise<void> {
-    for (const url of urls) {
-      this.ctx.storage.sql.exec(
-        `UPDATE frontier SET state = 'pending', chunk_no = NULL WHERE url = ? AND state = 'leased'`,
-        url,
-      );
-    }
+    // playbook-seam: release chunk leases in one SQLite transaction
+    this.ctx.storage.transactionSync(() => {
+      for (const url of urls) {
+        this.ctx.storage.sql.exec(
+          `UPDATE frontier SET state = 'pending', chunk_no = NULL WHERE url = ? AND state = 'leased'`,
+          url,
+        );
+      }
+    });
   }
 
   async getStats(): Promise<FrontierStats> {
