@@ -3,9 +3,8 @@
    for labels, Inter for the article. */
 
 @import "tailwindcss" source(none);
-@import "@fontsource-variable/inter";
+/* Inter and Geist Mono are already loaded globally by app.css; only Geist is docs-specific. */
 @import "@fontsource-variable/geist";
-@import "@fontsource-variable/geist-mono";
 @import "fumadocs-ui/css/neutral.css";
 @import "fumadocs-ui/css/preset.css";
 

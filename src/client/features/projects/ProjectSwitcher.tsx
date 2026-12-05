@@ -10,7 +10,12 @@ import {
   FoldersIcon as FolderCog,
 } from "@phosphor-icons/react";
 import { setLastProjectId } from "@/client/lib/active-project";
-import { CreateProjectModal } from "@/client/features/projects/CreateProjectModal";
+// playbook-seam: lazy-load CreateProjectModal (157 KB of Form/Select/locations) on click
+const CreateProjectModal = React.lazy(() =>
+  import("@/client/features/projects/CreateProjectModal").then((m) => ({
+    default: m.CreateProjectModal,
+  })),
+);
 import {
   useIsLimitedToPickedProjects,
   useOrgPermission,
@@ -282,12 +287,14 @@ export function ProjectSwitcher({
         </ComboboxContent>
       </Combobox>
       {creating ? (
-        <CreateProjectModal
-          onClose={() => {
-            setCreating(false);
-            onCloseDrawer?.();
-          }}
-        />
+        <React.Suspense fallback={null}>
+          <CreateProjectModal
+            onClose={() => {
+              setCreating(false);
+              onCloseDrawer?.();
+            }}
+          />
+        </React.Suspense>
       ) : null}
     </>
   );

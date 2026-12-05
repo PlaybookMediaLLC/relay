@@ -226,7 +226,9 @@ function ProgressCard({
   const crawlProgressQuery = useQuery({
     queryKey: ["audit-crawl-progress", projectId, auditId],
     queryFn: () => getCrawlProgress({ data: { projectId, auditId } }),
-    refetchInterval: 1500,
+    // playbook-seam: only poll crawl URLs during the crawling phase, at 3s intervals
+    enabled: status.currentPhase === "crawling",
+    refetchInterval: status.currentPhase === "crawling" ? 3000 : false,
   });
 
   const crawledUrls = crawlProgressQuery.data ?? [];

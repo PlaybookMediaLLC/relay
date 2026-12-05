@@ -4,7 +4,7 @@ import {
   DEFAULT_BACKLINKS_PAGE_SIZE,
   backlinksSearchSchema,
 } from "@/types/schemas/backlinks";
-import { defaultScopeForInput } from "@/shared/researchScope";
+import { inferDefaultScopeFromUrlInput } from "@/shared/researchScopeSchema";
 import { pageHead } from "@/client/lib/pageHead";
 
 export const Route = createFileRoute("/_app/p/$projectId/backlinks")({
@@ -27,7 +27,7 @@ function BacklinksRoute() {
     view,
     includeSpam,
   } = Route.useSearch();
-  const scope = rawScope ?? defaultScopeForInput(target);
+  const scope = rawScope ?? inferDefaultScopeFromUrlInput(target);
 
   return (
     <BacklinksPage

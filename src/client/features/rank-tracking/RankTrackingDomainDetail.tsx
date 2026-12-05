@@ -139,6 +139,8 @@ export function RankTrackingDomainDetail({
       getRankPositionMatrix({
         data: { projectId, configId: config.id, device: activeDevice },
       }),
+    // playbook-seam: keep previous device matrix visible while toggling desktop/mobile
+    placeholderData: keepPreviousData,
   });
   const historyAvailable = countMatrixRuns(matrixCells ?? []) >= 2;
 

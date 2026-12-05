@@ -49,6 +49,8 @@ export const queryClient = new QueryClient({
         failureCount < 3 && RETRYABLE_CODES.has(getErrorCode(error)),
       gcTime: 1000 * 60 * 60,
       staleTime: 1000 * 60 * 5, // 5 minutes — show cached data instantly, refetch in background after
+      // playbook-seam: avoid hammering Postgres when switching browser tabs
+      refetchOnWindowFocus: false,
     },
   },
 });

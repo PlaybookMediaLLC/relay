@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useRouter } from "@tanstack/react-router";
 import { BellIcon } from "@phosphor-icons/react";
 import { Button } from "@/client/components/ui/button";
 import {
@@ -24,17 +25,41 @@ import {
 
 const queryKey = ["growth-notifications"];
 
+type NotificationsData = Awaited<ReturnType<typeof listNotifications>>;
+type DigestData = Awaited<ReturnType<typeof getEmailDigest>>;
+
 /** RFC-0008 5.10: unread count in the sidebar, newest first in a sheet. */
-export function NotificationsBell() {
+export function NotificationsBell({ ready = true }: { ready?: boolean }) {
   const client = useQueryClient();
+  const router = useRouter();
   const [open, setOpen] = useState(false);
   const notifications = useQuery({
     queryKey,
     queryFn: () => listNotifications(),
-    refetchInterval: 60_000,
+    enabled: ready,
+    refetchInterval: ready ? 60_000 : false,
   });
   const markRead = useMutation({
     mutationFn: () => markNotificationsRead(),
+    onMutate: async () => {
+      await client.cancelQueries({ queryKey });
+      const previous = client.getQueryData<NotificationsData>(queryKey);
+      if (previous) {
+        const now = new Date().toISOString();
+        client.setQueryData<NotificationsData>(queryKey, {
+          ...previous,
+          unread: 0,
+          items: previous.items.map((item) => ({
+            ...item,
+            readAt: item.readAt ?? now,
+          })),
+        });
+      }
+      return { previous };
+    },
+    onError: (_err, _vars, ctx) => {
+      if (ctx?.previous) client.setQueryData(queryKey, ctx.previous);
+    },
     onSettled: () => client.invalidateQueries({ queryKey }),
   });
   const unread = notifications.data?.unread ?? 0;
@@ -85,6 +110,20 @@ export function NotificationsBell() {
                   <a
                     href={item.linkPath}
                     className={`block hover:underline ${item.readAt ? "" : "font-semibold"}`}
+                    onClick={(event) => {
+                      if (
+                        !event.metaKey &&
+                        !event.ctrlKey &&
+                        !event.shiftKey &&
+                        !event.altKey &&
+                        event.button === 0 &&
+                        item.linkPath.startsWith("/")
+                      ) {
+                        event.preventDefault();
+                        setOpen(false);
+                        router.history.push(item.linkPath);
+                      }
+                    }}
                   >
                     {item.title}
                   </a>
@@ -110,18 +149,33 @@ const DIGESTS = [
   { value: "weekly", label: "Email me a weekly digest (Mondays)" },
 ] as const;
 
+const digestQueryKey = ["growth-email-digest"];
+
 /** RFC-0008 5.11: the member's opt-in digest of unread notifications. */
 function EmailDigestControl() {
   const client = useQueryClient();
   const digest = useQuery({
-    queryKey: ["growth-email-digest"],
+    queryKey: digestQueryKey,
     queryFn: () => getEmailDigest(),
   });
   const save = useMutation({
     mutationFn: (value: (typeof DIGESTS)[number]["value"]) =>
       setEmailDigest({ data: { digest: value } }),
-    onSettled: () =>
-      client.invalidateQueries({ queryKey: ["growth-email-digest"] }),
+    onMutate: async (value) => {
+      await client.cancelQueries({ queryKey: digestQueryKey });
+      const previous = client.getQueryData<DigestData>(digestQueryKey);
+      if (previous) {
+        client.setQueryData<DigestData>(digestQueryKey, {
+          ...previous,
+          digest: value,
+        });
+      }
+      return { previous };
+    },
+    onError: (_err, _vars, ctx) => {
+      if (ctx?.previous) client.setQueryData(digestQueryKey, ctx.previous);
+    },
+    onSettled: () => client.invalidateQueries({ queryKey: digestQueryKey }),
   });
   const test = useMutation({ mutationFn: () => sendTestDigest() });
   if (!digest.data?.available) return null;

@@ -1,24 +1,22 @@
-import Papa from "papaparse";
-
+// playbook-seam: pure RFC 4180 CSV serializer avoids bundling papaparse into the root chunk
 export type CsvValue = string | number | boolean | null | undefined;
 
 export type ExportValue = string | number | boolean;
 
-export function buildCsv(headers: string[], rows: CsvValue[][]): string {
-  const normalizedRows = rows.map((row) =>
-    row.map((value) => normalizeExportValue(value ?? "")),
-  );
+function quoteCsvCell(value: ExportValue): string {
+  return `"${String(value).replaceAll('"', '""')}"`;
+}
 
-  return Papa.unparse(
-    {
-      fields: headers,
-      data: normalizedRows,
-    },
-    {
-      quotes: true,
-      newline: "\n",
-    },
+export function buildCsv(headers: string[], rows: CsvValue[][]): string {
+  const headerLine = headers.map((header) => quoteCsvCell(header)).join(",");
+  const dataLines = rows.map((row) =>
+    row
+      .map((value) => quoteCsvCell(normalizeExportValue(value ?? "")))
+      .join(","),
   );
+  return dataLines.length > 0
+    ? `${headerLine}\n${dataLines.join("\n")}`
+    : headerLine;
 }
 
 export function normalizeExportValue(value: CsvValue): ExportValue {

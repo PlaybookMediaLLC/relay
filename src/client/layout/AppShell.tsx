@@ -7,8 +7,13 @@ import {
   MissingSeoSetupModal,
   SeoApiStatusBanners,
 } from "@/client/layout/AppShellParts";
-import { GscReEngagementModal } from "@/client/features/gsc/GscReEngagementModal";
 import { Sidebar } from "@/client/components/Sidebar";
+// playbook-seam: lazy-load GscReEngagementModal so it stays out of non-GSC routes
+const GscReEngagementModal = React.lazy(() =>
+  import("@/client/features/gsc/GscReEngagementModal").then((m) => ({
+    default: m.GscReEngagementModal,
+  })),
+);
 import { getSeoApiKeyStatus } from "@/serverFunctions/config";
 import { getLastProjectId } from "@/client/lib/active-project";
 import { isPaidResearchPath } from "@/client/navigation/items";
@@ -158,14 +163,15 @@ export function AuthenticatedAppLayout({
         />
       ) : null}
 
-      {ready ? (
-        <GscReEngagementModal
-          projectId={sidebarProjectId}
-          suppressed={
-            showMissingSeoApiKeyModal ||
-            !location.pathname.endsWith("/search-performance")
-          }
-        />
+      {ready &&
+      !showMissingSeoApiKeyModal &&
+      location.pathname.endsWith("/search-performance") ? (
+        <React.Suspense fallback={null}>
+          <GscReEngagementModal
+            projectId={sidebarProjectId}
+            suppressed={false}
+          />
+        </React.Suspense>
       ) : null}
     </SidebarProvider>
   );

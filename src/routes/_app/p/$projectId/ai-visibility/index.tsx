@@ -20,10 +20,9 @@ export const Route = createFileRoute("/_app/p/$projectId/ai-visibility/")({
     void queryClient.prefetchQuery(
       aiTrendQueryOptions(projectId, DEFAULT_AI_TREND_DAYS),
     );
-    // The prompt table reads the latest run's answers, known from a fresh
-    // tracker: a cached one can predate the latest run.
+    // playbook-seam: let QueryClient's staleTime cache hover preloads instead of forcing staleTime: 0
     void queryClient
-      .fetchQuery({ ...aiTrackerQueryOptions(projectId), staleTime: 0 })
+      .fetchQuery(aiTrackerQueryOptions(projectId))
       .then((state) => {
         const runId = state.recentRuns[0]?.id;
         if (runId)

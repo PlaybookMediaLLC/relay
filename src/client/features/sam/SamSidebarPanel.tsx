@@ -80,7 +80,7 @@ function ageLabel(timestamp: string): string {
 }
 
 /** The chat list's rows while the chats load. */
-export function SamChatListSkeleton() {
+function SamChatListSkeleton() {
   return (
     <SidebarMenu aria-busy>
       {Array.from({ length: 4 }, (_, index) => (
@@ -114,15 +114,29 @@ export function SamSidebarPanel({
   const archiveSession = useMutation({
     mutationFn: (sessionId: string) =>
       archiveSamSession({ data: { sessionId } }),
-    onSuccess: (_result, sessionId) => {
-      // Drop the chat from the cached list before leaving it, so the chat
-      // route cannot pick it again as the most recent chat.
-      queryClient.setQueryData(
-        samSessionsQueryOptions(projectId).queryKey,
-        (current) => current?.filter((session) => session.id !== sessionId),
+    // playbook-seam: optimistic removal from sidebar list with rollback on error
+    onMutate: async (sessionId) => {
+      const key = samSessionsQueryOptions(projectId).queryKey;
+      await queryClient.cancelQueries({ queryKey: key });
+      const previous = queryClient.getQueryData(key);
+      queryClient.setQueryData(key, (current) =>
+        current?.filter((session) => session.id !== sessionId),
       );
-      void invalidateSamSessions(projectId);
+      return { previous };
+    },
+    onError: (_err, _sessionId, ctx) => {
+      if (ctx?.previous) {
+        queryClient.setQueryData(
+          samSessionsQueryOptions(projectId).queryKey,
+          ctx.previous,
+        );
+      }
+    },
+    onSuccess: (_result, sessionId) => {
       if (sessionId === activeSessionId) goToSession();
+    },
+    onSettled: () => {
+      void invalidateSamSessions(projectId);
     },
   });
 

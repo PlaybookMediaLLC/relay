@@ -1,7 +1,15 @@
 import * as React from "react";
 import { cn } from "cn";
-import * as RechartsPrimitive from "recharts";
-import type { TooltipPayloadEntry, TooltipValueType } from "recharts";
+// playbook-seam: named imports let Rolldown tree-shake unused Recharts primitives
+import {
+  Legend,
+  ResponsiveContainer,
+  Tooltip,
+  type DefaultLegendContentProps,
+  type DefaultTooltipContentProps,
+  type TooltipPayloadEntry,
+  type TooltipValueType,
+} from "recharts";
 
 // Format: { THEME_NAME: CSS_SELECTOR }
 const THEMES = { light: "", dark: "[data-theme=openseo-dark]" } as const;
@@ -48,9 +56,7 @@ function ChartContainer({
   ...props
 }: React.ComponentProps<"div"> & {
   config: ChartConfig;
-  children: React.ComponentProps<
-    typeof RechartsPrimitive.ResponsiveContainer
-  >["children"];
+  children: React.ComponentProps<typeof ResponsiveContainer>["children"];
   initialDimension?: {
     width: number;
     height: number;
@@ -71,24 +77,23 @@ function ChartContainer({
         {...props}
       >
         <ChartStyle id={chartId} config={config} />
-        <RechartsPrimitive.ResponsiveContainer
-          initialDimension={initialDimension}
-        >
+        <ResponsiveContainer initialDimension={initialDimension}>
           {children}
-        </RechartsPrimitive.ResponsiveContainer>
+        </ResponsiveContainer>
       </div>
     </ChartContext.Provider>
   );
 }
 
-const ChartStyle = ({ id, config }: { id: string; config: ChartConfig }) => {
-  const entries = Object.entries(config);
+const ChartStyle = React.memo(
+  ({ id, config }: { id: string; config: ChartConfig }) => {
+    const entries = Object.entries(config);
 
-  if (!entries.length) {
-    return null;
-  }
+    if (!entries.length) {
+      return null;
+    }
 
-  const themeRule = (theme: keyof typeof THEMES) => `
+    const themeRule = (theme: keyof typeof THEMES) => `
 ${THEMES[theme]} [data-chart=${id}] {
 ${entries
   .map(([key, itemConfig], index) => {
@@ -102,16 +107,17 @@ ${entries
 }
 `;
 
-  return (
-    <style
-      dangerouslySetInnerHTML={{
-        __html: `${themeRule("light")}\n${themeRule("dark")}`,
-      }}
-    />
-  );
-};
+    return (
+      <style
+        dangerouslySetInnerHTML={{
+          __html: `${themeRule("light")}\n${themeRule("dark")}`,
+        }}
+      />
+    );
+  },
+);
 
-const ChartTooltip = RechartsPrimitive.Tooltip;
+const ChartTooltip = Tooltip;
 
 function ChartTooltipContent({
   active,
@@ -128,7 +134,7 @@ function ChartTooltipContent({
   color,
   nameKey,
   labelKey,
-}: React.ComponentProps<typeof RechartsPrimitive.Tooltip> &
+}: React.ComponentProps<typeof Tooltip> &
   React.ComponentProps<"div"> & {
     hideLabel?: boolean;
     hideIndicator?: boolean;
@@ -140,10 +146,7 @@ function ChartTooltipContent({
       value: TooltipValueType,
       item: TooltipPayloadEntry,
     ) => React.ReactNode;
-  } & Omit<
-    RechartsPrimitive.DefaultTooltipContentProps,
-    "accessibilityLayer"
-  >) {
+  } & Omit<DefaultTooltipContentProps, "accessibilityLayer">) {
   const { config } = useChart();
 
   const tooltipLabel = React.useMemo(() => {
@@ -271,7 +274,7 @@ function formatTooltipValue(value: TooltipValueType) {
   return typeof value === "number" ? value.toLocaleString() : String(value);
 }
 
-const ChartLegend = RechartsPrimitive.Legend;
+const ChartLegend = Legend;
 
 function ChartLegendContent({
   className,
@@ -282,7 +285,7 @@ function ChartLegendContent({
 }: React.ComponentProps<"div"> & {
   hideIcon?: boolean;
   nameKey?: string;
-} & RechartsPrimitive.DefaultLegendContentProps) {
+} & DefaultLegendContentProps) {
   const { config } = useChart();
 
   if (!payload?.length) {
