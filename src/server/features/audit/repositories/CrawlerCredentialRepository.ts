@@ -1,5 +1,5 @@
 import { and, asc, eq, getTableColumns, inArray, isNull } from "drizzle-orm";
-import { sortBy } from "remeda";
+import { chunk, sortBy } from "remeda";
 import { db } from "@/db";
 import { crawlerCredentials, projects } from "@/db/schema";
 
@@ -35,7 +35,31 @@ async function findForOrganizationAndHost(
   return sortBy(rows, (row) => row.projectId !== projectId);
 }
 
-async function listForOrganization(organizationId: string) {
+async function listForOrganization(
+  organizationId: string,
+  projectIds?: readonly string[],
+) {
+  if (projectIds !== undefined) {
+    const uniqueProjectIds = [...new Set(projectIds)];
+    if (!uniqueProjectIds.length) return [];
+    const rows = (
+      await Promise.all(
+        chunk(uniqueProjectIds, 90).map((ids) =>
+          db
+            .select(getTableColumns(crawlerCredentials))
+            .from(crawlerCredentials)
+            .innerJoin(projects, eq(projects.id, crawlerCredentials.projectId))
+            .where(
+              and(
+                inOrganization(organizationId),
+                inArray(crawlerCredentials.projectId, ids),
+              ),
+            ),
+        ),
+      )
+    ).flat();
+    return sortBy(rows, (row) => row.host);
+  }
   return db
     .select(getTableColumns(crawlerCredentials))
     .from(crawlerCredentials)

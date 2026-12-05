@@ -17,6 +17,7 @@ import { AppError } from "@/server/lib/errors";
 import { getOptionalEnvValue } from "@/server/lib/runtime-env";
 import { redact } from "./redact";
 import { embedTexts } from "./supportEmbeddings";
+import { docsTokens } from "@/server/features/docs/docsDetectors";
 import { bestDocsPage, groupTickets, topicTerms } from "./topicGrouping";
 
 // RFC-0017 5.4: the last 90 days of GitHub issues become counted topics. The
@@ -105,15 +106,20 @@ export async function processSupportTickets(
       .from(docsPageHeadings)
       .where(eq(docsPageHeadings.projectId, projectId)),
   ]);
-  const docs = pages.map((page) => ({
-    id: page.id,
-    texts: [
-      page.title ?? "",
-      ...headings
-        .filter((heading) => heading.pageId === page.id)
-        .map((heading) => heading.text),
-    ],
-  }));
+  const headingsByPage = new Map<string, string[]>();
+  for (const heading of headings) {
+    const list = headingsByPage.get(heading.pageId);
+    if (list) list.push(heading.text);
+    else headingsByPage.set(heading.pageId, [heading.text]);
+  }
+  const docs = pages.map((page) => {
+    const words = new Set<string>();
+    for (const token of docsTokens(page.title ?? "")) words.add(token);
+    for (const text of headingsByPage.get(page.id) ?? []) {
+      for (const token of docsTokens(text)) words.add(token);
+    }
+    return { id: page.id, words };
+  });
   const recent = new Date(now.getTime() - 28 * DAY_MS).toISOString();
   const previous = new Date(now.getTime() - 56 * DAY_MS).toISOString();
   const updatedAt = now.toISOString();

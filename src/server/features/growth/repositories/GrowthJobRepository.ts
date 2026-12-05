@@ -3,11 +3,13 @@ import {
   asc,
   eq,
   getTableColumns,
+  inArray,
   isNull,
   lt,
   lte,
   max,
 } from "drizzle-orm";
+import { chunk } from "remeda";
 import { db } from "@/db";
 import { runBatch } from "@/db/runBatch";
 import {
@@ -201,15 +203,44 @@ async function notify(row: Omit<NotificationRow, "id" | "createdAt">) {
 
 /** RFC-0008 5.3: runs (with their logs) and notifications older than cutoff. */
 async function deleteBefore(cutoff: string) {
-  const runs = await db
-    .delete(growthJobRuns)
-    .where(lt(growthJobRuns.createdAt, cutoff))
-    .returning({ id: growthJobRuns.id });
-  const notifications = await db
-    .delete(growthNotifications)
-    .where(lt(growthNotifications.createdAt, cutoff))
-    .returning({ id: growthNotifications.id });
-  return { runs: runs.length, notifications: notifications.length };
+  const BATCH_LIMIT = 500;
+  let runs = 0;
+  for (;;) {
+    const staleRuns = await db
+      .select({ id: growthJobRuns.id })
+      .from(growthJobRuns)
+      .where(lt(growthJobRuns.createdAt, cutoff))
+      .limit(BATCH_LIMIT);
+    if (!staleRuns.length) break;
+    for (const ids of chunk(
+      staleRuns.map((row) => row.id),
+      90,
+    )) {
+      await db.delete(growthJobRuns).where(inArray(growthJobRuns.id, ids));
+    }
+    runs += staleRuns.length;
+    if (staleRuns.length < BATCH_LIMIT) break;
+  }
+  let notifications = 0;
+  for (;;) {
+    const staleNotifications = await db
+      .select({ id: growthNotifications.id })
+      .from(growthNotifications)
+      .where(lt(growthNotifications.createdAt, cutoff))
+      .limit(BATCH_LIMIT);
+    if (!staleNotifications.length) break;
+    for (const ids of chunk(
+      staleNotifications.map((row) => row.id),
+      90,
+    )) {
+      await db
+        .delete(growthNotifications)
+        .where(inArray(growthNotifications.id, ids));
+    }
+    notifications += staleNotifications.length;
+    if (staleNotifications.length < BATCH_LIMIT) break;
+  }
+  return { runs, notifications };
 }
 
 export const GrowthJobRepository = {

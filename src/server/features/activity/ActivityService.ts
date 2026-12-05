@@ -47,9 +47,10 @@ async function events(
   const names = await AuthRepository.getHostedUserNames([
     ...new Set(rows.map((row) => row.actorId)),
   ]);
+  const nameById = new Map(names.map((user) => [user.id, user.name]));
   return rows.map((row) => ({
     ...row,
-    actorName: names.find((user) => user.id === row.actorId)?.name ?? null,
+    actorName: nameById.get(row.actorId) ?? null,
   }));
 }
 

@@ -1,5 +1,6 @@
 import { env } from "cloudflare:workers";
-import { and, desc, eq, gt, inArray, isNull, ne } from "drizzle-orm";
+import { and, desc, eq, gt, inArray, isNull, lte, ne, or } from "drizzle-orm";
+import { chunk } from "remeda";
 import { db } from "@/db";
 import {
   growthEmailPreferences,
@@ -143,6 +144,9 @@ async function send(
  */
 export async function sendDigests(now: Date) {
   if (!env.EMAIL) return { sent: 0 };
+  const isMonday = now.getUTCDay() === 1;
+  const cooldownCutoff = new Date(now.getTime() - DAY_MS / 2).toISOString();
+  const MAX_DIGESTS_PER_TICK = 100;
   const rows = await db
     .select({
       preference: growthEmailPreferences,
@@ -163,23 +167,32 @@ export async function sendDigests(now: Date) {
         eq(member.organizationId, growthEmailPreferences.organizationId),
       ),
     )
-    .where(ne(growthEmailPreferences.digest, "off"));
-  let sent = 0;
-  for (const { preference: row, email, organizationName, role } of rows) {
-    if (row.digest === "weekly" && now.getUTCDay() !== 1) continue;
-    // A retried tick never sends twice in a day.
-    if (
-      row.lastSentAt &&
-      now.getTime() - Date.parse(row.lastSentAt) < DAY_MS / 2
+    .where(
+      and(
+        isMonday
+          ? ne(growthEmailPreferences.digest, "off")
+          : eq(growthEmailPreferences.digest, "daily"),
+        or(
+          isNull(growthEmailPreferences.lastSentAt),
+          lte(growthEmailPreferences.lastSentAt, cooldownCutoff),
+        ),
+      ),
     )
-      continue;
+    .limit(MAX_DIGESTS_PER_TICK);
+  let sent = 0;
+  const updatedIds: string[] = [];
+  for (const { preference: row, email, organizationName, role } of rows) {
     const items = await unread({ ...row, role }, row.lastSentAt);
     if (!items.length) continue;
     if (await send(email, organizationName, items)) sent++;
+    updatedIds.push(row.id);
+  }
+  const sentAt = now.toISOString();
+  for (const ids of chunk(updatedIds, 90)) {
     await db
       .update(growthEmailPreferences)
-      .set({ lastSentAt: now.toISOString() })
-      .where(eq(growthEmailPreferences.id, row.id));
+      .set({ lastSentAt: sentAt })
+      .where(inArray(growthEmailPreferences.id, ids));
   }
   return { sent };
 }

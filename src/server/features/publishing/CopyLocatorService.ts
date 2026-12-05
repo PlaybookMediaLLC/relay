@@ -60,7 +60,7 @@ async function locate(
       throw new AppError("NOT_FOUND", "The base branch was not found.");
     const page = input.filePath
       ? { status: "found" as const, filePath: input.filePath }
-      : await locateMetadataFile(client.request, connection, url);
+      : await locateMetadataFile(client.request, connection, url, base.sha);
     if (page.status !== "found")
       return { status: "not_found" as const, message: page.message };
     const located = await locateCopy({

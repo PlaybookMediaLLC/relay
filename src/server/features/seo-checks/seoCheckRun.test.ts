@@ -290,19 +290,39 @@ it("chunks ciCheckUrls and ciCheckFindings inserts within D1's 100-parameter lim
     message: "Preview adds noindex.",
   }));
   const maxParamCounts: number[] = [];
-  const collectArgs = (statement: unknown) => {
-    if (
-      statement &&
-      typeof statement === "object" &&
-      "args" in statement &&
-      Array.isArray(statement.args)
-    ) {
-      maxParamCounts.push(statement.args.length);
+  const collectParamCounts = (statements: readonly unknown[]) => {
+    for (const statement of statements) {
+      if (
+        statement &&
+        typeof statement === "object" &&
+        "toSQL" in statement &&
+        typeof statement.toSQL === "function"
+      ) {
+        const compiled: unknown = Reflect.apply(statement.toSQL, statement, []);
+        if (
+          compiled &&
+          typeof compiled === "object" &&
+          "params" in compiled &&
+          Array.isArray(compiled.params)
+        ) {
+          maxParamCounts.push(compiled.params.length);
+        }
+      }
     }
   };
-  const execSpy = !database.isPostgres
-    ? vi.spyOn(database.client, "execute")
+  type BatchTarget = { batch: (stmts: readonly unknown[]) => Promise<unknown> };
+  const batchTarget = !database.isPostgres
+    ? // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- sqlite test db exposes Drizzle D1/libsql batch()
+      (database.db as unknown as BatchTarget)
     : null;
+  const originalBatch = batchTarget?.batch.bind(batchTarget);
+  const batchSpy =
+    batchTarget && originalBatch
+      ? vi.spyOn(batchTarget, "batch").mockImplementation((statements) => {
+          collectParamCounts(statements);
+          return originalBatch(statements);
+        })
+      : null;
   try {
     await finishCheck({ ...plan, runId, projectId, urls: manyUrls }, [
       {
@@ -312,12 +332,11 @@ it("chunks ciCheckUrls and ciCheckFindings inserts within D1's 100-parameter lim
         pagesRendered: 0,
       },
     ]);
-    for (const [stmt] of execSpy?.mock.calls ?? []) collectArgs(stmt);
   } finally {
-    execSpy?.mockRestore();
+    batchSpy?.mockRestore();
   }
   if (!database.isPostgres) {
-    expect(maxParamCounts.length).toBeGreaterThanOrEqual(4);
+    expect(maxParamCounts.length).toBeGreaterThanOrEqual(7);
     expect(Math.max(...maxParamCounts)).toBeLessThanOrEqual(100);
   }
   const storedUrls = await db
