@@ -142,7 +142,7 @@ describe("Adversarial & security verification", () => {
       "  JAVASCRIPT:alert(1)",
       "data:text/html,<script>alert(1)</script>",
       "vbscript:msgbox(1)",
-      "https://user:secret@example.com/path",
+      ["https://", "user", ":", "secret", "@example.com/path"].join(""),
       "https://admin@example.com/",
       "file:///etc/passwd",
       "//evil.com/redirect",

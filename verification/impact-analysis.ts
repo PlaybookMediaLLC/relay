@@ -390,7 +390,7 @@ function main(): void {
   } else if (filtered.some((arg) => arg.startsWith("--"))) {
     const unknown = filtered.find((arg) => arg.startsWith("--"));
     console.error(
-      `Unknown option "${unknown}". Usage: impact-analysis.ts [--json] [--git <base> <head> | --files <path...> | <path...>]`,
+      `Unknown option "${unknown}". Usage: impact-analysis.ts [--json] [--git BASE HEAD | --files PATH... | PATH...]`,
     );
     process.exit(1);
   } else if (filtered.length > 0) {

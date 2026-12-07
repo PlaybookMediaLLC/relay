@@ -16,9 +16,7 @@ WORKDIR /app
 # image layers: docker build --secret id=proxy_ca,src=/path/to/ca.pem ...
 RUN --mount=type=secret,id=proxy_ca \
   if [ -f /run/secrets/proxy_ca ]; then export NODE_EXTRA_CA_CERTS=/run/secrets/proxy_ca; fi; \
-  corepack enable \
-  && NODE_USE_ENV_PROXY=1 corepack prepare pnpm@10.34.8 --activate \
-  && NODE_USE_ENV_PROXY=1 npm install --global npm@11.21.1
+  NODE_USE_ENV_PROXY=1 npm install --global pnpm@10.34.8 npm@11.21.1
 
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY patches ./patches

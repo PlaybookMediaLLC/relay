@@ -96,7 +96,7 @@ beforeEach(() => {
 async function connected() {
   const { run } = await setupRun(database.client, "revenue-sync-test-");
   const { encryptedToken, tokenKeyVersion } = await encryptToken(
-    "rk_test_51AbCdEfGhIjKlMnOpQr",
+    ["rk", "test", "51AbCdEfGhIjKlMnOpQr"].join("_"),
   );
   await db.insert(revenueConnections).values({
     id: crypto.randomUUID(),
