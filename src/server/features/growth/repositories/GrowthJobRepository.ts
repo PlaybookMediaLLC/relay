@@ -132,8 +132,11 @@ async function finishRun(input: {
   skipReason?: string;
   error?: string;
   logs: LogLine[];
+  clearQueued?: boolean;
 }) {
   const finishedAt = new Date().toISOString();
+  const shouldClearQueued =
+    input.status !== "failed" || Boolean(input.clearQueued);
   await runBatch((tx) => [
     tx
       .update(growthJobRuns)
@@ -160,9 +163,8 @@ async function finishRun(input: {
         message: line.message.slice(0, 500),
       }),
     ),
-    ...(input.status === "failed"
-      ? []
-      : [
+    ...(shouldClearQueued
+      ? [
           tx
             .delete(growthJobRuns)
             .where(
@@ -173,7 +175,8 @@ async function finishRun(input: {
                 eq(growthJobRuns.status, "queued"),
               ),
             ),
-        ]),
+        ]
+      : []),
   ]);
 }
 

@@ -1,5 +1,5 @@
 import { renderToStaticMarkup } from "react-dom/server";
-import { formatRelativeTime } from "@/client/lib/relative-time";
+import { formatRelativeTime } from "@/shared/relative-time"; // playbook-seam
 import { ReportRepository } from "@/server/features/reports/repositories/ReportRepository";
 import { ReportBrandingService } from "@/server/features/reports/services/ReportBrandingService"; // playbook-seam
 import { textColorOn } from "@/shared/report-branding"; // playbook-seam

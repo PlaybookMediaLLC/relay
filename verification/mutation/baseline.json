@@ -1,0 +1,6 @@
+{
+  "schemaVersion": 1,
+  "minKillRatePercent": 90,
+  "equivalentMutants": [],
+  "notes": "Baseline established across 12 high-impact mutants covering financial math, RBAC, SSRF, sandbox XSS, webhook replay, fail-closed billing, state transitions, and retry cleanup."
+}

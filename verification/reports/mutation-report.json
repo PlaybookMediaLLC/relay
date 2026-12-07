@@ -1,0 +1,120 @@
+{
+  "generatedAt": "2026-12-06T23:30:36.512Z",
+  "total": 12,
+  "killed": 12,
+  "survived": 0,
+  "invalid": 0,
+  "killRatePercent": 100,
+  "minKillRatePercent": 90,
+  "passed": true,
+  "outcomes": [
+    {
+      "id": "MUT-01",
+      "category": "incorrect_calculation",
+      "goldenPath": "GP-07",
+      "file": "src/shared/billing.ts",
+      "description": "Re-introduce IEEE-754 float-ceil +1 credit drift in creditsForProviderUsd",
+      "status": "killed",
+      "durationMs": 6695
+    },
+    {
+      "id": "MUT-02",
+      "category": "changed_comparison_operator",
+      "goldenPath": "GP-06",
+      "file": "src/shared/billing.ts",
+      "description": "Allow same-tier plan upgrade by changing > to >= in canUpgradePlan",
+      "status": "killed",
+      "durationMs": 6669
+    },
+    {
+      "id": "MUT-03",
+      "category": "removed_authorization_check",
+      "goldenPath": "GP-02",
+      "file": "src/lib/org-permissions.ts",
+      "description": "Fail open when role list has no recognized roles in hasOrgPermission",
+      "status": "killed",
+      "durationMs": 6606
+    },
+    {
+      "id": "MUT-04",
+      "category": "reversed_condition",
+      "goldenPath": "GP-02",
+      "file": "src/lib/org-permissions.ts",
+      "description": "Require only one action (.some) instead of every requested action (.every) in hasOrgPermission",
+      "status": "killed",
+      "durationMs": 6391
+    },
+    {
+      "id": "MUT-05",
+      "category": "reversed_condition",
+      "goldenPath": "GP-12",
+      "file": "src/server/lib/scrape.ts",
+      "description": "Re-introduce SSRF origin prefix-confusion (startsWith) in parseSitemapUrls",
+      "status": "killed",
+      "durationMs": 6431
+    },
+    {
+      "id": "MUT-06",
+      "category": "disabled_validation",
+      "goldenPath": "GP-13",
+      "file": "src/shared/safe-url.ts",
+      "description": "Disable user:pass credential-in-URL rejection in safeHttpUrl",
+      "status": "killed",
+      "durationMs": 6892
+    },
+    {
+      "id": "MUT-07",
+      "category": "swallowed_error_fail_open",
+      "goldenPath": "GP-06",
+      "file": "src/server/billing/autumnErrors.ts",
+      "description": "Disable fail-closed !customer.id outage check in assertAutumnCustomerPresent",
+      "status": "killed",
+      "durationMs": 7957
+    },
+    {
+      "id": "MUT-08",
+      "category": "incorrect_state_transition",
+      "goldenPath": "GP-08",
+      "file": "src/server/features/experiments/RevertService.ts",
+      "description": "Re-introduce post-measurement revert block by removing 'completed' from RevertService.prepare",
+      "status": "killed",
+      "durationMs": 8049
+    },
+    {
+      "id": "MUT-09",
+      "category": "disabled_security_header",
+      "goldenPath": "GP-13",
+      "file": "src/shared/report-sandbox.ts",
+      "description": "Weaken report CSP sandbox by adding allow-same-origin",
+      "status": "killed",
+      "durationMs": 7036
+    },
+    {
+      "id": "MUT-10",
+      "category": "disabled_webhook_verification",
+      "goldenPath": "GP-06",
+      "file": "src/server/billing/svix.ts",
+      "description": "Bypass Svix timestamp tolerance check allowing old webhook replays",
+      "status": "killed",
+      "durationMs": 6950
+    },
+    {
+      "id": "MUT-11",
+      "category": "disabled_authorization_check",
+      "goldenPath": "GP-02",
+      "file": "src/server/auth/org-gate.ts",
+      "description": "Disable requireOrgPermission authorization throw",
+      "status": "killed",
+      "durationMs": 6411
+    },
+    {
+      "id": "MUT-12",
+      "category": "disabled_idempotency_or_retry_guard",
+      "goldenPath": "GP-10",
+      "file": "src/server/features/growth/repositories/GrowthJobRepository.ts",
+      "description": "Re-introduce exhausted audit_followup queued row infinite loop",
+      "status": "killed",
+      "durationMs": 7976
+    }
+  ]
+}

@@ -1,6 +1,6 @@
 import { env, waitUntil } from "cloudflare:workers";
 import { parseCookies } from "better-auth/cookies";
-import { TIERS } from "@/client/features/billing/subscribe-tiers";
+import { TIERS } from "@/shared/subscribe-tiers"; // playbook-seam
 import { captureServerError } from "@/server/lib/posthog";
 import { requestPrivacyChoices } from "@/shared/privacy-choices";
 

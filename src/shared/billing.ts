@@ -75,6 +75,9 @@ export const AUTUMN_SEO_DATA_TOPUP_BALANCE_FEATURE_ID = "topup_credits";
 export const AUTUMN_SEO_DATA_CREDITS_PER_USD = 1000;
 const SEO_DATA_COST_MARKUP = 1.28;
 export const LOW_CREDITS_THRESHOLD_USD = 0.25;
+// Standard short-lived provider hold TTL (30 min). Shared by Autumn hold
+// creation (subscription.ts) and stale-row expiration (spendReconcile.ts).
+export const STANDARD_HOLD_TTL_MS = 30 * 60_000; // playbook-seam
 
 // Auto-reload: Autumn buys top-up credits with the saved card whenever the
 // top-up balance is at or below the threshold, and a monthly budget caps
@@ -167,11 +170,13 @@ export function applyBillingMarkupUsd(rawUsd: number): number {
 
 /**
  * Credits charged for one raw provider (DataForSEO) USD cost: marked-up,
- * rounded, then ceiled per call. This is the single charging formula, so a
+ * rounded to 1e-5 USD (hundredths of a credit), then ceiled per call using
+ * exact integer division so IEEE-754 float noise (e.g. `2.007 * 1000`) never
+ * adds a spurious +1 credit. This is the single charging formula, so a
  * pre-call estimate and the post-call deduction cannot drift apart.
  */
 export function creditsForProviderUsd(rawUsd: number): number {
-  return Math.ceil(
-    applyBillingMarkupUsd(rawUsd) * AUTUMN_SEO_DATA_CREDITS_PER_USD,
-  );
+  if (!Number.isFinite(rawUsd) || rawUsd <= 0) return 0; // playbook-seam
+  const hundredthsOfCredit = Math.round(rawUsd * SEO_DATA_COST_MARKUP * 100000); // playbook-seam
+  return Math.ceil(hundredthsOfCredit / 100); // playbook-seam
 }

@@ -24,6 +24,8 @@
     "src/db/pg/schema.ts",
     // Standalone CLI/dev scripts, invoked via package.json scripts
     "scripts/**",
+    "verification/*.ts",
+    "verification/mutation/*.ts",
     "tests/*.e2e.ts", // playbook-seam: growth E2E spec, run by tests/playwright.growth.config.ts
     "tests/playwright.growth.config.ts", // invoked by the growth E2E workflow
     "trigger.config.ts", // playbook-seam: Trigger.dev config, read by its CLI (RFC-0008)

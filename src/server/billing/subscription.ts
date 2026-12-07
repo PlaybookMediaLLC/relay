@@ -5,12 +5,16 @@ import {
   AUTUMN_PAID_PLAN_FEATURE_ID,
   AUTUMN_SEO_DATA_BALANCE_FEATURE_ID,
   AUTUMN_SEO_DATA_TOPUP_BALANCE_FEATURE_ID,
+  STANDARD_HOLD_TTL_MS as HOLD_TTL_MS, // playbook-seam
   applyBillingMarkupUsd,
   creditsForProviderUsd,
 } from "@/shared/billing";
 import type { CreditFeature } from "@/shared/billing-credit-features";
 import { autumn, AUTUMN_TRACK_RETRY_OPTIONS } from "@/server/billing/autumn";
-import { errorBodyIncludes } from "@/server/billing/autumnErrors";
+import {
+  assertAutumnCustomerPresent,
+  errorBodyIncludes,
+} from "@/server/billing/autumnErrors"; // playbook-seam
 import { untilAutumnAnswers } from "@/server/billing/autumnOutage";
 import { captureServerEvent } from "@/server/lib/posthog";
 import { runAfterResponse } from "@/server/lib/background";
@@ -256,10 +260,14 @@ export async function checkUsageCreditsDepleted(
   // No try/catch: if this second read fails while the first said depleted,
   // the whole gate errors rather than guessing — the turn fails generically
   // and retryably instead of refusing with a possibly-false paywall.
-  const full = await autumn.customers.getOrCreate({
-    customerId: customer.organizationId,
-    email: customer.userEmail,
-  });
+  const full = assertAutumnCustomerPresent(
+    await autumn.customers.getOrCreate({
+      customerId: customer.organizationId,
+      email: customer.userEmail,
+    }),
+    customer.organizationId,
+    "credits-gate",
+  ); // playbook-seam
   const confirmed = {
     monthlyRemaining:
       full.balances[AUTUMN_SEO_DATA_BALANCE_FEATURE_ID]?.remaining ?? 0,
@@ -296,9 +304,8 @@ export async function checkUsageCreditsDepleted(
   return { ...notDepleted, depleted: true };
 }
 
-// A hold outlives the provider call it covers; an orphaned hold (isolate
-// death between check and finalize) releases at this TTL with no deduction.
-const HOLD_TTL_MS = 30 * 60_000;
+// HOLD_TTL_MS is imported from spendLedger.ts so hold creation and
+// reconciliation share one canonical TTL.
 
 export type UsageCreditFeatureId =
   | typeof AUTUMN_SEO_DATA_BALANCE_FEATURE_ID

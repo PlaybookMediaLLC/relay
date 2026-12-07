@@ -1,6 +1,7 @@
 import type { EnsuredUserContext } from "@/middleware/ensure-user/types";
 import { requireOrgPermission } from "@/server/auth/org-gate";
 import { autumn, AUTUMN_TRACK_RETRY_OPTIONS } from "@/server/billing/autumn";
+import { assertAutumnCustomerPresent } from "@/server/billing/autumnErrors"; // playbook-seam
 import { isNoAnswerError } from "@/server/billing/autumnOutage";
 import { AppError } from "@/server/lib/errors";
 import { captureServerError } from "@/server/lib/posthog";
@@ -38,9 +39,13 @@ const upgradeParams = (customerId: string, planId: CheckoutPlanId) => ({
 
 async function requireUpgrade(caller: BillingCaller, planId: CheckoutPlanId) {
   requireOrgPermission(caller, { billing: ["manage"] });
-  const customer = await autumn.customers.get({
-    customerId: caller.organizationId,
-  });
+  const customer = assertAutumnCustomerPresent(
+    await autumn.customers.get({
+      customerId: caller.organizationId,
+    }),
+    caller.organizationId,
+    "plan-upgrade",
+  ); // playbook-seam
   const currentPlanId =
     customer.flags[AUTUMN_PAID_PLAN_FEATURE_ID]?.planId ?? null;
   if (!canUpgradePlan(currentPlanId, planId)) {

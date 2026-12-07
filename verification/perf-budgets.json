@@ -1,0 +1,75 @@
+{
+  "schemaVersion": 1,
+  "budgets": [
+    {
+      "id": "PERF-01",
+      "name": "Credit billing calculation throughput (10,000 calls)",
+      "goldenPath": "GP-07",
+      "metric": "latency_ms",
+      "maxAllowed": 250,
+      "baselineMeasured": 12,
+      "testFile": "verification/tests/performance-budgets.test.ts",
+      "notes": "creditsForProviderUsd + applyBillingMarkupUsd must stay O(1) integer math with zero allocations."
+    },
+    {
+      "id": "PERF-02",
+      "name": "Report sandbox CSP + HTML wrapping latency (200 KB report)",
+      "goldenPath": "GP-13",
+      "metric": "latency_ms",
+      "maxAllowed": 150,
+      "baselineMeasured": 8,
+      "testFile": "verification/tests/performance-budgets.test.ts",
+      "notes": "reportDocumentResponse must wrap large reports without catastrophic regex backtracking."
+    },
+    {
+      "id": "PERF-03",
+      "name": "Release gate config parse + evaluation (200 findings)",
+      "goldenPath": "GP-09",
+      "metric": "latency_ms",
+      "maxAllowed": 150,
+      "baselineMeasured": 10,
+      "testFile": "verification/tests/performance-budgets.test.ts",
+      "notes": "parseGateConfig and gateSummary must remain bounded in Worker CPU budget."
+    },
+    {
+      "id": "PERF-04",
+      "name": "ProjectRepository.listProjectsForMember query count (no N+1)",
+      "goldenPath": "GP-02",
+      "metric": "query_count",
+      "maxAllowed": 2,
+      "baselineMeasured": 1,
+      "testFile": "verification/tests/performance-budgets.test.ts",
+      "notes": "Listing picked projects for 50 assigned projects must execute a single JOIN query (never N+1)."
+    },
+    {
+      "id": "PERF-05",
+      "name": "Spend admission query count under limit",
+      "goldenPath": "GP-07",
+      "metric": "query_count",
+      "maxAllowed": 6,
+      "baselineMeasured": 4,
+      "testFile": "verification/tests/performance-budgets.test.ts",
+      "notes": "admitSpend must execute bounded SQL statements independent of historical ledger volume."
+    },
+    {
+      "id": "PERF-06",
+      "name": "Formal model checker exhaustive verification (all 8 models)",
+      "goldenPath": "GP-14",
+      "metric": "latency_ms",
+      "maxAllowed": 1000,
+      "baselineMeasured": 60,
+      "testFile": "verification/tests/performance-budgets.test.ts",
+      "notes": "Tier 0/2 formal verification must stay sub-second to keep developer feedback fast."
+    },
+    {
+      "id": "PERF-07",
+      "name": "Eager Worker startup bundle denylist guard",
+      "goldenPath": "GP-14",
+      "metric": "bytes",
+      "maxAllowed": 1,
+      "baselineMeasured": 0,
+      "testFile": "verification/tests/performance-budgets.test.ts",
+      "notes": "Zero denylisted heavy SDKs (autumn-js, dataforseo-client, @openrouter) in eager Worker bundle; enforced by vite-plugin-lean-worker-bundle.ts."
+    }
+  ]
+}

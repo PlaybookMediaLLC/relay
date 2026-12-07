@@ -121,6 +121,7 @@ async function run(
   const finish = async (
     status: "succeeded" | "failed" | "skipped",
     text: string,
+    clearQueued = false,
   ) => {
     await repo.finishRun({
       projectId,
@@ -129,6 +130,7 @@ async function run(
       windowKey,
       status,
       logs,
+      clearQueued,
       ...(status === "succeeded"
         ? { summary: text }
         : status === "skipped"
@@ -214,8 +216,9 @@ async function run(
   } catch (error) {
     const message = safeError(error);
     logs.push({ at: new Date().toISOString(), level: "error", message });
-    await finish("failed", message);
-    if (input.attempt < input.maxAttempts)
+    const finalAttempt = input.attempt >= input.maxAttempts;
+    await finish("failed", message, finalAttempt);
+    if (!finalAttempt)
       return { status: 503, body: { status: "failed", summary: message } };
     // The final failure tells the project and moves to the next window.
     await notifyFailure("A scheduled job failed", message);

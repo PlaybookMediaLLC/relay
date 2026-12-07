@@ -1,9 +1,9 @@
 import { getKeywordDataProvider } from "./keyword-locations";
-import { creditsForProviderUsd } from "./billing";
+import { creditsForProviderUsd, LOCAL_VOLUME_COST_USD } from "./billing";
 import { costPerSerpRead, serpKeywordCostMultiplier } from "./rank-tracking";
 
 // Shared with the provider metering estimates; costs are raw USD before markup.
-export const GOOGLE_ADS_LIVE_TASK_USD = 0.09;
+export const GOOGLE_ADS_LIVE_TASK_USD = LOCAL_VOLUME_COST_USD;
 export const KEYWORD_SERP_INITIAL_DEPTH = 10;
 // High-priority (priority 2) organic SERP read doubles the standard-queue rate
 // (mirrors dataforseoPricing.serp.taskPost in server/lib/dataforseo/pricing.ts).

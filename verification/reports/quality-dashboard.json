@@ -1,0 +1,46 @@
+{
+  "generatedAt": "2026-12-06T23:51:31.860Z",
+  "measuredGuarantees": {
+    "registeredGoldenPaths": 14,
+    "protectedGoldenPaths": 14,
+    "missingSpecifications": 0,
+    "missingE2eCoverage": 0,
+    "registeredInvariants": 16,
+    "invariantsWithPositiveAndNegativeTests": 16,
+    "formalModelsVerified": 4,
+    "defectiveModelsDetected": 4,
+    "totalFormalStatesExplored": 1230,
+    "registeredIncidents": 9,
+    "architecturalViolations": 0,
+    "migrationFindings": 0,
+    "integrityViolations": 0,
+    "unprotectedCriticalFiles": [],
+    "perfBudgetsCount": 7,
+    "mutationSummary": {
+      "total": 12,
+      "killed": 12,
+      "survived": 0,
+      "killRatePercent": 100,
+      "minKillRatePercent": 90,
+      "passed": true
+    },
+    "impactAnalysisAccuracyCheck": {
+      "docsOnlySkipsBuild": true,
+      "sharedBillingSelectsAffectedGps": true,
+      "aiMcpSelectsWebsite": true,
+      "unknownInfraFailsClosed": true
+    }
+  },
+  "inferredCoverage": {
+    "dependencyGraphFiles": 2419,
+    "dependencyEdges": 10082
+  },
+  "unverifiedBehaviorAndLimitations": [
+    "Hosted Playwright E2E (multi-tenant Better Auth + Autumn sandbox + Postgres) runs outside local_noauth unit CI; mcp-tenant-isolation.spec.ts requires a live hosted worker.",
+    "Better Auth session.cookieCache (300s) permits a bounded 5-minute revocation window on standard web sessions (RISK-014); sensitive paths (API key creation, account deletion) already pass disableCookieCache: true.",
+    "GitHub repository-level settings (branch protection, required status checks, merge queues, admin bypass audit) live outside Git and must be configured in GitHub repository settings (see docs/maintainers/verification/VERIFICATION-PROTECTION.md).",
+    "~27 legacy SQLite test suites use private SQLite helpers rather than opportunityRepositoryTestDb.ts and do not yet execute inside postgres-tests-playbook.yml.",
+    "Visual screenshot regression baselines and full live browser axe-core runs require Playwright Chromium runtime in CI E2E jobs.",
+    "Multi-file copy_text proposal merge verification (RISK-020) and WorkspaceMergeService repointing of newer Relay org tables (RISK-015) remain explicitly tracked gaps."
+  ]
+}

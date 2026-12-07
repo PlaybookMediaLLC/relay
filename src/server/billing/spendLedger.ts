@@ -24,11 +24,12 @@ export const AI_TRACKING_LEDGER_FEATURE = "ai_tracking";
 // Loaded on first use: upstream's subscription.ts imports this module, and
 // the database modules read the Worker environment when they load.
 async function ledgerDb() {
-  const [{ db }, { spendLedger }] = await Promise.all([
+  const [{ db }, { runBatch }, { spendLedger }] = await Promise.all([
     import("@/db"),
+    import("@/db/runBatch"),
     import("@/db/schema"),
   ]);
-  return { db, spendLedger };
+  return { db, runBatch, spendLedger };
 }
 
 function logLedgerError(stage: string, error: unknown) {
@@ -46,29 +47,40 @@ export async function attachHolds(ledgerId: string, holds: Hold[]) {
   try {
     const [first, ...rest] = holds;
     if (!first) return;
-    const { db, spendLedger } = await ledgerDb();
-    await db
-      .update(spendLedger)
-      .set({
-        holdLockId: first.lockId,
-        estimatedCredits: first.estimatedCredits,
-      })
-      .where(eq(spendLedger.id, ledgerId));
-    if (!rest.length) return;
+    const { db, runBatch, spendLedger } = await ledgerDb();
+    if (!rest.length) {
+      await db
+        .update(spendLedger)
+        .set({
+          holdLockId: first.lockId,
+          estimatedCredits: first.estimatedCredits,
+        })
+        .where(eq(spendLedger.id, ledgerId));
+      return;
+    }
     const [row] = await db
       .select()
       .from(spendLedger)
       .where(eq(spendLedger.id, ledgerId));
     if (!row) return;
-    await db.insert(spendLedger).values(
-      rest.map((hold, index) => ({
-        ...row,
-        id: crypto.randomUUID(),
-        idempotencyKey: `${row.idempotencyKey}:${index + 1}`,
-        holdLockId: hold.lockId,
-        estimatedCredits: hold.estimatedCredits,
-      })),
-    );
+    await runBatch((tx) => [
+      tx
+        .update(spendLedger)
+        .set({
+          holdLockId: first.lockId,
+          estimatedCredits: first.estimatedCredits,
+        })
+        .where(eq(spendLedger.id, ledgerId)),
+      tx.insert(spendLedger).values(
+        rest.map((hold, index) => ({
+          ...row,
+          id: crypto.randomUUID(),
+          idempotencyKey: `${row.idempotencyKey}:${index + 1}`,
+          holdLockId: hold.lockId,
+          estimatedCredits: hold.estimatedCredits,
+        })),
+      ),
+    ]);
   } catch (error) {
     logLedgerError("attach", error);
   }
