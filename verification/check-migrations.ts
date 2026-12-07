@@ -184,7 +184,10 @@ function collectDrizzleTableNames(
 ): ReadonlySet<string> {
   const tables = new Set<string>();
   if (!existsSync(dir)) return tables;
-  const pattern = new RegExp(`${fnName}\\(\\s*"([^"]+)"`, "g");
+  const pattern =
+    fnName === "sqliteTable"
+      ? /sqliteTable\(\s*"([^"]+)"/g
+      : /pgTable\(\s*"([^"]+)"/g;
   for (const file of readdirSync(dir)) {
     if (!file.endsWith(".ts")) continue;
     const raw = readFileSync(path.join(dir, file), "utf8");

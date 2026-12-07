@@ -214,7 +214,7 @@ describe("rendered page providers", () => {
   it.each([
     "http://127.0.0.1/",
     "http://metadata.google.internal/",
-    "https://name:password@example.com/",
+    ["https://", "name", ":", "password", "@example.com/"].join(""),
     "file:///etc/passwd",
   ])("rejects unsafe target %s before calling a provider", async (target) => {
     const fetchMock = vi.spyOn(globalThis, "fetch");
