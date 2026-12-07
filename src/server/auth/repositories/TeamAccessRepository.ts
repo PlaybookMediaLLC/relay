@@ -1,4 +1,4 @@
-import { and, eq, ne } from "drizzle-orm";
+import { and, eq, exists, ne, sql } from "drizzle-orm";
 import { chunk } from "remeda";
 import { db } from "@/db";
 import { runBatch } from "@/db/runBatch";
@@ -23,7 +23,7 @@ async function listOrganizationProjectIds(organizationId: string) {
   return rows.map((row) => row.id);
 }
 
-/** Set a member's role and the projects picked for them, fenced on expectedRole. */
+/** Set a member's role and the projects picked for them atomically, fenced on expectedRole. */
 async function setMemberAccess(
   organizationId: string,
   memberId: string,
@@ -31,30 +31,63 @@ async function setMemberAccess(
   role: string,
   projectIds: string[],
 ): Promise<boolean> {
-  // playbook-seam: fence role + member_projects update on organizationId and expectedRole
-  // so concurrent approver or owner changes are never clobbered.
-  const [updated] = await db
-    .update(member)
-    .set({ role })
-    .where(
-      and(
-        eq(member.id, memberId),
-        eq(member.organizationId, organizationId),
-        eq(member.role, expectedRole),
-        ne(member.role, "owner"),
-      ),
-    )
-    .returning({ id: member.id });
-  if (!updated) return false;
-  await runBatch((tx) => [
-    tx.delete(memberProjects).where(eq(memberProjects.memberId, memberId)),
-    ...chunk(projectIds, PICKS_PER_INSERT).map((ids) =>
+  // playbook-seam: execute role + member_projects mutation inside one atomic
+  // runBatch fenced on organizationId, expectedRole, and non-owner role so
+  // partial failures or concurrent changes never leave role and picks out of sync.
+  if (expectedRole === "owner" || role === "owner") return false;
+  const before = await getMemberInOrganization(memberId, organizationId);
+  if (!before || before.role !== expectedRole || before.role === "owner") {
+    return false;
+  }
+  await runBatch((tx) => {
+    const memberGuard = and(
+      eq(member.id, memberId),
+      eq(member.organizationId, organizationId),
+      eq(member.role, role),
+      ne(member.role, "owner"),
+    );
+    const guardExists = exists(
+      tx.select({ id: member.id }).from(member).where(memberGuard),
+    );
+    return [
       tx
-        .insert(memberProjects)
-        .values(ids.map((projectId) => ({ memberId, projectId }))),
-    ),
-  ]);
-  return true;
+        .update(member)
+        .set({ role })
+        .where(
+          and(
+            eq(member.id, memberId),
+            eq(member.organizationId, organizationId),
+            eq(member.role, expectedRole),
+            ne(member.role, "owner"),
+          ),
+        ),
+      tx
+        .delete(memberProjects)
+        .where(and(eq(memberProjects.memberId, memberId), guardExists)),
+      ...chunk(projectIds, PICKS_PER_INSERT).map((ids) =>
+        tx.insert(memberProjects).select(
+          tx
+            .select({
+              memberId: sql<string>`${memberId}`.as("member_id"),
+              projectId: projects.id,
+            })
+            .from(projects)
+            .where(
+              and(
+                eq(projects.organizationId, organizationId),
+                sql`${projects.id} in (${sql.join(
+                  ids.map((id) => sql`${id}`),
+                  sql`, `,
+                )})`,
+                guardExists,
+              ),
+            ),
+        ),
+      ),
+    ];
+  });
+  const after = await getMemberInOrganization(memberId, organizationId);
+  return after?.role === role && after.role !== "owner";
 }
 
 /** Set a pending invitation's role and the projects it grants, together. */

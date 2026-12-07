@@ -1,3 +1,4 @@
+import { hexBytes } from "@/server/lib/cryptoHex";
 import { getOptionalEnvValue } from "@/server/lib/runtime-env";
 import { readRequestText } from "@/server/lib/request-body";
 
@@ -18,12 +19,6 @@ export async function growthJobsMode(): Promise<"trigger" | "cron" | "off"> {
   if (!(await getOptionalEnvValue("GROWTH_JOBS_SECRET"))) return "cron";
   if (mode) return mode === "trigger" ? "trigger" : "cron";
   return (await getOptionalEnvValue("TRIGGER_SECRET_KEY")) ? "trigger" : "cron";
-}
-
-function hexBytes(hex: string) {
-  return Uint8Array.from(hex.match(/../g) ?? [], (pair) =>
-    Number.parseInt(pair, 16),
-  );
 }
 
 async function signatureMatches(secret: string, data: string, hex: string) {

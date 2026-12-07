@@ -271,3 +271,83 @@ If we do hard-fork:
 - Rename the code properly and remove the build-time "OpenSEO → Relay" rewrite.
 - Delete features we don't sell.
 - Keep watching upstream for security fixes to cherry-pick.
+
+## Mandatory Golden Path Protection and Regression Verification
+
+Every code change in Relay is governed by an executable golden-path protection, formal verification, and regression-prevention system. Code is **not** complete merely because it compiles or a narrow unit test passes.
+
+### Canonical executable sources of truth
+
+- **Golden path registry**: `verification/golden-paths.json` (validated by `pnpm verify:registry`)
+- **Business invariant registry**: `verification/invariants.json`
+- **Formal behavioral specifications & mappings**: `verification/formal/*.tla`, `verification/formal/*.cfg`, `verification/formal/ASSUMPTIONS.md`, `verification/spec-mappings.json` (checked by `pnpm verify:formal`)
+- **Core architectural ADRs**: `docs/maintainers/adrs/README.md` (`ADR-001` through `ADR-013`)
+- **Architectural enforcement**: `verification/enforce-architecture.ts` (`pnpm verify:arch`) and `.oxlintrc.json`
+- **Migration safety checks**: `verification/check-migrations.ts` (`pnpm verify:migrations`)
+- **Change-impact analysis**: `verification/impact-analysis.ts` (`pnpm verify:impact`)
+- **Incident regression registry**: `verification/incidents.json` (`docs/maintainers/verification/INCIDENT-REGRESSION-WORKFLOW.md`)
+- **Mutation testing & quality posture**: `verification/mutation/` (`pnpm verify:mutation`) and `docs/maintainers/verification/QUALITY-DASHBOARD.md` (`pnpm verify:dashboard`)
+- **Verification integrity & AGENTS.md preservation**: `verification/verify-integrity.ts` (`pnpm verify:integrity`)
+
+### Mandatory pre-implementation workflow
+
+Before modifying application code, every coding agent MUST:
+
+1. Read this `AGENTS.md` and any directory-specific instructions.
+2. Consult `verification/golden-paths.json` to identify affected golden paths (including indirect/transitive dependencies via `pnpm verify:impact`).
+3. Read the applicable architectural ADRs in `docs/maintainers/adrs/`.
+4. Identify the business invariants in `verification/invariants.json` that must remain true.
+5. Inspect existing formal specifications (`verification/formal/`), incident regressions (`verification/incidents.json`), and regression tests for the affected paths.
+6. Determine the required verification tier and test suites for the change.
+7. Identify whether the change introduces a new critical path or modifies an existing golden path.
+
+### Mandatory implementation requirements
+
+During implementation, every coding agent MUST:
+
+- Preserve all applicable business invariants at server, transaction, and database boundaries.
+- Reuse canonical implementations (`ADR-001`) instead of introducing duplicate business logic, authorization checks, calculations, or helpers.
+- Maintain strict layer and module boundaries (`ADR-002`, `ADR-006`, `ADR-007`).
+- Update formal specifications (`verification/formal/`) and conformance tests whenever protected state-machine behavior intentionally changes (`ADR-005`).
+- Add permanent failing-before-fix regression tests for every confirmed defect and register them in `verification/incidents.json` (`ADR-011`).
+- Add positive, negative, boundary, concurrency, and failure-case tests where appropriate.
+- Register every newly introduced critical server function, API route, Workflow, billing module, or auth module in `verification/golden-paths.json` (`ADR-004`).
+- Investigate and fix the root cause of verification failures rather than working around them.
+
+### Mandatory post-implementation workflow
+
+Before declaring any task complete, every coding agent MUST:
+
+1. Run change-impact analysis (`pnpm verify:impact`).
+2. Run all required verification gates: `pnpm verify:all` (`verify:registry`, `verify:arch`, `verify:formal`, `verify:migrations`, `verify:integrity`), `pnpm ci:check`, affected Vitest suites (including `verification/tests/`), and applicable Playwright E2E suites.
+3. For changes touching critical business logic, auth, billing, or state machines, run `pnpm verify:mutation` against the affected targets and verify no regression below baseline.
+4. Confirm existing protected behavior remains intact and new behavior has positive and negative test coverage.
+5. Inspect the final `git diff` for unintended edits and confirm no verification mechanism or `AGENTS.md` instruction has been weakened.
+6. Report concrete execution evidence (commands run, pass/fail outcomes, and any checks that could not be run with the exact reason and remaining limitations).
+
+### Prohibited agent behavior
+
+Agents MUST NOT:
+
+- Skip required verification or claim verification succeeded without execution evidence.
+- Delete tests, add `.skip` / `.only` / `it.todo`, strip assertions, or replace meaningful tests with superficial render-only checks.
+- Modify snapshots solely to suppress failures or lower coverage, mutation, or performance baselines without explicit `CODEOWNERS` authorization.
+- Disable lint rules, add `@ts-ignore` / `@ts-nocheck`, or add lint-disable comments without a documented invariant after `--`.
+- Remove golden paths, invariants, incident regressions, or CI enforcement steps, or introduce bypass flags.
+- Alter, shorten, reorganize, or delete pre-existing `AGENTS.md` instructions or weaken this mandatory verification section.
+
+### Protected verification files
+
+The following verification control-plane files are protected by `pnpm verify:integrity` and `.github/CODEOWNERS` and require explicit maintainer review for any weakening or policy change:
+
+- `AGENTS.md`
+- `verification/**`
+- `docs/maintainers/adrs/**`
+- `docs/maintainers/verification/**`
+- `.oxlintrc.json`, `knip.jsonc`, `scripts/ci-affected.mjs`, `.github/workflows/**`, `.github/CODEOWNERS`
+
+### Handling regressions, architectural violations, and new features
+
+- **Confirmed defect / regression**: Follow `docs/maintainers/verification/INCIDENT-REGRESSION-WORKFLOW.md` (reproduce → failing test → fix → sibling audit → register in `verification/incidents.json`).
+- **Architectural violation**: Fix the root violation per the ADR cited by `pnpm verify:arch`; if an intentional architectural exception is required, update the ADR and obtain explicit `CODEOWNERS` approval.
+- **New critical feature**: Complete `docs/maintainers/verification/NEW-FEATURE-CHECKLIST.md` and register the feature in `verification/golden-paths.json` and `verification/invariants.json` before declaring the feature done.

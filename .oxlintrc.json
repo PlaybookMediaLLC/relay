@@ -85,6 +85,10 @@
               "**/vendor/elmo/**"
             ],
             "message": "Do not import Elmo runtime modules from vendor/elmo into Relay. Elmo is a separately deployed Node + Postgres evidence service consumed over its read-only REST API (see docs/maintainers/ELMO-EVIDENCE-INTEGRATION.md)."
+          },
+          {
+            "group": ["web/*", "web/**", "**/web/src", "**/web/src/**"],
+            "message": "ADR-002: src/ MUST NEVER import from the separate web/ workspace. Move shared pure modules into src/shared/."
           }
         ]
       }
@@ -96,6 +100,62 @@
       "files": ["**/*.test.ts", "**/*.test.tsx", "**/*.spec.ts", "tests/**"],
       "rules": {
         "typescript/no-non-null-assertion": "off"
+      }
+    },
+    {
+      "files": ["src/shared/**"],
+      "rules": {
+        "eslint/no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "@/db",
+                  "@/db/*",
+                  "@/server",
+                  "@/server/*",
+                  "@/serverFunctions",
+                  "@/serverFunctions/*",
+                  "@/client",
+                  "@/client/*"
+                ],
+                "message": "ADR-002: src/shared/ must stay pure (schemas, constants, pure logic only). NEVER import @/db, @/server, @/serverFunctions, or @/client."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["src/server/**"],
+      "rules": {
+        "eslint/no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": ["@/client", "@/client/*"],
+                "message": "ADR-002: src/server/ must not import from @/client/. Extract shared pure helpers to src/shared/."
+              },
+              {
+                "group": ["@/db/d1", "@/db/d1/*", "@/db/pg", "@/db/pg/*"],
+                "message": "Import the provider-aware `db` from \"@/db\", tables from \"@/db/schema\", and batched writes via \"@/db/runBatch\"."
+              },
+              {
+                "group": [
+                  "vendor/elmo",
+                  "vendor/elmo/*",
+                  "vendor/elmo/**",
+                  "**/vendor/elmo",
+                  "**/vendor/elmo/*",
+                  "**/vendor/elmo/**"
+                ],
+                "message": "Do not import Elmo runtime modules from vendor/elmo into Relay."
+              }
+            ]
+          }
+        ]
       }
     },
     {

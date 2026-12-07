@@ -1,0 +1,29 @@
+# Formal Verification Bounds, Assumptions & Limitations
+
+Proving properties of a bounded formal model does **not** by itself prove that the TypeScript implementation conforms to that model. Relay pairs exhaustive bounded model checking (`verification/formal/*.tla` + `verification/formal/model-checker.ts`) with implementation-level conformance tests (`verification/tests/formal-conformance.test.ts`) that capture real database/service transitions and check them against the modeled transition relation.
+
+## 1. Model Bounds
+
+| Model                  | Bounded Parameters                                                                                                                            | What Is Exhaustively Checked                                                                                                                                                                                                                                                                                                         |
+| ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `SpendLedger`          | `Requests = {r1, r2}`, `MonthlyLimit = 100`, `EstimateCost = 60`, `MaxAttempts = 3` (prod uses `10`)                                          | All interleaved admissions, refusals, releases, settlements, settlement failures, reconciliation retries, and duplicate replays. Proves `TotalCommitted <= MonthlyLimit`, `chargedCount <= 1`, `actual > 0` for `"settled"`, and `0` committed for `"refused"`/`"released"`.                                                         |
+| `OpportunityLifecycle` | Single opportunity + single active execution instance                                                                                         | All paths across detection, review, evidence expiry, approval, rejection, monotonic PR checkpoints, execution failure + recovery, PR merge, deployment confirmation, measurement, completion, and post-measurement revert. Proves approval prerequisites, merged-PR prerequisite for deployment/revert, and checkpoint monotonicity. |
+| `TenantAuthz`          | 2 organizations (`orgA`, `orgB`), 3 projects (`pA1`, `pA2`, `pB1`), 5 roles (`owner`, `admin`, `admin,approver`, `member`, `member,approver`) | All interleavings of project access, atomic role+picks updates, project archiving, and live membership revocation. Proves zero cross-tenant access, zero revoked access, picked-project isolation, archived-project isolation, and >= 1 active project invariant.                                                                    |
+| `WorkflowExecution`    | `Runs = {run1, run2}` for a single config/tracker, up to 2 pingbacks per run                                                                  | Concurrent start races, paid-step single execution, duplicate/out-of-order pingbacks, reconciler vs completion races, and guarded late writes. Proves `Cardinality(ActiveRuns) <= 1` and `paidStepExecutions <= 1`.                                                                                                                  |
+
+## 2. Explicit Assumptions
+
+1. **Database Transaction Serialization**: `SpendLedger` assumes `spendAdmission.ts` serializes concurrent org admissions via Postgres row locks (`UPDATE spend_limits` inside `runBatch`) or D1's single-threaded batch execution. Validated empirically on SQLite in `src/server/billing/spendAdmission.test.ts` and `verification/tests/concurrency-resilience.test.ts`.
+2. **Estimate Bound**: `SpendLedger` models `actual <= EstimateCost` for the `WithinMonthlyLimit` invariant. In production, a provider call can occasionally overshoot its pre-call estimate (`[billing] estimate undershoot` in `spendLedger.ts`); when that happens, actual spend is still recorded accurately and subsequent admissions are blocked.
+3. **External Idempotency Window**: `SpendLedger` models `NoDoubleCharge` assuming Autumn `balances.finalize` settles a `lockId` at most once. As documented in `spendReconcile.ts`, a crash specifically between an _expired-hold_ fallback `autumn.track()` call and the subsequent `UPDATE spend_ledger` cannot be deduplicated by Autumn because `track()` currently has no idempotency key.
+4. **Live Membership Check**: `TenantAuthz` models immediate revocation on live DB membership checks (true for MCP API keys, MCP OAuth requests, and `disableCookieCache: true` paths). Standard hosted web sessions using Better Auth's 5-minute `cookieCache` have an explicit 300-second revocation window (`RISK-014`).
+5. **Single-File vs Multi-File Merge Verification**: `OpportunityLifecycle` models PR merge verification as a single boolean `prMerged`. For multi-file `copy_text` proposals (`RISK-020`), `experimentPullStatus.ts` currently verifies only the primary `filePath` blob SHA and not auxiliary `proposal_text_edits` files.
+
+## 3. Expected Defective Counterexamples (CI-Enforced)
+
+Every specification ships with a deliberately defective configuration that MUST fail model checking with a specific counterexample trace:
+
+- `SpendLedger_BuggyOvercommit.cfg`: violates `WithinMonthlyLimit` when `r1` and `r2` both admit (`60 + 60 = 120 > 100`).
+- `OpportunityLifecycle_BuggySkipReview.cfg`: violates `ApprovalRequiresReviewAndFreshness` via `Init (discovered) -> Approve`.
+- `TenantAuthz_BuggyCrossTenant.cfg`: violates `NoCrossTenantAccess` via `Init (orgA) -> AccessProject("pB1")`.
+- `WorkflowExecution_BuggyDuplicateActive.cfg`: violates `AtMostOneActiveRun` via `StartRun("run1") -> StartRun("run2")`.

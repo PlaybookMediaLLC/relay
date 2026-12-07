@@ -281,7 +281,12 @@ function revertEligible(tx: Executor, proposal: MetadataProposal) {
           and(
             eq(opportunities.projectId, proposal.projectId),
             eq(opportunities.id, proposal.opportunityId),
-            inArray(opportunities.status, ["in_progress", "implemented"]),
+            inArray(opportunities.status, [
+              "in_progress",
+              "implemented",
+              "measuring",
+              "completed",
+            ]),
             eq(opportunities.version, proposal.opportunityVersion),
             eq(opportunities.evidenceRunId, proposal.evidenceRunId),
           ),

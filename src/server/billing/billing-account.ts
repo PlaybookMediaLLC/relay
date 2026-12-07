@@ -7,13 +7,13 @@ import {
   type PlanStatus,
 } from "@/shared/billing";
 import { autumn } from "@/server/billing/autumn";
+import { assertAutumnCustomerPresent } from "@/server/billing/autumnErrors"; // playbook-seam
 import {
   primesAutoReloadOnEnable,
   readAutoReload,
   type AutoReloadStatus,
 } from "@/server/billing/auto-reload-status";
 import type { BillingCustomerContext } from "@/server/billing/subscription";
-import { AppError } from "@/server/lib/errors";
 
 /** The organization's plan and credits, as the billing screens show them. */
 type BillingAccount = {
@@ -48,24 +48,15 @@ export async function getOrganizationBillingAccount(
 ): Promise<BillingAccount> {
   // Every field read below, the auto-reload controls and the budget's spend
   // included, is on the bare customer except the plan's name.
-  const customer = await autumn.customers.getOrCreate({
-    customerId: context.organizationId,
-    email: context.userEmail,
-    expand: ["subscriptions.plan"],
-  });
-
-  // The SDK fails open on Autumn 5xx and network errors with an empty customer
-  // that has no id. Showing it would tell a paying customer they are on the
-  // free plan with $0, so surface the outage instead.
-  if (!customer.id) {
-    console.warn("billing.account: Autumn returned no customer", {
-      organizationId: context.organizationId,
-    });
-    throw new AppError(
-      "UPSTREAM_UNAVAILABLE",
-      "Autumn returned no billing customer",
-    );
-  }
+  const customer = assertAutumnCustomerPresent(
+    await autumn.customers.getOrCreate({
+      customerId: context.organizationId,
+      email: context.userEmail,
+      expand: ["subscriptions.plan"],
+    }),
+    context.organizationId,
+    "account",
+  ); // playbook-seam
 
   const paidFlag = customer.flags[AUTUMN_PAID_PLAN_FEATURE_ID];
   const paidSubscription = customer.subscriptions.find(

@@ -3,7 +3,10 @@ import { db } from "@/db";
 import { spendLedger } from "@/db/schema";
 import { isHostedServerAuthMode } from "@/server/lib/runtime-env";
 import type { CreditFeature } from "@/shared/billing-credit-features";
-import { AUTUMN_SEO_DATA_BALANCE_FEATURE_ID } from "@/shared/billing";
+import {
+  AUTUMN_SEO_DATA_BALANCE_FEATURE_ID,
+  STANDARD_HOLD_TTL_MS as HOLD_TTL_MS,
+} from "@/shared/billing";
 import { AI_TRACKING_HOLD_TTL_MS } from "@/server/lib/dataforseo/ai-tracking-billing";
 import {
   AI_TRACKING_LEDGER_FEATURE,
@@ -17,7 +20,6 @@ import {
 
 // RFC-0009 5.4, debt 2: charges whose finalize failed, retried every 15
 // minutes by the Trigger.dev task `spend-reconcile`.
-const HOLD_MS = 30 * 60_000; // HOLD_TTL_MS in subscription.ts
 const GRACE_MS = 5 * 60_000;
 const MAX_ATTEMPTS = 10;
 const BATCH = 100;
@@ -45,7 +47,7 @@ const holdMsOf = (row: Pick<Row, "provider" | "feature">) =>
     ? RENDERING_HOLD_TTL_MS
     : row.feature === AI_TRACKING_LEDGER_FEATURE
       ? AI_TRACKING_HOLD_TTL_MS
-      : HOLD_MS;
+      : HOLD_TTL_MS;
 const LONG_HOLD_MS = Math.max(RENDERING_HOLD_TTL_MS, AI_TRACKING_HOLD_TTL_MS);
 
 /**
@@ -117,7 +119,7 @@ export async function reconcileSpend(now = new Date()) {
                 isNull(spendLedger.feature),
                 ne(spendLedger.feature, AI_TRACKING_LEDGER_FEATURE),
               ),
-              lt(spendLedger.createdAt, staleSince(HOLD_MS)),
+              lt(spendLedger.createdAt, staleSince(HOLD_TTL_MS)),
             ),
             lt(spendLedger.createdAt, staleSince(LONG_HOLD_MS)),
           ),
@@ -165,15 +167,18 @@ export async function reconcileSpend(now = new Date()) {
         if (!claimed) return;
         try {
           await charge(row, now);
+          const nextStatus =
+            (row.actualCredits ?? 0) > 0 ? "settled" : "released";
           await db
             .update(spendLedger)
             .set({
-              status: "settled",
+              status: nextStatus,
               lastError: null,
               settledAt: now.toISOString(),
             })
             .where(eq(spendLedger.id, row.id));
-          counts.settled++;
+          if (nextStatus === "settled") counts.settled++;
+          else counts.released++;
         } catch (error) {
           await db
             .update(spendLedger)

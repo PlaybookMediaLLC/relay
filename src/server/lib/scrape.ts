@@ -122,13 +122,17 @@ function parseSitemapUrls(xml: string, origin: string): string[] {
   const regex = /<loc>\s*([^<\s]+)\s*<\/loc>/gi;
   let match: RegExpExecArray | null;
   while ((match = regex.exec(xml)) !== null) {
-    let resolved: string;
+    let parsed: URL;
     try {
-      resolved = new URL(match[1], origin).toString();
+      parsed = new URL(match[1], origin);
     } catch {
       continue;
     }
-    if (resolved.startsWith(origin) && !resolved.endsWith(".xml")) {
+    const resolved = parsed.toString();
+    if (
+      parsed.origin === origin && // playbook-seam: exact origin match prevents prefix confusion (example.com.evil.com)
+      !parsed.pathname.endsWith(".xml")
+    ) {
       urls.push(resolved);
     }
   }

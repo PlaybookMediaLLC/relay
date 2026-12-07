@@ -76,15 +76,37 @@ export function withApproverRole(role: string, approve: boolean): string {
   return (approve ? [...others, "approver"] : others).join(",") || "member";
 }
 
-// better-auth stores multiple roles as one comma-separated string and ORs
-// permission checks across them; mirror that here. Unknown role names fail
-// closed.
+// better-auth stores multiple roles as one comma-separated string and unions
+// permissions across them; mirror that here. Unknown role names fail closed.
 export function hasOrgPermission(
   role: string,
   permissions: OrgPermissionRequest,
 ): boolean {
-  return role.split(",").some((name) => {
-    const candidate = roleByName.get(name.trim());
-    return candidate ? candidate.authorize(permissions).success : false;
-  });
+  const roles = roleNames(role)
+    .map((name) => roleByName.get(name))
+    .filter((candidate): candidate is NonNullable<typeof candidate> =>
+      Boolean(candidate),
+    );
+  if (roles.length === 0) return false; // playbook-seam
+  const entries: Array<[string, readonly string[]]> = [];
+  for (const [resource, actions] of Object.entries(permissions)) {
+    if (Array.isArray(actions) && actions.length > 0) {
+      entries.push([resource, actions]);
+    }
+  }
+  if (entries.length === 0) {
+    return roles.some((candidate) => candidate.authorize(permissions).success);
+  }
+  // playbook-seam: check every requested resource/action against the union of
+  // composite roles so multi-resource checks on "admin,approver" succeed.
+  return entries.every(([resource, actions]) =>
+    actions.every((action) =>
+      roles.some(
+        (candidate) =>
+          candidate.authorize({
+            [resource]: [action],
+          } as OrgPermissionRequest).success,
+      ),
+    ),
+  );
 }

@@ -272,6 +272,9 @@ async function restoreProject(projectId: string, organizationId: string) {
 }
 
 async function archiveProject(projectId: string, organizationId: string) {
+  // playbook-seam: enforce the "at least one active project" invariant
+  // atomically inside the UPDATE WHERE clause so concurrent archive requests
+  // on a 2-project org cannot both succeed (ADR-008 / INV-04).
   const [row] = await db
     .update(projects)
     .set({ archivedAt: sql`(current_timestamp)` })
@@ -280,11 +283,16 @@ async function archiveProject(projectId: string, organizationId: string) {
         eq(projects.id, projectId),
         eq(projects.organizationId, organizationId),
         isNull(projects.archivedAt),
+        sql`exists (select 1 from ${projects} other where other.organization_id = ${organizationId} and other.archived_at is null and other.id <> ${projectId})`,
       ),
     )
     .returning({ id: projects.id });
 
   if (!row) {
+    const existing = await getProjectForOrganization(projectId, organizationId);
+    if (existing) {
+      throw new AppError("CONFLICT", "You can't archive your only project.");
+    }
     throw new AppError("NOT_FOUND");
   }
 }

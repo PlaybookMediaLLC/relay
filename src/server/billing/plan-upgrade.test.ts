@@ -40,6 +40,7 @@ const oldRefill = Date.now() + 15 * day;
 const newRefill = Date.now() + 30 * day;
 
 const customerOn = (planId: string, { pastDue = false } = {}) => ({
+  id: "org_1",
   flags: { [AUTUMN_PAID_PLAN_FEATURE_ID]: { planId } },
   subscriptions: [{ planId, pastDue }],
   balances: { [AUTUMN_SEO_DATA_BALANCE_FEATURE_ID]: { remaining: 7500 } },

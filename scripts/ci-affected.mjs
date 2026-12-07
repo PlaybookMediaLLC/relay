@@ -47,6 +47,7 @@ const WEBSITE = [
   /^web\//,
   /^content\//,
   /^src\/shared\//,
+  /^src\/client\/features\/ai-mcp\//,
   /^\.github\/workflows\/ci\.yml$/,
 ];
 

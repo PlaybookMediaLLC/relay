@@ -1,9 +1,15 @@
-# Request explicit maintainer review for review-control changes.
+# Request explicit maintainer review for review-control and verification changes.
 /.github/ @bensenescu
 /AGENTS.md @bensenescu
 /.claude/CLAUDE.md @bensenescu
 /.agents/skills/ @bensenescu
 /docs/maintainers/review-guidelines.md @bensenescu
+/docs/maintainers/adrs/ @bensenescu
+/docs/maintainers/verification/ @bensenescu
+/verification/ @bensenescu
+/.oxlintrc.json @bensenescu
+/knip.jsonc @bensenescu
+/scripts/ci-affected.mjs @bensenescu
 
 # Plugin distribution — these files define the MCP endpoint and skills
 # every plugin installer connects to; a silent change here ships to all

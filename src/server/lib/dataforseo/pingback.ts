@@ -1,3 +1,4 @@
+import { hexBytes } from "@/server/lib/cryptoHex"; // playbook-seam
 import { getOptionalEnvValue } from "@/server/lib/runtime-env";
 
 const encoder = new TextEncoder();
@@ -22,12 +23,6 @@ async function sign(secret: string, data: string): Promise<string> {
   return Array.from(new Uint8Array(digest), (byte) =>
     byte.toString(16).padStart(2, "0"),
   ).join("");
-}
-
-function hexBytes(hex: string) {
-  return Uint8Array.from(hex.match(/../g) ?? [], (pair) =>
-    Number.parseInt(pair, 16),
-  );
 }
 
 export type DataforseoPingbackKind = "rank-check" | "ai-visibility";

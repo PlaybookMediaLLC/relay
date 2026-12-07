@@ -35,7 +35,7 @@ import { normalizeAndValidateStartUrl } from "@/server/lib/audit/url-policy";
 import { reconcileRunningAudit } from "@/server/features/audit/services/auditReconciler";
 import { isHostedServerAuthMode } from "@/server/lib/runtime-env";
 import { saveAccessibilityTargets } from "@/server/features/accessibility/accessibilityTargets"; // playbook-seam
-import { startWorkflow } from "@/server/lib/startWorkflow";
+import { isWorkflowActive, startWorkflow } from "@/server/lib/startWorkflow"; // playbook-seam
 import { findExcludingPath } from "@/shared/audit-exclude-paths";
 
 // Free accounts keep bounded audit capacity; rendering reserves usage credits.
@@ -272,11 +272,7 @@ async function remove(auditId: string, projectId: string) {
       // race shouldn't block deletion — re-check the live status and only fail
       // if the workflow is genuinely still running.
       const status = await instance?.status().catch(() => null);
-      const stillRunning =
-        status != null &&
-        ["queued", "running", "paused", "waiting", "waitingForPause"].includes(
-          status.status,
-        );
+      const stillRunning = status != null && isWorkflowActive(status); // playbook-seam
       if (stillRunning) {
         console.error(`Failed to terminate audit workflow ${audit.id}:`, error);
         throw new AppError("CONFLICT", "Unable to stop the running audit.");
