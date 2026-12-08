@@ -174,7 +174,7 @@ describe("Formal specification verification & implementation conformance", () =>
     expect(report.ok).toBe(true);
     if (report.tlc.available) {
       expect(report.tlc.ok).toBe(true);
-      expect(report.tlc.outcomes.length).toBe(8);
+      expect(report.tlc.outcomes.length).toBe(10);
     }
 
     const spendValid = checkSpendLedgerModel(false);

@@ -154,7 +154,25 @@ export function runRealTlcVerification(rootDir: string): TlcSuiteReport {
   const outcomes: TlcModelOutcome[] = [];
   const errors: string[] = [];
 
-  for (const mapping of specMappings.mappings) {
+  const targets = [
+    ...specMappings.mappings.map((m) => ({
+      id: m.id,
+      tlaSpec: m.tlaSpec,
+      validConfig: m.validConfig,
+      defectiveConfig: m.defectiveConfig,
+      expectedDefectiveInvariant: m.expectedDefectiveInvariant,
+    })),
+    {
+      id: "SpendLedgerCrash",
+      tlaSpec: "verification/formal/SpendLedgerCrash.tla",
+      validConfig: "verification/formal/SpendLedgerCrash.cfg",
+      defectiveConfig:
+        "verification/formal/SpendLedgerCrash_BuggyDoubleTrack.cfg",
+      expectedDefectiveInvariant: "NoDoubleChargeOnCrash",
+    },
+  ];
+
+  for (const mapping of targets) {
     const tlaAbs = path.join(rootDir, mapping.tlaSpec);
     const validRes = runSingleTlc({
       jarPath,
