@@ -39,13 +39,7 @@ vi.mock("@/server/lib/audit/url-policy", () => ({
 const urlPolicy = await vi.importActual<typeof UrlPolicy>(
   "@/server/lib/audit/url-policy",
 );
-beforeAll(async () => {
-  await database.prepare();
-  if (!database.isPostgres)
-    await database.client.executeMultiple(`
-      ALTER TABLE projects ADD COLUMN domain TEXT;
-    `);
-});
+beforeAll(() => database.prepare());
 afterAll(() => database.close());
 beforeEach(() => {
   mocks.limit.mockResolvedValue({ success: true });

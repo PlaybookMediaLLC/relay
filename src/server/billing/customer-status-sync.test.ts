@@ -39,23 +39,7 @@ vi.mock("@/server/lib/posthog", () => ({
   captureServerError: mocks.captureServerError,
 }));
 
-beforeAll(async () => {
-  await database.prepare();
-  if (!database.isPostgres) {
-    await database.client.execute(`
-      CREATE TABLE IF NOT EXISTS billing_customer_status (
-        organization_id text PRIMARY KEY NOT NULL,
-        is_paying integer DEFAULT 0 NOT NULL,
-        paid_plan_id text,
-        paid_plan_status text,
-        customer_json text NOT NULL,
-        synced_at text NOT NULL,
-        created_at text DEFAULT (current_timestamp) NOT NULL,
-        updated_at text DEFAULT (current_timestamp) NOT NULL
-      )
-    `);
-  }
-});
+beforeAll(() => database.prepare());
 afterAll(() => database.close());
 beforeEach(() => {
   mocks.disableAutoReloadIfUnpaid.mockResolvedValue(undefined);

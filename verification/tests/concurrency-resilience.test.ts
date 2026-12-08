@@ -214,9 +214,23 @@ describe("Concurrency, atomicity & distributed resilience verification", () => {
       log: () => {},
     };
 
+    // Each job runs 3 experiments internally: if the job used Promise.all across
+    // experiments instead of sequential iteration, state.runWithLock would throw
+    // CONFLICT and increment state.lockCollisions.
     await deploymentCheckJob(baseCtx);
+    expect(state.lockCollisions).toBe(0);
+
     await measurementRefreshJob(baseCtx);
     expect(state.lockCollisions).toBe(0);
+
+    // Negative control: running two unsynchronized callers concurrently against
+    // the same project lock DOES collide, proving the lock detector is active.
+    const outcomes = await Promise.allSettled([
+      state.runWithLock("caller-1"),
+      state.runWithLock("caller-2"),
+    ]);
+    expect(outcomes.some((o) => o.status === "rejected")).toBe(true);
+    expect(state.lockCollisions).toBeGreaterThan(0);
   });
 
   it("INC-006: TeamAccessRepository.setMemberAccess updates role and picked projects atomically and rejects stale expectedRole", async () => {

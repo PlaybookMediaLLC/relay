@@ -15,19 +15,7 @@ vi.mock("cloudflare:workers", () => ({
 vi.mock("@/db", () => ({ db: database.db }));
 vi.mock("@/db/d1/client", () => ({ d1Db: database.db }));
 vi.mock("@/db/pg/client", () => ({ pgDb: database.db }));
-beforeAll(async () => {
-  await database.prepare();
-  if (!database.isPostgres)
-    // The real project lookup selects every column of the full table.
-    await database.client.executeMultiple(`
-      ALTER TABLE projects ADD COLUMN domain TEXT;
-      ALTER TABLE projects ADD COLUMN location_code INTEGER DEFAULT 2840;
-      ALTER TABLE projects ADD COLUMN language_code TEXT DEFAULT 'en';
-      ALTER TABLE projects ADD COLUMN created_at TEXT;
-      ALTER TABLE projects ADD COLUMN ai_research_keywords TEXT;
-      ALTER TABLE projects ADD COLUMN brand_name TEXT;
-    `);
-});
+beforeAll(() => database.prepare());
 afterAll(() => database.close());
 
 async function organization() {

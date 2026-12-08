@@ -60,3 +60,6 @@ dist/
 deploy/stripe-app/.build/
 # PR video evidence recordings, transcripts, captions, and traces (never commit)
 .pr-evidence/
+# StrykerJS incremental mutation testing cache & reports
+.stryker-tmp/
+reports/mutation/

@@ -1,16 +1,35 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { account } from "@/db/schema";
+import type { createSqliteProxyTestDb } from "@/db/testDb";
 import { Ga4AdminApiError, Ga4TokenError } from "@/server/lib/ga4Errors";
-import { Ga4Service } from "./Ga4Service";
+
+const ACCOUNT_DDL = `
+  CREATE TABLE account (
+    id TEXT PRIMARY KEY,
+    account_id TEXT NOT NULL,
+    provider_id TEXT NOT NULL,
+    user_id TEXT NOT NULL,
+    access_token TEXT,
+    refresh_token TEXT,
+    id_token TEXT,
+    access_token_expires_at INTEGER,
+    refresh_token_expires_at INTEGER,
+    scope TEXT,
+    password TEXT,
+    created_at INTEGER NOT NULL DEFAULT 0,
+    updated_at INTEGER NOT NULL DEFAULT 0
+  );
+`;
+
+const testDb = vi.hoisted(() => ({
+  handle: null as ReturnType<typeof createSqliteProxyTestDb> | null,
+}));
 
 const mocks = vi.hoisted(() => {
-  const state: { grants: Array<{ id: string; accountId: string }> } = {
-    grants: [],
-  };
   const listProperties = vi.fn();
   const getProperty = vi.fn();
   const getUserInfoEmail = vi.fn();
   return {
-    state,
     listProperties,
     getProperty,
     getUserInfoEmail,
@@ -19,23 +38,17 @@ const mocks = vi.hoisted(() => {
       getProperty,
       getUserInfoEmail,
     })),
-    dbSelect: vi.fn(() => ({
-      from: vi.fn(() => ({
-        where: vi.fn(() => {
-          const rows = state.grants;
-          return Object.assign(Promise.resolve(rows), {
-            limit: vi.fn().mockResolvedValue(rows),
-          });
-        }),
-      })),
-    })),
     upsert: vi.fn(),
     getByProjectId: vi.fn(),
   };
 });
 
-vi.mock("cloudflare:workers", () => ({ env: {} }));
-vi.mock("@/db", () => ({ db: { select: mocks.dbSelect } }));
+vi.mock("cloudflare:workers", () => ({ env: { DATABASE_PROVIDER: "d1" } }));
+vi.mock("@/db", async () => {
+  const { createSqliteProxyTestDb } = await import("@/db/testDb");
+  testDb.handle = createSqliteProxyTestDb();
+  return { db: testDb.handle.db };
+});
 vi.mock("@/server/lib/ga4Client", () => ({
   createGa4AdminClient: mocks.createGa4AdminClient,
 }));
@@ -46,9 +59,32 @@ vi.mock("@/server/features/ga4/repositories/Ga4ConnectionRepository", () => ({
   },
 }));
 
-describe("Ga4Service", () => {
-  beforeEach(() => {
-    mocks.state.grants = [{ id: "grant-a", accountId: "sub-a" }];
+import { db } from "@/db";
+import { Ga4Service } from "./Ga4Service";
+
+async function seedGa4Grants(
+  grants: ReadonlyArray<{ id: string; accountId: string; userId?: string }>,
+) {
+  for (const g of grants) {
+    await db.insert(account).values({
+      id: g.id,
+      accountId: g.accountId,
+      providerId: "google-analytics",
+      userId: g.userId ?? "u1",
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    });
+  }
+}
+
+describe("Ga4Service (real SQLite grant lookup)", () => {
+  beforeEach(async () => {
+    testDb.handle?.reset(ACCOUNT_DDL);
+    await seedGa4Grants([{ id: "grant-a", accountId: "sub-a" }]);
+  });
+
+  afterAll(() => {
+    testDb.handle?.close();
   });
 
   it("verifies a freshly discovered property before persisting metadata", async () => {
@@ -122,10 +158,7 @@ describe("Ga4Service", () => {
   });
 
   it("distinguishes expired grants from inaccessible property discovery", async () => {
-    mocks.state.grants = [
-      { id: "grant-a", accountId: "sub-a" },
-      { id: "grant-b", accountId: "sub-b" },
-    ];
+    await seedGa4Grants([{ id: "grant-b", accountId: "sub-b" }]);
     mocks.listProperties
       .mockRejectedValueOnce(new Ga4TokenError("revoked"))
       .mockRejectedValueOnce(new Ga4AdminApiError(403, "forbidden"));

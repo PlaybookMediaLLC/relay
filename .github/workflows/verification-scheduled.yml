@@ -45,5 +45,8 @@ jobs:
       - name: Run mutation testing suite
         run: pnpm verify:mutation
 
+      - name: Run StrykerJS AST mutation suite (incremental)
+        run: pnpm verify:mutation:stryker
+
       - name: Generate engineering quality dashboard
         run: pnpm verify:dashboard
