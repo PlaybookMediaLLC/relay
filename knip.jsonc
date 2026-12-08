@@ -56,6 +56,8 @@
   "ignoreExportsUsedInFile": true,
   // Disable Drizzle plugin - it tries to load drizzle/sqlite.config.ts which imports cloudflare:workers
   "drizzle": false,
+  // OS-provided runtime invoked by real TLC formal verification runner
+  "ignoreBinaries": ["java"],
   "ignoreDependencies": [
     // RFC-0013: tests read its axe.min.js to prove the pinned hash; the
     // worker fetches the same file from jsDelivr.

@@ -20,6 +20,8 @@ EXTENDS Naturals
 CONSTANTS
   AllowUnreviewedApproval \* FALSE in valid model; TRUE in deliberately defective model
 
+MaxAuditSteps == 6
+
 VARIABLES
   oppStatus,         \* {"discovered","reviewed","approved","in_progress","implemented","measuring","completed","rejected","failed","reverted"}
   reviewedOnRun,     \* BOOLEAN: human reviewed on current evidence run
@@ -27,7 +29,7 @@ VARIABLES
   execPhase,         \* {"none","validating","branch_created","file_committed","pull_request_created","failed"}
   prMerged,          \* BOOLEAN
   liveVerified,      \* BOOLEAN: github_deployment /\ live_content_match (or human attestation)
-  auditCount         \* Nat: atomic audit_events written on every state transition
+  auditCount         \* 0..MaxAuditSteps: bounded atomic audit_events counter
 
 vars == <<oppStatus, reviewedOnRun, evidenceFresh, execPhase, prMerged, liveVerified, auditCount>>
 
@@ -38,6 +40,8 @@ PhaseOrder(p) ==
     [] p = "file_committed"       -> 3
     [] p = "pull_request_created" -> 4
     [] p = "failed"               -> 5
+
+BumpAudit == IF auditCount < MaxAuditSteps THEN auditCount + 1 ELSE MaxAuditSteps
 
 Init ==
   /\ oppStatus = "discovered"
@@ -52,7 +56,7 @@ Review ==
   /\ oppStatus \in {"discovered", "reviewed", "approved", "rejected"}
   /\ oppStatus' = "reviewed"
   /\ reviewedOnRun' = TRUE
-  /\ auditCount' = auditCount + 1
+  /\ auditCount' = BumpAudit
   /\ UNCHANGED <<evidenceFresh, execPhase, prMerged, liveVerified>>
 
 EvidenceExpires ==
@@ -65,13 +69,13 @@ Approve ==
   /\ (AllowUnreviewedApproval \/ (oppStatus = "reviewed" /\ reviewedOnRun /\ evidenceFresh))
   /\ oppStatus \in {"discovered", "reviewed"}
   /\ oppStatus' = "approved"
-  /\ auditCount' = auditCount + 1
+  /\ auditCount' = BumpAudit
   /\ UNCHANGED <<reviewedOnRun, evidenceFresh, execPhase, prMerged, liveVerified>>
 
 Reject ==
   /\ oppStatus \in {"discovered", "reviewed"}
   /\ oppStatus' = "rejected"
-  /\ auditCount' = auditCount + 1
+  /\ auditCount' = BumpAudit
   /\ UNCHANGED <<reviewedOnRun, evidenceFresh, execPhase, prMerged, liveVerified>>
 
 BeginExecution ==
@@ -79,7 +83,7 @@ BeginExecution ==
   /\ execPhase = "none"
   /\ oppStatus' = "in_progress"
   /\ execPhase' = "validating"
-  /\ auditCount' = auditCount + 1
+  /\ auditCount' = BumpAudit
   /\ UNCHANGED <<reviewedOnRun, evidenceFresh, prMerged, liveVerified>>
 
 AdvanceBranch ==
@@ -113,7 +117,7 @@ RecoverFailed ==
   /\ prMerged = FALSE
   /\ oppStatus' = "reviewed"
   /\ execPhase' = "none"
-  /\ auditCount' = auditCount + 1
+  /\ auditCount' = BumpAudit
   /\ UNCHANGED <<reviewedOnRun, evidenceFresh, prMerged, liveVerified>>
 
 MergePullRequest ==
@@ -129,7 +133,7 @@ ConfirmDeployment ==
   /\ liveVerified = FALSE
   /\ oppStatus' = "implemented"
   /\ liveVerified' = TRUE
-  /\ auditCount' = auditCount + 1
+  /\ auditCount' = BumpAudit
   /\ UNCHANGED <<reviewedOnRun, evidenceFresh, execPhase, prMerged>>
 
 MeasureProgress ==
@@ -149,7 +153,7 @@ ConfirmRevert ==
   /\ oppStatus \in {"in_progress", "implemented", "measuring", "completed"}
   /\ prMerged = TRUE
   /\ oppStatus' = "reverted"
-  /\ auditCount' = auditCount + 1
+  /\ auditCount' = BumpAudit
   /\ UNCHANGED <<reviewedOnRun, evidenceFresh, execPhase, prMerged, liveVerified>>
 
 Next ==

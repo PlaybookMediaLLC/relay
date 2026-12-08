@@ -1,5 +1,5 @@
 ---- MODULE TenantAuthz ----
-EXTENDS FiniteSets
+EXTENDS FiniteSets, Naturals
 
 (*
  * Formal specification of Relay's Multi-Tenant Isolation, Picked-Project Access,
@@ -55,12 +55,23 @@ AccessProject(p) ==
   /\ UNCHANGED <<memberOrg, memberRole, pickedProjects, archivedProjects>>
 
 \* Atomic role + picked-projects change (TeamAccessRepository.setMemberAccess in runBatch)
+\* Owner role can never be mutated by setMemberAccess (INC-006)
 ChangeRoleAndPicks(newRole, newPicks) ==
   /\ memberOrg = "orgA"
+  /\ memberRole /= "owner"
   /\ newRole \in {"admin", "admin,approver", "member", "member,approver"}
   /\ newPicks \subseteq OrgAProjects
   /\ memberRole' = newRole
   /\ pickedProjects' = IF HasAccessAll(newRole) THEN {} ELSE newPicks
+  /\ lastAccessResult' = [ok |-> FALSE, project |-> "none"]
+  /\ UNCHANGED <<memberOrg, archivedProjects>>
+
+\* Ownership transfer promotes an active orgA member to owner and clears picked-project scope
+TransferOwnership ==
+  /\ memberOrg = "orgA"
+  /\ memberRole /= "owner"
+  /\ memberRole' = "owner"
+  /\ pickedProjects' = {}
   /\ lastAccessResult' = [ok |-> FALSE, project |-> "none"]
   /\ UNCHANGED <<memberOrg, archivedProjects>>
 
@@ -84,6 +95,7 @@ Next ==
   \/ \E p \in AllProjects : AccessProject(p)
   \/ \E r \in {"admin", "admin,approver", "member", "member,approver"},
         s \in SUBSET OrgAProjects : ChangeRoleAndPicks(r, s)
+  \/ TransferOwnership
   \/ \E p \in OrgAProjects : ArchiveProject(p)
   \/ RevokeMembership
 
@@ -104,12 +116,16 @@ ArchivedNeverActiveAccess ==
 AtLeastOneActiveProject ==
   Cardinality(OrgAProjects \ archivedProjects) >= 1
 
+OwnerPicksAlwaysEmpty ==
+  memberRole = "owner" => pickedProjects = {}
+
 Safety ==
   /\ NoCrossTenantAccess
   /\ RevokedNeverAuthorized
   /\ PickedProjectIsolation
   /\ ArchivedNeverActiveAccess
   /\ AtLeastOneActiveProject
+  /\ OwnerPicksAlwaysEmpty
 
 Spec == Init /\ [][Next]_vars
 ====

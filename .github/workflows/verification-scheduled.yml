@@ -36,8 +36,29 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      - name: Run registry, architecture, formal, migration & integrity gates
+      - name: Setup Java 21 (for real TLC model checking)
+        uses: actions/setup-java@c5195efecf7bdfc987ee8bae7a71cb8b11521c00 # v4.7.1
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Cache & verify pinned tla2tools.jar (v1.8.0)
+        run: |
+          mkdir -p .cache/tla
+          curl -fsSL -o .cache/tla/tla2tools.jar \
+            https://github.com/tlaplus/tlaplus/releases/download/v1.8.0/tla2tools.jar
+          echo "28db9aefb82351b746c3d87cfab58a9c82ae704ebcc9ee7544b79e68462d6f1b  .cache/tla/tla2tools.jar" | sha256sum -c -
+
+      - name: Install Python Z3 solver
+        run: python3 -m pip install --quiet "z3-solver==5.5.0.0"
+
+      - name: Run registry, architecture, formal (incl. real TLC), migration & integrity gates
+        env:
+          TLC_REQUIRED: "1"
         run: pnpm verify:all
+
+      - name: Run Z3 SMT invariant proofs
+        run: pnpm verify:smt
 
       - name: Run verification regression suites
         run: pnpm vitest run verification/tests/

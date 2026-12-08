@@ -75,6 +75,8 @@
     "verify:registry": "tsx verification/validate-registry.ts",
     "verify:arch": "tsx verification/enforce-architecture.ts",
     "verify:formal": "tsx verification/check-spec-conformance.ts",
+    "verify:tlc": "TLC_REQUIRED=1 tsx verification/formal/run-tlc.ts",
+    "verify:smt": "python3 verification/smt/verify_invariants.py",
     "verify:migrations": "tsx verification/check-migrations.ts",
     "verify:integrity": "tsx verification/verify-integrity.ts",
     "verify:impact": "tsx verification/impact-analysis.ts",
