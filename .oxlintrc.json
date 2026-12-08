@@ -121,6 +121,52 @@
                   "@/client/*"
                 ],
                 "message": "ADR-002: src/shared/ must stay pure (schemas, constants, pure logic only). NEVER import @/db, @/server, @/serverFunctions, or @/client."
+              },
+              {
+                "group": [
+                  "vendor/elmo",
+                  "vendor/elmo/*",
+                  "vendor/elmo/**",
+                  "**/vendor/elmo",
+                  "**/vendor/elmo/*",
+                  "**/vendor/elmo/**"
+                ],
+                "message": "Do not import Elmo runtime modules from vendor/elmo into Relay."
+              },
+              {
+                "group": ["web/*", "web/**", "**/web/src", "**/web/src/**"],
+                "message": "ADR-002: src/ MUST NEVER import from the separate web/ workspace."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["src/client/**"],
+      "rules": {
+        "eslint/no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": ["@/db", "@/db/*", "cloudflare:workers"],
+                "message": "ADR-002: src/client/ must not import server database modules or cloudflare:workers."
+              },
+              {
+                "group": [
+                  "vendor/elmo",
+                  "vendor/elmo/*",
+                  "vendor/elmo/**",
+                  "**/vendor/elmo",
+                  "**/vendor/elmo/*",
+                  "**/vendor/elmo/**"
+                ],
+                "message": "Do not import Elmo runtime modules from vendor/elmo into Relay."
+              },
+              {
+                "group": ["web/*", "web/**", "**/web/src", "**/web/src/**"],
+                "message": "ADR-002: src/ MUST NEVER import from the separate web/ workspace."
               }
             ]
           }
@@ -152,6 +198,10 @@
                   "**/vendor/elmo/**"
                 ],
                 "message": "Do not import Elmo runtime modules from vendor/elmo into Relay."
+              },
+              {
+                "group": ["web/*", "web/**", "**/web/src", "**/web/src/**"],
+                "message": "ADR-002: src/ MUST NEVER import from the separate web/ workspace."
               }
             ]
           }
@@ -175,6 +225,10 @@
                   "**/vendor/elmo/**"
                 ],
                 "message": "Do not import Elmo runtime modules or database tables from vendor/elmo into Relay (see docs/maintainers/ELMO-EVIDENCE-INTEGRATION.md)."
+              },
+              {
+                "group": ["web/*", "web/**", "**/web/src", "**/web/src/**"],
+                "message": "ADR-002: src/ MUST NEVER import from the separate web/ workspace."
               }
             ]
           }

@@ -5,13 +5,35 @@ import { errorHandlingMiddleware } from "@/middleware/errorHandling";
 import type { EnsuredUserContext } from "@/middleware/ensure-user/types";
 import { ensureUserMiddleware } from "@/middleware/ensureUser";
 
+import {
+  organizationIdSchema,
+  projectIdSchema,
+  userIdSchema,
+} from "@/shared/ids";
+
+const ensuredProjectSchema: z.ZodType<
+  NonNullable<EnsuredUserContext["project"]>
+> = z.object({
+  id: projectIdSchema,
+  organizationId: organizationIdSchema,
+  name: z.string(),
+  brandName: z.string().nullable(),
+  domain: z.string().nullable(),
+  locationCode: z.number().int(),
+  languageCode: z.string(),
+  createdAt: z.string(),
+  archivedAt: z.string().nullable(),
+  aiResearchKeywords: z.string().nullable(),
+  indexnowKey: z.string().nullable(),
+});
+
 const ensuredUserContextSchema: z.ZodType<EnsuredUserContext> = z.object({
-  userId: z.string(),
+  userId: userIdSchema,
   userEmail: z.string(),
   emailVerified: z.boolean(),
-  organizationId: z.string(),
+  organizationId: organizationIdSchema,
   role: z.string(),
-  project: z.any().optional(),
+  project: ensuredProjectSchema.optional(),
 });
 
 function getAuthenticatedContext(context: unknown): EnsuredUserContext {

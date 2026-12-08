@@ -1,4 +1,6 @@
+import { z } from "zod";
 import {
+  AUTH_MODES,
   isEveryAppAuthMode,
   isHostedAuthMode,
   usesBetterAuth,
@@ -67,6 +69,27 @@ async function loadWorkersEnv(): Promise<Record<string, unknown> | null> {
   } catch {
     return null;
   }
+}
+
+const runtimeEnvSchema = z.object({
+  AUTH_MODE: z.enum(AUTH_MODES).optional(),
+  DATABASE_PROVIDER: z.enum(["d1", "postgres"]).optional(),
+});
+
+export type ValidatedRuntimeEnv = z.infer<typeof runtimeEnvSchema>;
+
+export function parseRuntimeEnv(env: object): ValidatedRuntimeEnv {
+  const raw = {
+    AUTH_MODE: getEnvValueSync(env, "AUTH_MODE"),
+    DATABASE_PROVIDER: getEnvValueSync(env, "DATABASE_PROVIDER"),
+  };
+  const parsed = runtimeEnvSchema.safeParse(raw);
+  if (!parsed.success) {
+    throw new Error(
+      `Invalid runtime environment configuration: ${parsed.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; ")}`,
+    );
+  }
+  return parsed.data;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

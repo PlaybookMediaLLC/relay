@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { AppError } from "@/server/lib/errors";
+import { readJsonResponseWithSchema } from "@/server/lib/jsonParse";
 import { getOptionalEnvValue } from "@/server/lib/runtime-env";
 import type { GoogleMapsViewport } from "@/types/schemas/google-maps";
 
@@ -35,7 +36,11 @@ async function googleRequest(path: string, init: RequestInit = {}) {
   });
 }
 
-async function googleJson(path: string, init?: RequestInit) {
+async function googleJson<T>(
+  path: string,
+  schema: z.ZodType<T>,
+  init?: RequestInit,
+): Promise<T> {
   const response = await googleRequest(path, init);
   if (!response.ok) {
     await response.body?.cancel();
@@ -44,7 +49,7 @@ async function googleJson(path: string, init?: RequestInit) {
       `Google Maps request failed (${response.status}).`,
     );
   }
-  return response.json();
+  return readJsonResponseWithSchema(response, schema, `google-maps:${path}`);
 }
 
 async function getSession() {
@@ -54,17 +59,15 @@ async function getSession() {
   ) {
     return cachedSession;
   }
-  const session = sessionSchema.parse(
-    await googleJson("/v1/createSession", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        mapType: "roadmap",
-        language: "en-US",
-        region: "US",
-      }),
+  const session = await googleJson("/v1/createSession", sessionSchema, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      mapType: "roadmap",
+      language: "en-US",
+      region: "US",
     }),
-  );
+  });
   cachedSession = session;
   return session;
 }
@@ -74,9 +77,10 @@ async function getCopyright(viewport: GoogleMapsViewport) {
   const params = new URLSearchParams({ session: session.session });
   for (const [name, value] of Object.entries(viewport))
     params.set(name, String(value));
-  const data = z
-    .object({ copyright: z.string().min(1) })
-    .parse(await googleJson(`/tile/v1/viewport?${params}`));
+  const data = await googleJson(
+    `/tile/v1/viewport?${params}`,
+    z.object({ copyright: z.string().min(1) }),
+  );
   return data.copyright;
 }
 

@@ -51,16 +51,16 @@ export async function getOrCreateOrganizationCustomer(
     console.warn("billing.customer-cache-read failed:", error);
   }
 
-  const customer = await untilAutumnAnswers(() =>
-    autumn.customers.getOrCreate({
-      customerId: context.organizationId,
-      email: context.userEmail,
-    }),
-  );
-
-  if (!customer.id) {
-    throw new AppError("INTERNAL_ERROR", "Failed to resolve billing customer");
-  }
+  const customer = assertAutumnCustomerPresent(
+    await untilAutumnAnswers(() =>
+      autumn.customers.getOrCreate({
+        customerId: context.organizationId,
+        email: context.userEmail,
+      }),
+    ),
+    context.organizationId,
+    "ensure-customer",
+  ); // playbook-seam
 
   try {
     await env.KV.put(cacheKey, "1", {
@@ -124,13 +124,12 @@ export async function getPaidPlanId(customerId: string) {
   // The SDK fails open on Autumn 5xx and network errors with an empty
   // customer that has no id. Reading it as "no plan" would tell a paying
   // customer they are on a smaller plan, so surface the outage instead.
-  if (!customer.id) {
-    throw new AppError(
-      "UPSTREAM_UNAVAILABLE",
-      "Autumn returned no billing customer",
-    );
-  }
-  return customer.flags[AUTUMN_PAID_PLAN_FEATURE_ID]?.planId ?? null;
+  const validCustomer = assertAutumnCustomerPresent(
+    customer,
+    customerId,
+    "get-paid-plan",
+  ); // playbook-seam
+  return validCustomer.flags[AUTUMN_PAID_PLAN_FEATURE_ID]?.planId ?? null;
 }
 
 // Remaining shared usage credits — the monthly `usage_credits` balance plus the

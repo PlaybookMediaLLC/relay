@@ -20,8 +20,11 @@ Unit tests check isolated examples; formal state-space exploration exhaustively 
 
 ## Mechanical Enforcement
 
-- `verification/check-spec-conformance.ts` (`pnpm verify:formal`) runs exhaustive BFS model checking on all valid and deliberately defective models, validates `verification/spec-mappings.json`, and checks whether protected implementation files changed relative to spec-conformance coverage.
-- `verification/tests/formal-conformance.test.ts` executes real implementation transitions against the modeled transition relation and invariants.
+- `verification/check-spec-conformance.ts` (`pnpm verify:formal`) runs exhaustive TypeScript BFS model checking on all valid and deliberately defective models, executes real TLC (`verification/formal/run-tlc.ts`, pinned `tla2tools.jar` v1.8.0 verified by SHA-256, `pnpm verify:tlc`) whenever Java + cached JAR are present (failing closed when `TLC_REQUIRED=1`), and validates `verification/spec-mappings.json`.
+- `verification/formal/trace-validator.ts` validates NDJSON execution traces emitted from real SQLite/service transitions against modeled TLA+ invariants (`SpendLedger`, `OpportunityLifecycle`).
+- `verification/smt/verify_invariants.py` (`pnpm verify:smt`) runs Z3 SMT proofs over the RBAC permission lattice, split-pool billing arithmetic (`creditsForProviderUsd` rounding, monotonicity, sub-additivity, conservation), and 128-bit SSRF IPv4/IPv6 CIDR coverage.
+- `verification/tests/formal-conformance.test.ts` executes real implementation transitions (`RevertService`, real SQLite `SpendLedger` traces, and runtime helpers) against modeled invariants.
+- **Lean 4 deferral decision:** Interactive theorem proving in Lean 4 is deliberately deferred until `IRFC-0032` (multi-party escrow/revenue-attribution ledger) introduces unbounded cryptographic or financial-conservation properties that exceed bounded TLC + Z3 SMT proofs.
 
 ## Enforcement Tests
 
@@ -29,4 +32,4 @@ Unit tests check isolated examples; formal state-space exploration exhaustively 
 
 ## Authorizing an Intentional Change
 
-Intentional behavioral state-machine changes MUST update the formal `.tla` specification, the executable transition model, the conformance tests, and `verification/formal/ASSUMPTIONS.md` in the same PR.
+Intentional behavioral state-machine changes MUST update the formal `.tla` specification, the executable transition model, the NDJSON trace conformance tests, and `verification/formal/ASSUMPTIONS.md` in the same PR.

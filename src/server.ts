@@ -24,6 +24,7 @@ import { withDataforseoSlots } from "@/server/lib/dataforseo/request-slots";
 import { maybeSendSelfHostHeartbeat } from "@/server/lib/self-host-telemetry";
 import { EVERY_APP_TRANSFER_PATH } from "@/server/features/every-app-transfer/protocol";
 import { hasOperatorSecret } from "@/server/standalone/operator-auth";
+import { parseRuntimeEnv } from "@/server/lib/runtime-env"; // playbook-seam
 import { installGrowthFixtures } from "@/server/e2e/growthFixtures"; // playbook-seam
 installGrowthFixtures(); // playbook-seam: growth E2E provider fake, inert outside E2E builds
 
@@ -201,6 +202,7 @@ async function handleAppRequest(
   env: Env,
   ctx: ExecutionContext,
 ): Promise<Response> {
+  parseRuntimeEnv(env); // playbook-seam: validate runtime env config at boundary
   const authMode = getAuthMode(env.AUTH_MODE);
   setRuntimeAuthMode(env.AUTH_MODE);
   const publicRequest = requestWithPublicOrigin(request);
@@ -223,6 +225,18 @@ async function handleAppRequest(
         await import("@/server/standalone/admin");
       return handleOperatorRequest(publicRequest);
     }
+  }
+
+  if (pathname === "/api/internal/health/invariants") {
+    // playbook-seam: signed runtime invariant health probe
+    const [{ withApiErrorBoundary }, { handleInvariantHealthRequest }] =
+      await Promise.all([
+        import("@/server/lib/errorBoundary"),
+        import("@/server/features/health/invariantHealth"),
+      ]);
+    return withApiErrorBoundary(publicRequest, () =>
+      handleInvariantHealthRequest(publicRequest),
+    );
   }
 
   if (pathname === "/api/ai-visibility/download") {

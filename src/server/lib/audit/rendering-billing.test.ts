@@ -26,7 +26,10 @@ const mocks = vi.hoisted(() => ({
   sendCreditsExhaustedEvent: vi.fn(),
 }));
 vi.mock("cloudflare:workers", () => ({
-  env: { DATABASE_PROVIDER: database.isPostgres ? "postgres" : "d1" },
+  env: {
+    DATABASE_PROVIDER: database.isPostgres ? "postgres" : "d1",
+    PAID_ACTION_RATE_LIMIT: { limit: async () => ({ success: true }) },
+  },
 }));
 vi.mock("@/db", () => ({ db: database.db }));
 vi.mock("@/db/d1/client", () => ({ d1Db: database.db }));

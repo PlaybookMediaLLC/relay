@@ -5,11 +5,13 @@ import {
   runAllFormalModels,
   type ModelCheckResult,
 } from "./formal/model-checker";
+import { runRealTlcVerification, type TlcSuiteReport } from "./formal/run-tlc";
 import { loadRegistries } from "./validate-registry";
 
 export interface FormalVerificationReport {
   readonly ok: boolean;
   readonly results: readonly ModelCheckResult[];
+  readonly tlc: TlcSuiteReport;
   readonly errors: readonly string[];
 }
 
@@ -78,9 +80,17 @@ export function verifyFormalSpecifications(
     }
   }
 
+  const tlc = runRealTlcVerification(rootDir);
+  if (!tlc.ok) {
+    for (const err of tlc.errors) {
+      errors.push(`TLC: ${err}`);
+    }
+  }
+
   return {
     ok: errors.length === 0,
     results,
+    tlc,
     errors,
   };
 }
@@ -98,6 +108,12 @@ function main(): void {
       console.log(
         `  [valid]     ${r.modelId}: ${status} — ${r.statesExplored} reachable states, ${r.transitionsExplored} transitions checked`,
       );
+    }
+  }
+  if (report.tlc.available) {
+    for (const o of report.tlc.outcomes) {
+      const tag = o.defective ? "[TLC defective]" : "[TLC valid]    ";
+      console.log(`  ${tag} ${o.configFile}: ${o.detail}`);
     }
   }
   if (!report.ok) {

@@ -1,11 +1,12 @@
 {
-  "schemaVersion": 1,
-  "originalAgentsMd": {
-    "byteLength": 33224,
-    "sha256": "6c10963bd38d0aedcccd61311b0f174b7725c2300e6ceb893b2d9c63c8d353f4"
-  },
+  "schemaVersion": 2,
+  "maxAgentsMdBytes": 16000,
   "requiredAgentsSectionHeading": "## Mandatory Golden Path Protection and Regression Verification",
   "requiredAgentsClauses": [
+    "## Relay product direction and priorities",
+    "## Reuse before writing new code",
+    "src/serverFunctions/middleware.ts",
+    "src/server/billing/",
     "verification/golden-paths.json",
     "verification/invariants.json",
     "verification/formal/",
@@ -16,14 +17,15 @@
     "### Mandatory pre-implementation workflow",
     "### Mandatory implementation requirements",
     "### Mandatory post-implementation workflow",
-    "### Prohibited agent behavior"
+    "### Prohibited agent behavior",
+    ".agents/skills/pr-video-evidence/SKILL.md"
   ],
   "minGoldenPaths": 14,
   "minInvariants": 16,
   "minSpecMappings": 4,
-  "minIncidents": 9,
-  "minVerificationTestFiles": 9,
-  "minVerificationAssertions": 100,
+  "minIncidents": 13,
+  "minVerificationTestFiles": 12,
+  "minVerificationAssertions": 250,
   "requiredOxlintErrorRules": [
     "typescript/no-explicit-any",
     "typescript/no-unsafe-type-assertion",
@@ -44,9 +46,11 @@
   "requiredCodeownersPaths": [
     "/AGENTS.md",
     "/.github/",
+    "/.claude/skills/",
     "/verification/",
     "/docs/maintainers/adrs/",
-    "/.oxlintrc.json"
+    "/.oxlintrc.json",
+    "/tsconfig.json"
   ],
   "minMutationScorePercent": 90
 }

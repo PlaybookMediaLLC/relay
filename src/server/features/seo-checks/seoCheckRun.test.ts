@@ -1,4 +1,3 @@
-import { readFileSync } from "node:fs";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
 import { db } from "@/db";
@@ -91,15 +90,6 @@ const pageFetch = vi.fn(async (url: string) => {
 
 beforeAll(async () => {
   await database.prepare();
-  if (!database.isPostgres)
-    // The run reads key pages; take only their statements from 0042.
-    for (const statement of readFileSync(
-      "drizzle/sqlite/0042_project_memory.sql",
-      "utf8",
-    )
-      .split("--> statement-breakpoint")
-      .filter((sql) => sql.includes("`project_key_pages`")))
-      await database.client.execute(statement);
   vi.stubGlobal("fetch", pageFetch);
 });
 afterAll(async () => {

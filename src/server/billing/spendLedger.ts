@@ -1,4 +1,5 @@
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
+import { AppError } from "@/server/lib/errors";
 import { creditsForProviderUsd } from "@/shared/billing";
 
 // RFC-0009 5.2: the ledger writes after admission. One row follows one
@@ -6,6 +7,33 @@ import { creditsForProviderUsd } from "@/shared/billing";
 // ledger problem must not fail a request the customer already paid for.
 
 type Hold = { lockId: string; estimatedCredits: number };
+
+/**
+ * Runtime invariant guard: spend credit amounts must be finite positive
+ * safe integers before entering SQL limit arithmetic or the ledger.
+ */
+export function assertPositiveIntCredits(value: number, field: string): number {
+  if (!Number.isSafeInteger(value) || value <= 0) {
+    throw new AppError(
+      "VALIDATION_ERROR",
+      `${field} must be a positive safe integer`,
+    );
+  }
+  return value;
+}
+
+export function assertNonNegativeIntCredits(
+  value: number,
+  field: string,
+): number {
+  if (!Number.isSafeInteger(value) || value < 0) {
+    throw new AppError(
+      "VALIDATION_ERROR",
+      `${field} must be a non-negative safe integer`,
+    );
+  }
+  return value;
+}
 
 /**
  * A rendering lock covers a whole audit, so it lives far longer than a
@@ -32,18 +60,38 @@ async function ledgerDb() {
   return { db, runBatch, spendLedger };
 }
 
-function logLedgerError(stage: string, error: unknown) {
+async function logLedgerError(
+  stage: string,
+  error: unknown,
+  context: Record<string, string | undefined> = {},
+): Promise<void> {
   console.error("[spend] ledger write failed", {
     stage,
+    ...context,
     error: error instanceof Error ? error.name : "unknown",
   });
+  try {
+    const { captureServerError } = await import("@/server/lib/posthog");
+    await captureServerError(
+      error,
+      { source: "spend_ledger", stage, ...context },
+      typeof context.organizationId === "string"
+        ? context.organizationId
+        : undefined,
+    );
+  } catch {
+    // PostHog error capture is best-effort; never fail a paid request.
+  }
 }
 
 /**
  * Links the Autumn holds to the admitted row. A batch that draws on two
  * credit pools gets one row per hold; refused calls drop out of the estimate.
  */
-export async function attachHolds(ledgerId: string, holds: Hold[]) {
+export async function attachHolds(
+  ledgerId: string,
+  holds: readonly Hold[],
+): Promise<void> {
   try {
     const [first, ...rest] = holds;
     if (!first) return;
@@ -82,7 +130,7 @@ export async function attachHolds(ledgerId: string, holds: Hold[]) {
       ),
     ]);
   } catch (error) {
-    logLedgerError("attach", error);
+    await logLedgerError("attach", error, { ledgerId });
   }
 }
 
@@ -90,7 +138,7 @@ export async function attachHolds(ledgerId: string, holds: Hold[]) {
 export async function closeSpend(
   ledgerId: string,
   status: "refused" | "released",
-) {
+): Promise<void> {
   try {
     const { db, spendLedger } = await ledgerDb();
     await db
@@ -100,40 +148,44 @@ export async function closeSpend(
         and(eq(spendLedger.id, ledgerId), eq(spendLedger.status, "admitted")),
       );
   } catch (error) {
-    logLedgerError("close", error);
+    await logLedgerError("close", error, { ledgerId, status });
   }
 }
 
 /**
  * Records a hold's settlement. The real cost is stored before the outcome,
  * so a failed finalize keeps what reconciliation needs to charge it later.
+ * Only non-terminal (`admitted`, `settle_failed`) rows may transition so a
+ * duplicate or late callback cannot overwrite an already `settled`/`released`
+ * row (enforcing SpendLedger.tla terminal immutability).
  */
 export async function recordSettlement(
   lockId: string,
   input: {
-    costs: Array<{ costUsd: number }>;
+    costs: readonly { costUsd: number }[];
     /** The credits charged, when the hold split one cost with another. */
     credits?: number;
     landed: boolean;
     error?: unknown;
     creditFeature?: string;
   },
-) {
+): Promise<void> {
   try {
     const { db, spendLedger } = await ledgerDb();
     const costUsd = input.costs.reduce((sum, cost) => sum + cost.costUsd, 0);
     const actualCredits =
-      input.credits ??
-      input.costs.reduce(
-        (sum, cost) => sum + creditsForProviderUsd(cost.costUsd),
-        0,
-      );
+      input.credits !== undefined
+        ? assertNonNegativeIntCredits(input.credits, "credits")
+        : input.costs.reduce(
+            (sum, cost) => sum + creditsForProviderUsd(cost.costUsd),
+            0,
+          );
     const status = !input.landed
       ? "settle_failed"
       : actualCredits > 0
         ? "settled"
         : "released";
-    await db
+    const updated = await db
       .update(spendLedger)
       .set({
         actualCredits,
@@ -148,9 +200,21 @@ export async function recordSettlement(
             : "Finalize failed",
         settledAt: input.landed ? new Date().toISOString() : null,
       })
-      .where(eq(spendLedger.holdLockId, lockId));
+      .where(
+        and(
+          eq(spendLedger.holdLockId, lockId),
+          inArray(spendLedger.status, ["admitted", "settle_failed"]),
+        ),
+      )
+      .returning({ id: spendLedger.id });
+    if (updated.length === 0) {
+      console.warn("[spend] ignored settlement for missing or terminal row", {
+        lockId,
+        targetStatus: status,
+      });
+    }
   } catch (error) {
-    logLedgerError("settle", error);
+    await logLedgerError("settle", error, { lockId });
   }
 }
 
@@ -166,28 +230,45 @@ export async function recordChargedSpend(input: {
   provider: "dataforseo" | "openrouter";
   credits: number;
   costUsd: number;
-}) {
+  idempotencyKey?: string;
+}): Promise<void> {
+  assertNonNegativeIntCredits(input.credits, "credits");
+  if (!Number.isFinite(input.costUsd) || input.costUsd < 0) {
+    throw new AppError(
+      "VALIDATION_ERROR",
+      "costUsd must be a finite non-negative number",
+    );
+  }
   try {
     const { db, spendLedger } = await ledgerDb();
     const id = crypto.randomUUID();
     const now = new Date().toISOString();
-    await db.insert(spendLedger).values({
-      id,
+    await db
+      .insert(spendLedger)
+      .values({
+        id,
+        organizationId: input.organizationId,
+        projectId: input.projectId,
+        feature: input.feature,
+        provider: input.provider,
+        actor: input.actor,
+        periodMonth: now.slice(0, 7),
+        estimatedCredits: input.credits,
+        actualCredits: input.credits,
+        costUsd: input.costUsd,
+        status: "settled",
+        idempotencyKey: input.idempotencyKey
+          ? `${input.organizationId}:${input.idempotencyKey}`
+          : id,
+        createdAt: now,
+        settledAt: now,
+      })
+      .onConflictDoNothing({ target: spendLedger.idempotencyKey });
+  } catch (error) {
+    await logLedgerError("charge", error, {
       organizationId: input.organizationId,
       projectId: input.projectId,
       feature: input.feature,
-      provider: input.provider,
-      actor: input.actor,
-      periodMonth: now.slice(0, 7),
-      estimatedCredits: input.credits,
-      actualCredits: input.credits,
-      costUsd: input.costUsd,
-      status: "settled",
-      idempotencyKey: id,
-      createdAt: now,
-      settledAt: now,
     });
-  } catch (error) {
-    logLedgerError("charge", error);
   }
 }

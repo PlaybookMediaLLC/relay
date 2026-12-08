@@ -41,6 +41,7 @@ export default defineConfig(
             "src/**/*.test.ts",
             "scripts/**/*.test.ts",
             "deploy/**/*.test.ts", // playbook-seam: fork deploy settings
+            "trigger/**/*.test.ts", // playbook-seam: Trigger.dev boundary tests
             "verification/**/*.test.ts", // playbook-seam: golden path, formal, security & integrity suites
           ],
           restoreMocks: true,
@@ -63,7 +64,9 @@ export default defineConfig(
       : env.PORT
         ? Number(env.PORT)
         : 3001;
-    const showDevtools = env.VITE_SHOW_DEVTOOLS !== "false";
+    // Opt-in only: consolePiping SSE consumes Chrome's 6 HTTP/1.1 connections
+    // per host when >3 tabs are open in local agent/browser sessions.
+    const showDevtools = env.VITE_SHOW_DEVTOOLS === "true";
     const allowedHosts = [
       env.ALLOWED_HOST,
       env.BETTER_AUTH_URL ? new URL(env.BETTER_AUTH_URL).hostname : undefined,

@@ -27,7 +27,7 @@ export default defineConfig({
   webServer: {
     cwd: repoRoot,
     command:
-      "NODE_OPTIONS= AUTH_MODE=local_noauth PORT=3103 pnpm exec vite dev --host 127.0.0.1 --strictPort",
+      "NODE_OPTIONS= CLOUDFLARE_INCLUDE_PROCESS_ENV=true AUTH_MODE=local_noauth PORT=3103 pnpm exec vite dev --host 127.0.0.1 --strictPort",
     url: "http://localhost:3103",
     reuseExistingServer: !process.env.CI,
     timeout: 120_000,

@@ -1,5 +1,6 @@
 import { sortBy } from "remeda";
 import { db } from "@/db";
+import { insertChunked } from "@/db/chunkedInsert";
 import { auditAccessibilityTargets } from "@/db/schema";
 import {
   ga4DateInTimeZone,
@@ -37,9 +38,11 @@ export async function saveAccessibilityTargets(
       .slice(0, TOP_CLICK_PAGES)
       .flatMap((row) => row.keys?.[0] ?? []);
     if (urls.length)
-      await db
-        .insert(auditAccessibilityTargets)
-        .values(urls.map((url) => ({ id: crypto.randomUUID(), auditId, url })));
+      await insertChunked(
+        db,
+        auditAccessibilityTargets,
+        urls.map((url) => ({ id: crypto.randomUUID(), auditId, url })),
+      );
   } catch {
     // Without Search Console, key pages and templates still choose the pages.
   }

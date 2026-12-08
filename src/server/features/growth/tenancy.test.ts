@@ -122,16 +122,6 @@ const intruder = INTRUDER;
 
 beforeAll(async () => {
   await database.prepare();
-  if (!database.isPostgres)
-    // The real project lookup selects every column of the full table.
-    await database.client.executeMultiple(`
-      ALTER TABLE projects ADD COLUMN domain TEXT;
-      ALTER TABLE projects ADD COLUMN location_code INTEGER DEFAULT 2840;
-      ALTER TABLE projects ADD COLUMN language_code TEXT DEFAULT 'en';
-      ALTER TABLE projects ADD COLUMN created_at TEXT;
-      ALTER TABLE projects ADD COLUMN ai_research_keywords TEXT;
-      ALTER TABLE projects ADD COLUMN brand_name TEXT;
-    `);
   seed = await deployed(database);
   await database.client.execute({
     sql: "INSERT INTO organization (id, name, slug, created_at) VALUES (?, 'intruder', ?, CURRENT_TIMESTAMP)",

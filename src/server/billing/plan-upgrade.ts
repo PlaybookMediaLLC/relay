@@ -146,7 +146,11 @@ export async function upgradeOrganizationPlan(
 // thrown: the credits are still there, they just end at the old date.
 async function keepCarriedCreditsUntilRenewal(customerId: string) {
   try {
-    const customer = await autumn.customers.get({ customerId });
+    const customer = assertAutumnCustomerPresent(
+      await autumn.customers.get({ customerId }),
+      customerId,
+      "plan-upgrade.carried-credits",
+    ); // playbook-seam
     const balance = customer.balances[AUTUMN_SEO_DATA_BALANCE_FEATURE_ID];
     if (!balance?.nextResetAt) {
       throw new Error("The upgraded plan's credits have no refill date");

@@ -55,7 +55,12 @@ const MAX_RESPONSE_BYTES = 8 * MAX_HTML_BYTES;
 async function readProviderJson(
   response: Response | BrowserResponse,
 ): Promise<unknown> {
-  return JSON.parse(await readTextUpTo(response, MAX_RESPONSE_BYTES));
+  const { parseJsonWithSchema } = await import("@/server/lib/jsonParse");
+  return parseJsonWithSchema(
+    await readTextUpTo(response, MAX_RESPONSE_BYTES),
+    z.unknown(),
+    "rendered-page",
+  );
 }
 
 /**

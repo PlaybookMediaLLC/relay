@@ -4,6 +4,7 @@ import { hasOrgPermission } from "@/lib/org-permissions";
 import { setOrganizationAutoReload } from "@/server/billing/auto-reload";
 import { readAutoReload } from "@/server/billing/auto-reload-status";
 import { autumn } from "@/server/billing/autumn";
+import { assertAutumnCustomerPresent } from "@/server/billing/autumnErrors"; // playbook-seam
 import { sendAccountDeletionScheduledEmail } from "@/server/email/loops";
 import { AppError, describeError } from "@/server/lib/errors";
 import { formatDeletionDate } from "@/shared/account-deletion";
@@ -55,7 +56,11 @@ const isSolo = (organization: Organization) => organization.memberCount === 1;
 
 async function getAutumnCustomer(customerId: string) {
   try {
-    return await autumn.customers.get({ customerId });
+    return assertAutumnCustomerPresent(
+      await autumn.customers.get({ customerId }),
+      customerId,
+      "account-deletion",
+    ); // playbook-seam
   } catch (error) {
     const message = error instanceof Error ? error.message.toLowerCase() : "";
     if (message.includes("404") || message.includes("not found")) return null;

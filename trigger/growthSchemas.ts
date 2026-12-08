@@ -1,0 +1,139 @@
+import { createHmac } from "node:crypto";
+import { AbortTaskRunError } from "@trigger.dev/sdk";
+import { z } from "zod";
+
+export const itemSchema = z.object({
+  kind: z.string().min(1),
+  projectId: z.string().min(1),
+  scheduleId: z.string().nullable(),
+  windowKey: z.string().min(1),
+  skipOpportunityRefresh: z.boolean().optional(),
+});
+export type RunPayload = z.infer<typeof itemSchema>;
+
+export const githubWebhookPayloadSchema = z.object({
+  delivery: z.string().min(1),
+  payload: z.unknown(),
+});
+export type GithubWebhookPayload = z.infer<typeof githubWebhookPayloadSchema>;
+
+export const autumnWebhookPayloadSchema = z.object({
+  customerId: z.string().min(1),
+});
+export type AutumnWebhookPayload = z.infer<typeof autumnWebhookPayloadSchema>;
+
+export const onDemandPayloadSchema = z.object({
+  kind: z.enum([
+    "run_performance_lab",
+    "detect_opportunities",
+    "index_docs",
+    "process_support",
+    "find_content_gaps",
+  ]),
+  projectId: z.string().min(1),
+  organizationId: z.string().min(1),
+  userId: z.string().min(1),
+  userEmail: z.string(),
+  role: z.string().min(1),
+  opportunityId: z.string().min(1).optional(),
+  domains: z.array(z.string().min(1)).optional(),
+  confirmedCredits: z.number().int().nonnegative().optional(),
+});
+export type OnDemandPayload = z.infer<typeof onDemandPayloadSchema>;
+
+export const dueItemsResponseSchema = z.object({
+  items: z.array(itemSchema),
+});
+
+export const digestPageResponseSchema = z.object({
+  sent: z.number().int().nonnegative(),
+  hasMore: z.boolean(),
+  nextCursor: z.string().nullable().optional(),
+});
+
+const triggerEnvSchema = z.object({
+  GROWTH_JOBS_SECRET: z
+    .string()
+    .min(16, "GROWTH_JOBS_SECRET must be at least 16 characters"),
+  RELAY_INTERNAL_URL: z
+    .string()
+    .url("RELAY_INTERNAL_URL must be a valid http(s) URL")
+    .refine(
+      (v) => v.startsWith("https://") || v.startsWith("http://"),
+      "RELAY_INTERNAL_URL must use http(s)",
+    ),
+});
+
+export function requireTriggerConfig(
+  env: Record<string, string | undefined> = process.env,
+): { readonly secret: string; readonly baseUrl: string } {
+  const parsed = triggerEnvSchema.safeParse({
+    GROWTH_JOBS_SECRET: env.GROWTH_JOBS_SECRET,
+    RELAY_INTERNAL_URL: env.RELAY_INTERNAL_URL,
+  });
+  if (!parsed.success) {
+    throw new AbortTaskRunError(
+      `Invalid Trigger.dev configuration: ${parsed.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; ")}`,
+    );
+  }
+  return {
+    secret: parsed.data.GROWTH_JOBS_SECRET,
+    baseUrl: parsed.data.RELAY_INTERNAL_URL.replace(/\/$/, ""),
+  };
+}
+
+export function parsePayloadOrAbort<T>(
+  schema: z.ZodType<T>,
+  payload: unknown,
+  taskId: string,
+): T {
+  const parsed = schema.safeParse(payload);
+  if (!parsed.success) {
+    throw new AbortTaskRunError(
+      `Invalid payload for ${taskId}: ${parsed.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; ")}`,
+    );
+  }
+  return parsed.data;
+}
+
+export async function readJsonSafe(response: Response): Promise<unknown> {
+  const text = await response.text();
+  if (!text.trim()) return null;
+  try {
+    return JSON.parse(text) as unknown;
+  } catch {
+    return { rawText: text.slice(0, 200) };
+  }
+}
+
+/** Signs `{timestamp}.{body}` with validated GROWTH_JOBS_SECRET and posts it. */
+export async function callWorker(
+  path: string,
+  body: object,
+  timeoutMs = 110_000,
+): Promise<Response> {
+  const { secret, baseUrl } = requireTriggerConfig();
+  const timestamp = String(Math.floor(Date.now() / 1000));
+  const raw = JSON.stringify(body);
+  const signature = createHmac("sha256", secret)
+    .update(`${timestamp}.${raw}`)
+    .digest("hex");
+  return fetch(`${baseUrl}${path}`, {
+    method: "POST",
+    headers: {
+      "content-type": "application/json",
+      "x-relay-timestamp": timestamp,
+      "x-relay-signature": signature,
+    },
+    body: raw,
+    signal: AbortSignal.timeout(timeoutMs),
+  });
+}
+
+export function workerTimeoutMs(maxDurationSeconds: number): number {
+  return Math.max(30, Math.min(maxDurationSeconds - 10, 290)) * 1000;
+}
+
+export function isFatalClientError(status: number): boolean {
+  return status >= 400 && status < 500 && status !== 408 && status !== 429;
+}

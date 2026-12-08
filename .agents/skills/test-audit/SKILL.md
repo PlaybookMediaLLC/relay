@@ -202,8 +202,8 @@ Never edit tests while Vitest is running in the checkout.
 2. For a removed source grep or static assertion, run the executable that owns
    the real contract (for example `pnpm sync-plugin-skills` for plugin skill
    drift).
-3. `pnpm format:write`, then `pnpm ci:check` (prettier, knip, tsc, oxlint,
-   plugin-skill sync). Knip failing on a now-unused export means delete the
+3. `pnpm format:files <changed-files>`, then `pnpm ci:check` (prettier, knip, tsc, oxlint,
+   verification gates, plugin-skill sync). Knip failing on a now-unused export means delete the
    export, not re-add a test.
 4. Run the full suite once: `pnpm test`.
 5. Inspect `git diff --numstat`; report production/tooling separately from
@@ -213,8 +213,8 @@ Never edit tests while Vitest is running in the checkout.
 
 Commit, push, or open a PR only when authorized. Use the `merge-ready` skill
 for the review and PR flow. If a verified finding exposes a recurring
-invariant that `.greptile/` does not capture, use `maintain-greptile-rules`;
-do not promote one-off cleanups into permanent rules. Log repository friction
+invariant that `docs/maintainers/review-guidelines.md` does not capture, add it
+there; do not promote one-off cleanups into permanent rules. Log repository friction
 met along the way with `papercuts`.
 
 ## Handoff

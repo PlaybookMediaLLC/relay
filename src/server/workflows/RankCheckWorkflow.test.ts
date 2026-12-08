@@ -70,6 +70,7 @@ vi.mock("@/server/lib/dataforseo", () => ({
 }));
 vi.mock("@/server/lib/posthog", () => ({
   captureServerEvent: mocks.captureServerEvent,
+  captureServerError: vi.fn().mockResolvedValue(undefined),
 }));
 vi.mock("@/server/billing/autumn", () => ({
   autumn: { check: mocks.autumnCheck },

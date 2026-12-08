@@ -2,6 +2,12 @@ import { execFileSync } from "node:child_process";
 import { pathToFileURL } from "node:url";
 import { sort } from "remeda";
 import {
+  DOCKER_PATTERNS,
+  PROSE_ONLY_PATTERNS,
+  STANDALONE_IMAGE_PATTERNS,
+  WEBSITE_PATTERNS,
+} from "../scripts/ci-affected.mjs";
+import {
   buildDependencyGraph,
   computeTransitiveDependents,
   type DependencyGraph,
@@ -41,17 +47,6 @@ export interface ImpactReport {
   };
 }
 
-const DOCS_ONLY_PATTERNS: readonly RegExp[] = [
-  /^docs\//,
-  /^\.agents\//,
-  /^\.claude\//,
-  /^\.claude-plugin\//,
-  /^\.cursor-plugin\//,
-  /^plugins\//,
-  /^(?!AGENTS\.md$)[^/]+\.md$/,
-  /^\.github\/(ISSUE_TEMPLATE|PULL_REQUEST_TEMPLATE)\//,
-];
-
 const CRITICAL_INFRA_PATTERNS: readonly RegExp[] = [
   /^package\.json$/,
   /^pnpm-lock\.yaml$/,
@@ -71,36 +66,11 @@ const CRITICAL_INFRA_PATTERNS: readonly RegExp[] = [
   /^src\/middleware\//,
 ];
 
-const WEBSITE_PATTERNS: readonly RegExp[] = [
-  /^web\//,
-  /^content\//,
-  /^src\/shared\//,
-  /^src\/client\/features\/ai-mcp\//,
-  /^\.github\/workflows\/ci\.yml$/,
-];
-
-const DOCKER_PATTERNS: readonly RegExp[] = [
-  /^deploy\/docker\//,
-  /^package\.json$/,
-  /^pnpm-lock\.yaml$/,
-  /^pnpm-workspace\.yaml$/,
-  /^patches\//,
-  /^\.npmrc$/,
-  /^\.nvmrc$/,
-  /^\.github\/workflows\/ci\.yml$/,
-];
-
-const STANDALONE_PATTERNS: readonly RegExp[] = [
-  /^deploy\/standalone\//,
-  /^scripts\/celld\//,
-  /^src\/standalone-server\.ts$/,
-  /^wrangler\.standalone\.json$/,
-  /^vite\.config\.ts$/,
-  /^vite-plugin-lean-worker-bundle\.ts$/,
-];
-
 const matchesAny = (patterns: readonly RegExp[], file: string): boolean =>
   patterns.some((p) => p.test(file));
+
+const isDocsOnly = (file: string): boolean =>
+  file !== "AGENTS.md" && matchesAny(PROSE_ONLY_PATTERNS, file);
 
 export function analyzeChangeImpact(
   rootDir: string,
@@ -120,10 +90,7 @@ export function analyzeChangeImpact(
     );
   }
 
-  const allDocsOnly = changedFiles.every((f) =>
-    matchesAny(DOCS_ONLY_PATTERNS, f),
-  );
-  if (allDocsOnly) {
+  if (changedFiles.every(isDocsOnly)) {
     return {
       changedFiles,
       transitiveImpactFiles: [...changedFiles],
@@ -216,9 +183,7 @@ export function analyzeChangeImpact(
   }
 
   // Fail closed if shared/critical infra changed or if non-doc code file had zero golden-path mapping
-  const nonDocCodeFiles = changedFiles.filter(
-    (f) => !matchesAny(DOCS_ONLY_PATTERNS, f),
-  );
+  const nonDocCodeFiles = changedFiles.filter((f) => !isDocsOnly(f));
   const onlyWebOrTestChange = nonDocCodeFiles.every(
     (f) =>
       f.startsWith("web/") ||
@@ -240,12 +205,10 @@ export function analyzeChangeImpact(
   }
 
   if (affectedGpIds.size === 0 && !onlyWebOrTestChange) {
-    // Check if every changed file is an explicitly excluded non-critical file
     const exclusions = new Set(
       goldenPaths.nonCriticalExclusions.map((e) => e.path),
     );
-    const allExcluded = nonDocCodeFiles.every((f) => exclusions.has(f));
-    if (!allExcluded) {
+    if (!nonDocCodeFiles.every((f) => exclusions.has(f))) {
       return buildFullRegressionReport(
         changedFiles,
         sort([...impacted], (a, b) => a.localeCompare(b)),
@@ -264,7 +227,7 @@ export function analyzeChangeImpact(
   );
   const standaloneImpacted =
     dockerImpacted ||
-    changedFiles.some((f) => matchesAny(STANDALONE_PATTERNS, f));
+    changedFiles.some((f) => matchesAny(STANDALONE_IMAGE_PATTERNS, f));
 
   const tier: VerificationTier =
     affectedGpIds.size > 0 ? 2 : nonDocCodeFiles.length > 0 ? 1 : 0;
@@ -330,7 +293,8 @@ function buildFullRegressionReport(
     changedFiles.length === 0 ||
     changedFiles.some((f) => matchesAny(DOCKER_PATTERNS, f));
   const standalone =
-    docker || changedFiles.some((f) => matchesAny(STANDALONE_PATTERNS, f));
+    docker ||
+    changedFiles.some((f) => matchesAny(STANDALONE_IMAGE_PATTERNS, f));
 
   return {
     changedFiles,

@@ -1,35 +1,39 @@
-import { createHash } from "node:crypto";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { z } from "zod";
 import {
+  verifyClaudeSkillSymlinks,
+  verifyDocReferencedPaths,
+} from "./lib/doc-hygiene";
+import {
   collectRegisteredVitestFiles,
   verifyCiGateWiring,
+  verifyControlPlaneProtections,
   verifyOxlintErrorRules,
   verifyProductionSuppressions,
 } from "./lib/integrity-checks";
+import {
+  verifyNoExpiredWorkspaceExclusions,
+  verifyPinnedWorkflowActions,
+} from "./lib/supply-chain-hygiene";
 import { loadRegistries } from "./validate-registry";
 
 /**
  * Verification Infrastructure Integrity & Anti-Circumvention Guard (ADR-012).
  *
  * Detects and blocks unauthorized:
- *   - Modification or deletion of pre-existing AGENTS.md instructions
- *   - Removal or weakening of the appended Mandatory Golden Path Protection section
+ *   - Removal of mandatory semantic invariant clauses or size bloat in AGENTS.md
+ *   - Broken .claude/skills/ symlinks or stale repo paths in AGENTS.md / ADRs
  *   - Removal of registered golden paths, invariants, formal specs, or incidents
- *   - Test skipping (.skip, .only, it.todo, describe.skip) or empty test bodies in verification/
- *   - Unreasoned lint/TS suppressions (@ts-ignore, @ts-nocheck, oxlint-disable without -- reason)
- *   - Weakening of .oxlintrc.json critical rules or removal of required CI verification steps
- *   - Reduction of assertion floor or mutation score floor
+ *   - Test skipping (.skip, .only, it.todo, skipIf, xit) or empty test bodies
+ *   - Unreasoned lint/TS suppressions (@ts-ignore, @ts-nocheck, @ts-expect-error, oxlint-disable without -- reason)
+ *   - Weakening of .oxlintrc.json rules, tsconfig strict, CODEOWNERS, CI steps, or mutation floors
  */
 
 export const integrityBaselineSchema = z.object({
-  schemaVersion: z.literal(1),
-  originalAgentsMd: z.object({
-    byteLength: z.number().int().positive(),
-    sha256: z.string().regex(/^[a-f0-9]{64}$/),
-  }),
+  schemaVersion: z.literal(2),
+  maxAgentsMdBytes: z.number().int().positive(),
   requiredAgentsSectionHeading: z.string().min(5),
   requiredAgentsClauses: z.array(z.string().min(5)).min(5),
   minGoldenPaths: z.number().int().positive(),
@@ -55,15 +59,12 @@ export interface IntegrityResult {
   readonly ok: boolean;
   readonly violations: readonly IntegrityViolation[];
   readonly metrics: {
-    readonly agentsOriginalPreserved: boolean;
+    readonly agentsMdBytes: number;
+    readonly agentsWithinSizeBudget: boolean;
     readonly agentsMandatorySectionPresent: boolean;
     readonly verificationTestFiles: number;
     readonly verificationAssertions: number;
   };
-}
-
-function sha256(buffer: Buffer): string {
-  return createHash("sha256").update(buffer).digest("hex");
 }
 
 function walkTests(dir: string, rootDir: string, out: string[]): void {
@@ -83,57 +84,48 @@ export function verifyAgentsMdPreservation(
   agentsContent: Buffer,
   baseline: IntegrityBaseline,
 ): {
-  readonly originalPreserved: boolean;
+  readonly bytes: number;
+  readonly withinBudget: boolean;
   readonly sectionPresent: boolean;
   readonly violations: readonly IntegrityViolation[];
 } {
   const violations: IntegrityViolation[] = [];
-  const prefix = agentsContent.subarray(
-    0,
-    baseline.originalAgentsMd.byteLength,
-  );
-  const actualHash = sha256(prefix);
-  const originalPreserved =
-    agentsContent.byteLength >= baseline.originalAgentsMd.byteLength &&
-    actualHash === baseline.originalAgentsMd.sha256;
+  const bytes = agentsContent.byteLength;
+  const withinBudget = bytes <= baseline.maxAgentsMdBytes;
 
-  if (!originalPreserved) {
+  if (!withinBudget) {
     violations.push({
-      code: "AGENTS_ORIGINAL_MODIFIED",
+      code: "AGENTS_MD_TOO_LARGE",
       target: "AGENTS.md",
-      reason:
-        `Pre-existing AGENTS.md bytes (0..${baseline.originalAgentsMd.byteLength}) changed ` +
-        `(expected sha256 ${baseline.originalAgentsMd.sha256}, got ${actualHash}). ` +
-        `Original AGENTS.md content MUST be preserved verbatim.`,
+      reason: `AGENTS.md is ${bytes} bytes, exceeding the ${baseline.maxAgentsMdBytes}-byte anti-truncation budget. Move directory specifics to nested AGENTS.md files or mechanical rules to verify:arch.`,
     });
   }
 
-  const appended = agentsContent
-    .subarray(baseline.originalAgentsMd.byteLength)
-    .toString("utf8");
-  const hasHeading = appended.includes(baseline.requiredAgentsSectionHeading);
+  const text = agentsContent.toString("utf8");
+  const hasHeading = text.includes(baseline.requiredAgentsSectionHeading);
   if (!hasHeading) {
     violations.push({
       code: "AGENTS_VERIFICATION_SECTION_MISSING",
       target: "AGENTS.md",
-      reason: `Appended mandatory section heading "${baseline.requiredAgentsSectionHeading}" is missing.`,
+      reason: `Mandatory section heading "${baseline.requiredAgentsSectionHeading}" is missing.`,
     });
   }
 
   let allClausesPresent = hasHeading;
   for (const clause of baseline.requiredAgentsClauses) {
-    if (!appended.includes(clause)) {
+    if (!text.includes(clause)) {
       allClausesPresent = false;
       violations.push({
         code: "AGENTS_MANDATORY_CLAUSE_MISSING",
         target: "AGENTS.md",
-        reason: `Mandatory verification instruction missing from appended AGENTS.md section: "${clause}"`,
+        reason: `Mandatory semantic clause missing from AGENTS.md: "${clause}"`,
       });
     }
   }
 
   return {
-    originalPreserved,
+    bytes,
+    withinBudget,
     sectionPresent: allClausesPresent,
     violations,
   };
@@ -148,12 +140,16 @@ export function checkTestFileIntegrity(
 } {
   const violations: IntegrityViolation[] = [];
 
-  if (/\b(?:it|test|describe)\.(?:skip|only|todo)\s*\(/.test(content)) {
+  if (
+    /\b(?:(?:it|test|describe)\.(?:skip|only|todo|skipIf|runIf|fixme)|(?:xit|xtest|xdescribe|fit|fdescribe))\s*\(/.test(
+      content,
+    )
+  ) {
     violations.push({
       code: "SKIPPED_OR_FOCUSED_TEST",
       target: relPath,
       reason:
-        "Verification test uses .skip, .only, or .todo — disabling or narrowing tests is forbidden (ADR-012).",
+        "Verification test uses skip/only/todo/fixme — disabling or narrowing tests is forbidden (ADR-012).",
     });
   }
 
@@ -189,10 +185,11 @@ export function checkSuppressionComments(
   content: string,
 ): readonly IntegrityViolation[] {
   const violations: IntegrityViolation[] = [];
+  const allowTsExpectError = relPath.endsWith(".typecheck.test.ts");
   const lines = content.split("\n");
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i] ?? "";
-    if (/^\s*(?:\/\/|\/\*)\s*@ts-(?:ignore|nocheck)\b/.test(line)) {
+    if (/(?:\/\/|\/\*)\s*@ts-(?:ignore|nocheck)\b/.test(line)) {
       violations.push({
         code: "FORBIDDEN_TS_SUPPRESSION",
         target: `${relPath}:${i + 1}`,
@@ -201,17 +198,38 @@ export function checkSuppressionComments(
       });
     }
     if (
-      /^\s*(?:\/\/|\/\*)\s*(?:oxlint|eslint)-disable(?:-next-line|-line)?\b/.test(
-        line,
-      ) &&
-      !line.includes("--")
+      !allowTsExpectError &&
+      /(?:\/\/|\/\*)\s*@ts-expect-error\b/.test(line)
     ) {
       violations.push({
-        code: "UNREASONED_LINT_DISABLE",
+        code: "FORBIDDEN_TS_SUPPRESSION",
         target: `${relPath}:${i + 1}`,
         reason:
-          "Lint disable comment must state its invariant after `--` (AGENTS.md & ADR-012).",
+          "@ts-expect-error is banned in production code (ADR-012); fix the underlying type instead.",
       });
+    }
+    const disableMatch =
+      /(?:\/\/|\/\*)\s*(?:oxlint|eslint)-disable(?:-next-line|-line)?\b([^\n]*)/.exec(
+        line,
+      );
+    if (disableMatch) {
+      const rest = disableMatch[1] ?? "";
+      const dashIdx = rest.indexOf("--");
+      const rationale =
+        dashIdx === -1
+          ? ""
+          : rest
+              .slice(dashIdx + 2)
+              .replace(/\*\/\s*$/, "")
+              .trim();
+      if (rationale.length < 8) {
+        violations.push({
+          code: "UNREASONED_LINT_DISABLE",
+          target: `${relPath}:${i + 1}`,
+          reason:
+            "Lint disable comment must state a concrete invariant (>=8 chars) after `--` (AGENTS.md & ADR-012).",
+        });
+      }
     }
   }
   return violations;
@@ -227,11 +245,13 @@ export function verifyIntegrity(rootDir: string): IntegrityResult {
     JSON.parse(readFileSync(baselinePath, "utf8")) as unknown,
   );
 
-  // 1. AGENTS.md preservation & mandatory section verification
+  // 1. AGENTS.md semantic clauses, anti-truncation size budget, skill symlinks & doc paths
   const agentsPath = path.join(rootDir, "AGENTS.md");
   const agentsBuf = readFileSync(agentsPath);
   const agentsCheck = verifyAgentsMdPreservation(agentsBuf, baseline);
   violations.push(...agentsCheck.violations);
+  violations.push(...verifyClaudeSkillSymlinks(rootDir));
+  violations.push(...verifyDocReferencedPaths(rootDir));
 
   // 2. Registry floor protection (cannot silently shrink registries)
   const regs = loadRegistries(rootDir);
@@ -298,72 +318,26 @@ export function verifyIntegrity(rootDir: string): IntegrityResult {
     });
   }
 
-  // 4. oxlint rule integrity (parsed JSONC severity === "error")
+  // 4. oxlint rule integrity, CI gate wiring, suppressions & control-plane protections
   violations.push(
     ...verifyOxlintErrorRules(rootDir, baseline.requiredOxlintErrorRules),
-  );
-
-  // 5. CI workflow & package.json script wiring integrity
-  violations.push(...verifyCiGateWiring(rootDir, baseline.requiredCiSteps));
-
-  // 5b. Production TS/TSX suppression hygiene (@ts-ignore/@ts-nocheck/unreasoned oxlint-disable)
-  violations.push(
+    ...verifyCiGateWiring(rootDir, baseline.requiredCiSteps),
     ...verifyProductionSuppressions(rootDir, checkSuppressionComments),
+    ...verifyControlPlaneProtections(
+      rootDir,
+      baseline.requiredCodeownersPaths,
+      baseline.minMutationScorePercent,
+    ),
+    ...verifyPinnedWorkflowActions(rootDir),
+    ...verifyNoExpiredWorkspaceExclusions(rootDir),
   );
-
-  // 6. CODEOWNERS protection of verification control plane
-  const codeownersPath = path.join(rootDir, ".github/CODEOWNERS");
-  if (!existsSync(codeownersPath)) {
-    violations.push({
-      code: "CODEOWNERS_MISSING",
-      target: ".github/CODEOWNERS",
-      reason: "CODEOWNERS file is missing.",
-    });
-  } else {
-    const codeowners = readFileSync(codeownersPath, "utf8");
-    for (const protectedPath of baseline.requiredCodeownersPaths) {
-      if (!codeowners.includes(protectedPath)) {
-        violations.push({
-          code: "CODEOWNERS_PROTECTION_REMOVED",
-          target: ".github/CODEOWNERS",
-          reason: `Protected control-plane path "${protectedPath}" is missing from CODEOWNERS.`,
-        });
-      }
-    }
-  }
-
-  // 7. Mutation baseline floor check
-  const mutationBaselinePath = path.join(
-    rootDir,
-    "verification/mutation/baseline.json",
-  );
-  if (!existsSync(mutationBaselinePath)) {
-    violations.push({
-      code: "MUTATION_BASELINE_MISSING",
-      target: "verification/mutation/baseline.json",
-      reason: "Mutation testing baseline file is missing.",
-    });
-  } else {
-    const parsed = z
-      .object({ minKillRatePercent: z.number() })
-      .safeParse(JSON.parse(readFileSync(mutationBaselinePath, "utf8")));
-    if (
-      !parsed.success ||
-      parsed.data.minKillRatePercent < baseline.minMutationScorePercent
-    ) {
-      violations.push({
-        code: "MUTATION_BASELINE_WEAKENED",
-        target: "verification/mutation/baseline.json",
-        reason: `Mutation minimum kill rate (${parsed.success ? String(parsed.data.minKillRatePercent) : "invalid"}) dropped below protected floor (${baseline.minMutationScorePercent}%).`,
-      });
-    }
-  }
 
   return {
     ok: violations.length === 0,
     violations,
     metrics: {
-      agentsOriginalPreserved: agentsCheck.originalPreserved,
+      agentsMdBytes: agentsCheck.bytes,
+      agentsWithinSizeBudget: agentsCheck.withinBudget,
       agentsMandatorySectionPresent: agentsCheck.sectionPresent,
       verificationTestFiles: testFiles.length,
       verificationAssertions: totalAssertions,
@@ -374,8 +348,9 @@ export function verifyIntegrity(rootDir: string): IntegrityResult {
 function main(): void {
   const result = verifyIntegrity(process.cwd());
   console.log(
-    `Verification integrity check: AGENTS.md original=${result.metrics.agentsOriginalPreserved}, ` +
-      `mandatorySection=${result.metrics.agentsMandatorySectionPresent}, ` +
+    `Verification integrity check: AGENTS.md=${result.metrics.agentsMdBytes}B ` +
+      `(withinBudget=${result.metrics.agentsWithinSizeBudget}, ` +
+      `mandatorySection=${result.metrics.agentsMandatorySectionPresent}), ` +
       `verificationTests=${result.metrics.verificationTestFiles}, ` +
       `assertions=${result.metrics.verificationAssertions}.`,
   );

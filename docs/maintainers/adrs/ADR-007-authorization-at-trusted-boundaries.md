@@ -25,14 +25,14 @@ Cross-tenant data access (BOLA/IDOR), privilege escalation, and webhook forgery 
 
 ## Mechanical Enforcement
 
-- `verification/enforce-architecture.ts` (`ADR-007/mcp-project-auth`, `ADR-007/server-function-auth`).
+- `verification/enforce-architecture.ts` (`ADR-007/mcp-project-auth`, `ADR-007/mcp-instrumented-handler`, `ADR-007/server-function-auth`).
 - `verification/tests/adversarial-security.test.ts` (cross-tenant, BOLA, RBAC, webhook forgery, replay).
 - `tests/mcp-tenant-isolation.spec.ts` (end-to-end OAuth + API-key multi-tenant matrix).
 
 ## Enforcement Tests
 
 - `verification/tests/adversarial-security.test.ts`
-- `src/lib/org-permissions.test.ts`
+- `verification/tests/cross-module.test.ts`
 - `src/server/features/projects/services/projectAccess.test.ts`
 - `src/server/mcp/project-auth.test.ts`
 

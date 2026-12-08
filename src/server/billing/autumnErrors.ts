@@ -25,7 +25,7 @@ export function assertAutumnCustomerPresent<T extends { id?: string | null }>(
   customer: T,
   organizationId: string,
   caller: string,
-): T {
+): T & { id: string } {
   if (!customer.id) {
     console.warn(`billing.${caller}: Autumn returned no customer`, {
       organizationId,
@@ -35,5 +35,5 @@ export function assertAutumnCustomerPresent<T extends { id?: string | null }>(
       "Autumn returned no billing customer",
     );
   }
-  return customer;
+  return { ...customer, id: customer.id };
 }

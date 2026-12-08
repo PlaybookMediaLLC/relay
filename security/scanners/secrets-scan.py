@@ -33,24 +33,44 @@ def git(*args):
     return subprocess.check_output(["git", *args], cwd=ROOT, stderr=subprocess.DEVNULL)
 
 
-def source_hash(file, commit, tree):
+def read_source_bytes(file, commit, tree):
     try:
-        data = git("show", f"{commit}:{file}") if commit else (tree / file).read_bytes()
-        return hashlib.sha256(data).hexdigest()
+        return git("show", f"{commit}:{file}") if commit else (tree / file).read_bytes()
     except (OSError, subprocess.CalledProcessError):
         return None
 
 
-def decision(tool, rule, file, line, source_digest):
-    return next((item for item in TRIAGE["decisions"] if (
-        item["tool"] == tool and item["rule"] == rule and item["file"] == file
-        and item["line"] == line and item["source_sha256"] == source_digest
-    )), None)
+def source_hash(file, commit, tree):
+    data = read_source_bytes(file, commit, tree)
+    return hashlib.sha256(data).hexdigest() if data is not None else None
+
+
+def context_hash(file, line, commit, tree, window=2):
+    data = read_source_bytes(file, commit, tree)
+    if data is None or not isinstance(line, int) or line < 1:
+        return None
+    lines = data.decode("utf-8", errors="replace").splitlines()
+    start = max(0, line - 1 - window)
+    end = min(len(lines), line + window)
+    snippet = "\n".join(lines[start:end]).encode("utf-8")
+    return hashlib.sha256(snippet).hexdigest()
+
+
+def decision(tool, rule, file, line, source_digest, ctx_digest):
+    for item in TRIAGE["decisions"]:
+        if item["tool"] != tool or item["rule"] != rule or item["file"] != file:
+            continue
+        if item.get("context_sha256") and ctx_digest and item["context_sha256"] == ctx_digest:
+            return item
+        if item.get("line") == line and item.get("source_sha256") == source_digest:
+            return item
+    return None
 
 
 def record_finding(tool, rule, file, line, commit, scope, tree):
     digest = source_hash(file, commit, tree)
-    reviewed = decision(tool, rule, file, line, digest)
+    ctx_digest = context_hash(file, line, commit, tree)
+    reviewed = decision(tool, rule, file, line, digest, ctx_digest)
     key = reviewed["group"] if reviewed else f"{tool}:{rule}:{file}:{line}:{digest}"
     finding_id = "SEC-SECRET-" + hashlib.sha256(key.encode()).hexdigest()[:12]
     item = next((f for f in SUMMARY["findings"] if f["id"] == finding_id), None)

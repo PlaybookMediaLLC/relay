@@ -66,15 +66,7 @@ vi.mock("@/server/lib/r2", () => ({
       ],
     }),
 }));
-beforeAll(async () => {
-  await database.prepare();
-  if (!database.isPostgres)
-    // The real tables: the audit start time and the Lighthouse results.
-    await database.client.executeMultiple(`
-      ALTER TABLE audits ADD COLUMN started_at TEXT NOT NULL DEFAULT '2026-10-18T00:00:00.000Z';
-      CREATE TABLE audit_lighthouse_results (id TEXT PRIMARY KEY, audit_id TEXT NOT NULL, page_id TEXT NOT NULL, strategy TEXT NOT NULL, lcp_ms REAL, inp_ms REAL, cls REAL, r2_key TEXT);
-    `);
-});
+beforeAll(() => database.prepare());
 afterAll(() => database.close());
 
 it("keeps the newest week per target and reads causes from the report", async () => {

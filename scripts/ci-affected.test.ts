@@ -66,4 +66,15 @@ describe("selectChecks", () => {
       standalone_image: true,
     });
   });
+
+  it("selects standalone image when report-widgets or relay-brand plugin change", () => {
+    expect(run(["src/report-widgets/main.tsx"])).toMatchObject({
+      app: true,
+      standalone_image: true,
+    });
+    expect(run(["vite-plugin-relay-brand.ts"])).toMatchObject({
+      app: true,
+      standalone_image: true,
+    });
+  });
 });

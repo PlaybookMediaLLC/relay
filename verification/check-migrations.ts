@@ -2,24 +2,27 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { sort } from "remeda";
+import {
+  checkFloatMoneyColumns,
+  checkJournalConsistency,
+  hasUnsafeNotNullAddColumn,
+  splitSqlStatements,
+} from "./lib/migration-helpers";
 
 /**
  * Static migration safety analyzer for both SQLite (drizzle/sqlite/) and
- * Postgres (drizzle/pg/) migrations (ADR-006).
+ * Postgres (drizzle/pg/) migrations (ADR-006, ADR-009).
  *
  * Detects destructive or lock-hazardous DDL:
- *   - DROP TABLE
- *   - DROP COLUMN
- *   - TRUNCATE TABLE
- *   - ALTER COLUMN ... TYPE (table rewrite)
- *   - ADD COLUMN ... NOT NULL without DEFAULT
+ *   - DROP TABLE / DROP COLUMN / TRUNCATE TABLE
+ *   - ALTER COLUMN ... TYPE (Postgres table rewrite)
+ *   - Per-clause ADD COLUMN ... NOT NULL without DEFAULT
  *   - Postgres CREATE [UNIQUE] INDEX without CONCURRENTLY (for new migrations)
+ *   - SQLite/Postgres migration count, Drizzle schema table, & journal parity
+ *   - Float money columns (`real`/`doublePrecision`) outside `cost_usd`
  *
- * Historical migrations created before this gate are grandfathered by exact
- * filename. Any new or modified migration containing destructive DDL MUST
- * carry an explicit review annotation:
- *   `-- relay: allow-destructive-migration <reason>`
- * or `-- everyapp: allow-cascading-drop`.
+ * Destructive annotations (`-- relay: allow-destructive-migration <reason>`)
+ * apply ONLY to the immediately following SQL statement (never the whole file).
  */
 
 export interface MigrationFinding {
@@ -63,16 +66,9 @@ const GRANDFATHERED_DESTRUCTIVE_PG = new Set([
 const HIGHEST_GRANDFATHERED_NOT_NULL_SQLITE = 114;
 const HIGHEST_GRANDFATHERED_NOT_NULL_PG = 92;
 
-const REVIEW_MARKER =
-  /--\s*(?:relay:\s*allow-destructive-migration\s+\S|everyapp:\s*allow-cascading-drop)/i;
-
 function migrationSequenceNumber(filename: string): number {
   const match = /^(\d+)_/.exec(filename);
   return match?.[1] ? Number.parseInt(match[1], 10) : 999999;
-}
-
-function stripSqlComments(sqlText: string): string {
-  return sqlText.replace(/\/\*[\s\S]*?\*\//g, " ").replace(/--[^\n]*/g, " ");
 }
 
 export function analyzeMigrationSql(
@@ -81,10 +77,6 @@ export function analyzeMigrationSql(
   rawSql: string,
 ): readonly MigrationFinding[] {
   const findings: MigrationFinding[] = [];
-  if (REVIEW_MARKER.test(rawSql)) {
-    return findings;
-  }
-
   const grandfatheredDestructive =
     dialect === "sqlite"
       ? GRANDFATHERED_DESTRUCTIVE_SQLITE
@@ -96,13 +88,11 @@ export function analyzeMigrationSql(
       ? HIGHEST_GRANDFATHERED_NOT_NULL_SQLITE
       : HIGHEST_GRANDFATHERED_NOT_NULL_PG;
 
-  const cleaned = stripSqlComments(rawSql);
-  const statements = cleaned
-    .split(";")
-    .map((s) => s.trim())
-    .filter(Boolean);
+  const statements = splitSqlStatements(rawSql);
 
-  for (const stmt of statements) {
+  for (const { sql: stmt, hasReviewMarker } of statements) {
+    if (hasReviewMarker) continue;
+
     if (!grandfatheredDestructive.has(filename)) {
       if (/\bDROP\s+TABLE\b/i.test(stmt)) {
         findings.push({
@@ -110,7 +100,7 @@ export function analyzeMigrationSql(
           dialect,
           rule: "ADR-006/no-unreviewed-drop-table",
           detail:
-            "DROP TABLE destroys existing table data and cascades foreign keys. Add `-- relay: allow-destructive-migration <reason>` after verifying data preservation.",
+            "DROP TABLE destroys existing table data and cascades foreign keys. Add `-- relay: allow-destructive-migration <reason>` directly above this statement after verifying data preservation.",
         });
       }
       if (/\bDROP\s+COLUMN\b/i.test(stmt)) {
@@ -119,7 +109,7 @@ export function analyzeMigrationSql(
           dialect,
           rule: "ADR-006/no-unreviewed-drop-column",
           detail:
-            "DROP COLUMN permanently erases column data and breaks rolling deployments. Add `-- relay: allow-destructive-migration <reason>` after expand/contract review.",
+            "DROP COLUMN permanently erases column data and breaks rolling deployments. Add `-- relay: allow-destructive-migration <reason>` directly above this statement after expand/contract review.",
         });
       }
       if (/\bTRUNCATE\s+TABLE\b/i.test(stmt)) {
@@ -145,12 +135,7 @@ export function analyzeMigrationSql(
     }
 
     if (seq > highestLegacyNotNull) {
-      if (
-        /\bALTER\s+TABLE\b[\s\S]*?\bADD\s+(?:COLUMN\s+)?[\s\S]*?\bNOT\s+NULL\b/i.test(
-          stmt,
-        ) &&
-        !/\bDEFAULT\b/i.test(stmt)
-      ) {
+      if (hasUnsafeNotNullAddColumn(stmt)) {
         findings.push({
           file: filename,
           dialect,
@@ -169,7 +154,7 @@ export function analyzeMigrationSql(
           dialect,
           rule: "ADR-006/pg-index-concurrently",
           detail:
-            "Postgres CREATE INDEX without CONCURRENTLY blocks writes on populated tables. Use CONCURRENTLY or document `-- relay: allow-destructive-migration <reason>` for new empty tables.",
+            "Postgres CREATE INDEX without CONCURRENTLY blocks writes on populated tables. Use CONCURRENTLY or document `-- relay: allow-destructive-migration <reason>` directly above the statement for new empty tables.",
         });
       }
     }
@@ -186,8 +171,8 @@ function collectDrizzleTableNames(
   if (!existsSync(dir)) return tables;
   const pattern =
     fnName === "sqliteTable"
-      ? /sqliteTable\(\s*"([^"]+)"/g
-      : /pgTable\(\s*"([^"]+)"/g;
+      ? /sqliteTable\(\s*["']([^"']+)["']/g
+      : /pgTable\(\s*["']([^"']+)["']/g;
   for (const file of readdirSync(dir)) {
     if (!file.endsWith(".ts")) continue;
     const raw = readFileSync(path.join(dir, file), "utf8");
@@ -205,7 +190,6 @@ function checkDialectParity(
 ): readonly MigrationFinding[] {
   const findings: MigrationFinding[] = [];
 
-  // 1. New migrations added after baseline must keep SQLite and Postgres in lockstep.
   const newSqlite = sqliteFiles.filter(
     (f) => migrationSequenceNumber(f) > HIGHEST_GRANDFATHERED_NOT_NULL_SQLITE,
   );
@@ -221,7 +205,6 @@ function checkDialectParity(
     });
   }
 
-  // 2. Drizzle table definitions must stay 1:1 across src/db/*.schema.ts and src/db/pg/*.schema.ts.
   const sqliteTables = collectDrizzleTableNames(
     path.join(rootDir, "src/db"),
     "sqliteTable",
@@ -253,6 +236,11 @@ function checkDialectParity(
     }
   }
 
+  findings.push(
+    ...checkFloatMoneyColumns(path.join(rootDir, "src/db"), "sqlite"),
+    ...checkFloatMoneyColumns(path.join(rootDir, "src/db/pg"), "postgres"),
+  );
+
   return findings;
 }
 
@@ -282,7 +270,11 @@ export function checkAllMigrations(rootDir: string): MigrationCheckResult {
     const raw = readFileSync(path.join(pgDir, file), "utf8");
     findings.push(...analyzeMigrationSql(file, "postgres", raw));
   }
-  findings.push(...checkDialectParity(rootDir, sqliteFiles, pgFiles));
+  findings.push(
+    ...checkJournalConsistency(sqliteDir, "sqlite", sqliteFiles),
+    ...checkJournalConsistency(pgDir, "postgres", pgFiles),
+    ...checkDialectParity(rootDir, sqliteFiles, pgFiles),
+  );
 
   return {
     ok: findings.length === 0,

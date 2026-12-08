@@ -43,11 +43,20 @@ def publish(raw_paths, tool_results, reports):
             "agent": "B", "status": "unverified", "verification": [],
         }
         source = ROOT / path
-        source_hash = hashlib.sha256(source.read_bytes()).hexdigest() if source.is_file() else None
+        source_bytes = source.read_bytes() if source.is_file() else None
+        source_hash = hashlib.sha256(source_bytes).hexdigest() if source_bytes is not None else None
+        ctx_hash = None
+        if source_bytes is not None and isinstance(line, int) and line >= 1:
+            lines = source_bytes.decode("utf-8", errors="replace").splitlines()
+            start = max(0, line - 3)
+            end = min(len(lines), line + 2)
+            ctx_hash = hashlib.sha256("\n".join(lines[start:end]).encode("utf-8")).hexdigest()
         for reviewed in triage:
-            if (reviewed.get("tool") == tool and reviewed.get("rule") == rule
-                    and reviewed.get("path") == path and reviewed.get("line") == line
-                    and reviewed.get("sha256") == source_hash):
+            if reviewed.get("tool") != tool or reviewed.get("rule") != rule or reviewed.get("path") != path:
+                continue
+            if reviewed.get("context_sha256") and ctx_hash and reviewed["context_sha256"] == ctx_hash:
+                entry.update(reviewed["assessment"])
+            elif reviewed.get("line") == line and reviewed.get("sha256") == source_hash:
                 entry.update(reviewed["assessment"])
         findings.append(entry)
 
