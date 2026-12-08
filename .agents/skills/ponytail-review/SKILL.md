@@ -50,9 +50,9 @@ This is a report the user asked for, so give it in full.
      new dependency for a few lines
    - yagni: abstraction with one implementation, config nobody sets
    - merge: near-copies that must change together
-   - split: one function doing several unrelated jobs, so it is hard to read
-     or test. Split by job, never by line count, and never into helpers that
-     exist only to make a function shorter.
+   - split: one function or file doing several unrelated jobs, so it is hard to read
+     or test. Split by responsibility (before hitting oxlint's 400-line file / 320-line
+     function cap), never into arbitrary fragments just to game line count.
 
 ## 3. Check before you report
 

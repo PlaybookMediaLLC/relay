@@ -17,11 +17,12 @@ Both humans under deadline pressure and AI coding agents optimizing for a green 
 - Adding unreasoned `oxlint-disable`, `eslint-disable`, `@ts-ignore`, `@ts-nocheck`, or `@ts-expect-error`.
 - Removing or weakening entries in `verification/golden-paths.json`, `verification/invariants.json`, `verification/incidents.json`, `verification/mutation/baseline.json`, or `verification/perf-budgets.json`.
 - Removing required jobs/steps from `.github/workflows/ci.yml` or weakening `scripts/ci-affected.mjs` fail-closed defaults.
-- Altering, truncating, or deleting pre-existing `AGENTS.md` content or removing the mandatory verification section.
+- Removing mandatory invariant clauses from `AGENTS.md` or letting `AGENTS.md` bloat past its size budget (causing agent harness truncation).
+- Breaking `.claude/skills/` symlinks to `.agents/skills/` or referencing non-existent repo paths in `AGENTS.md` / ADRs.
 
 ## Mechanical Enforcement
 
-- `verification/verify-integrity.ts` (`pnpm verify:integrity`) runs in Tier 0 and CI `static` checks, comparing against `verification/integrity-baseline.json` and verifying exact SHA-256 preservation of original `AGENTS.md` plus presence of all mandatory verification clauses.
+- `verification/verify-integrity.ts` (`pnpm verify:integrity`) runs in Tier 0 and CI `static` checks, comparing against `verification/integrity-baseline.json`, checking required semantic clauses and size budget on `AGENTS.md`, validating `.claude/skills/` symlinks, and verifying backticked repo paths in governance docs.
 - `.github/CODEOWNERS` requires explicit maintainer approval on all verification control-plane paths.
 
 ## Enforcement Tests

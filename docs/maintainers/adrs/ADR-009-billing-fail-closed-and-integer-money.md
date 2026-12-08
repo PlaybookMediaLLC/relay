@@ -23,7 +23,8 @@ Fail-open billing or float rounding bugs directly lose revenue, overcharge custo
 
 ## Mechanical Enforcement
 
-- `verification/enforce-architecture.ts` (`ADR-001/no-duplicate-credit-formula`, `ADR-001/no-direct-openrouter`).
+- `verification/enforce-architecture.ts` (`ADR-001/no-duplicate-credit-formula`, `ADR-009/no-direct-openrouter`, `ADR-009/autumn-customer-guard`).
+- `verification/check-migrations.ts` (`ADR-009/no-float-money-column`).
 - `verification/tests/property-boundary.test.ts` (exhaustive + randomized credit-math integer invariants).
 - `verification/mutation/` (mutation tests on `src/shared/billing.ts` and `src/server/billing/`).
 

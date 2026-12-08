@@ -241,7 +241,7 @@ const REPLACEMENTS: [RegExp, string][] = [
   [/https:\/\/openseo\.so\/pricing(\?[^"'`\s)\]#]*)?/g, `${RELAY}/$1#pricing`],
   [/https:\/\/(?:www\.)?openseo\.so/g, RELAY],
   // Source links (skills, self-hosting notes) point at this fork.
-  [/github\.com\/every-app\/open-seo/g, "github.com/PlaybookMediaLLC/open-seo"],
+  [/github\.com\/every-app\/open-seo/g, "github.com/PlaybookMediaLLC/relay"],
 ];
 
 const BRANDED_FILE = /\.(?:[cm]?[jt]sx?|mdx?)$/;

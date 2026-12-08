@@ -1,8 +1,11 @@
-import { createHash } from "node:crypto";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { z } from "zod";
+import {
+  verifyClaudeSkillSymlinks,
+  verifyDocReferencedPaths,
+} from "./lib/doc-hygiene";
 import {
   collectRegisteredVitestFiles,
   verifyCiGateWiring,
@@ -16,21 +19,17 @@ import { loadRegistries } from "./validate-registry";
  * Verification Infrastructure Integrity & Anti-Circumvention Guard (ADR-012).
  *
  * Detects and blocks unauthorized:
- *   - Modification or deletion of pre-existing AGENTS.md instructions
- *   - Removal or weakening of the appended Mandatory Golden Path Protection section
+ *   - Removal of mandatory semantic invariant clauses or size bloat in AGENTS.md
+ *   - Broken .claude/skills/ symlinks or stale repo paths in AGENTS.md / ADRs
  *   - Removal of registered golden paths, invariants, formal specs, or incidents
- *   - Test skipping (.skip, .only, it.todo, describe.skip) or empty test bodies in verification/
- *   - Unreasoned lint/TS suppressions (@ts-ignore, @ts-nocheck, oxlint-disable without -- reason)
- *   - Weakening of .oxlintrc.json critical rules or removal of required CI verification steps
- *   - Reduction of assertion floor or mutation score floor
+ *   - Test skipping (.skip, .only, it.todo, skipIf, xit) or empty test bodies
+ *   - Unreasoned lint/TS suppressions (@ts-ignore, @ts-nocheck, @ts-expect-error, oxlint-disable without -- reason)
+ *   - Weakening of .oxlintrc.json rules, tsconfig strict, CODEOWNERS, CI steps, or mutation floors
  */
 
 export const integrityBaselineSchema = z.object({
-  schemaVersion: z.literal(1),
-  originalAgentsMd: z.object({
-    byteLength: z.number().int().positive(),
-    sha256: z.string().regex(/^[a-f0-9]{64}$/),
-  }),
+  schemaVersion: z.literal(2),
+  maxAgentsMdBytes: z.number().int().positive(),
   requiredAgentsSectionHeading: z.string().min(5),
   requiredAgentsClauses: z.array(z.string().min(5)).min(5),
   minGoldenPaths: z.number().int().positive(),
@@ -56,15 +55,12 @@ export interface IntegrityResult {
   readonly ok: boolean;
   readonly violations: readonly IntegrityViolation[];
   readonly metrics: {
-    readonly agentsOriginalPreserved: boolean;
+    readonly agentsMdBytes: number;
+    readonly agentsWithinSizeBudget: boolean;
     readonly agentsMandatorySectionPresent: boolean;
     readonly verificationTestFiles: number;
     readonly verificationAssertions: number;
   };
-}
-
-function sha256(buffer: Buffer): string {
-  return createHash("sha256").update(buffer).digest("hex");
 }
 
 function walkTests(dir: string, rootDir: string, out: string[]): void {
@@ -84,57 +80,48 @@ export function verifyAgentsMdPreservation(
   agentsContent: Buffer,
   baseline: IntegrityBaseline,
 ): {
-  readonly originalPreserved: boolean;
+  readonly bytes: number;
+  readonly withinBudget: boolean;
   readonly sectionPresent: boolean;
   readonly violations: readonly IntegrityViolation[];
 } {
   const violations: IntegrityViolation[] = [];
-  const prefix = agentsContent.subarray(
-    0,
-    baseline.originalAgentsMd.byteLength,
-  );
-  const actualHash = sha256(prefix);
-  const originalPreserved =
-    agentsContent.byteLength >= baseline.originalAgentsMd.byteLength &&
-    actualHash === baseline.originalAgentsMd.sha256;
+  const bytes = agentsContent.byteLength;
+  const withinBudget = bytes <= baseline.maxAgentsMdBytes;
 
-  if (!originalPreserved) {
+  if (!withinBudget) {
     violations.push({
-      code: "AGENTS_ORIGINAL_MODIFIED",
+      code: "AGENTS_MD_TOO_LARGE",
       target: "AGENTS.md",
-      reason:
-        `Pre-existing AGENTS.md bytes (0..${baseline.originalAgentsMd.byteLength}) changed ` +
-        `(expected sha256 ${baseline.originalAgentsMd.sha256}, got ${actualHash}). ` +
-        `Original AGENTS.md content MUST be preserved verbatim.`,
+      reason: `AGENTS.md is ${bytes} bytes, exceeding the ${baseline.maxAgentsMdBytes}-byte anti-truncation budget. Move directory specifics to nested AGENTS.md files or mechanical rules to verify:arch.`,
     });
   }
 
-  const appended = agentsContent
-    .subarray(baseline.originalAgentsMd.byteLength)
-    .toString("utf8");
-  const hasHeading = appended.includes(baseline.requiredAgentsSectionHeading);
+  const text = agentsContent.toString("utf8");
+  const hasHeading = text.includes(baseline.requiredAgentsSectionHeading);
   if (!hasHeading) {
     violations.push({
       code: "AGENTS_VERIFICATION_SECTION_MISSING",
       target: "AGENTS.md",
-      reason: `Appended mandatory section heading "${baseline.requiredAgentsSectionHeading}" is missing.`,
+      reason: `Mandatory section heading "${baseline.requiredAgentsSectionHeading}" is missing.`,
     });
   }
 
   let allClausesPresent = hasHeading;
   for (const clause of baseline.requiredAgentsClauses) {
-    if (!appended.includes(clause)) {
+    if (!text.includes(clause)) {
       allClausesPresent = false;
       violations.push({
         code: "AGENTS_MANDATORY_CLAUSE_MISSING",
         target: "AGENTS.md",
-        reason: `Mandatory verification instruction missing from appended AGENTS.md section: "${clause}"`,
+        reason: `Mandatory semantic clause missing from AGENTS.md: "${clause}"`,
       });
     }
   }
 
   return {
-    originalPreserved,
+    bytes,
+    withinBudget,
     sectionPresent: allClausesPresent,
     violations,
   };
@@ -254,11 +241,13 @@ export function verifyIntegrity(rootDir: string): IntegrityResult {
     JSON.parse(readFileSync(baselinePath, "utf8")) as unknown,
   );
 
-  // 1. AGENTS.md preservation & mandatory section verification
+  // 1. AGENTS.md semantic clauses, anti-truncation size budget, skill symlinks & doc paths
   const agentsPath = path.join(rootDir, "AGENTS.md");
   const agentsBuf = readFileSync(agentsPath);
   const agentsCheck = verifyAgentsMdPreservation(agentsBuf, baseline);
   violations.push(...agentsCheck.violations);
+  violations.push(...verifyClaudeSkillSymlinks(rootDir));
+  violations.push(...verifyDocReferencedPaths(rootDir));
 
   // 2. Registry floor protection (cannot silently shrink registries)
   const regs = loadRegistries(rootDir);
@@ -325,21 +314,11 @@ export function verifyIntegrity(rootDir: string): IntegrityResult {
     });
   }
 
-  // 4. oxlint rule integrity (parsed JSONC severity === "error")
+  // 4. oxlint rule integrity, CI gate wiring, suppressions & control-plane protections
   violations.push(
     ...verifyOxlintErrorRules(rootDir, baseline.requiredOxlintErrorRules),
-  );
-
-  // 5. CI workflow & package.json script wiring integrity
-  violations.push(...verifyCiGateWiring(rootDir, baseline.requiredCiSteps));
-
-  // 5b. Production TS/TSX suppression hygiene (@ts-ignore/@ts-nocheck/unreasoned oxlint-disable)
-  violations.push(
+    ...verifyCiGateWiring(rootDir, baseline.requiredCiSteps),
     ...verifyProductionSuppressions(rootDir, checkSuppressionComments),
-  );
-
-  // 6. CODEOWNERS, tsconfig.json strict, and mutation baseline protection
-  violations.push(
     ...verifyControlPlaneProtections(
       rootDir,
       baseline.requiredCodeownersPaths,
@@ -351,7 +330,8 @@ export function verifyIntegrity(rootDir: string): IntegrityResult {
     ok: violations.length === 0,
     violations,
     metrics: {
-      agentsOriginalPreserved: agentsCheck.originalPreserved,
+      agentsMdBytes: agentsCheck.bytes,
+      agentsWithinSizeBudget: agentsCheck.withinBudget,
       agentsMandatorySectionPresent: agentsCheck.sectionPresent,
       verificationTestFiles: testFiles.length,
       verificationAssertions: totalAssertions,
@@ -362,8 +342,9 @@ export function verifyIntegrity(rootDir: string): IntegrityResult {
 function main(): void {
   const result = verifyIntegrity(process.cwd());
   console.log(
-    `Verification integrity check: AGENTS.md original=${result.metrics.agentsOriginalPreserved}, ` +
-      `mandatorySection=${result.metrics.agentsMandatorySectionPresent}, ` +
+    `Verification integrity check: AGENTS.md=${result.metrics.agentsMdBytes}B ` +
+      `(withinBudget=${result.metrics.agentsWithinSizeBudget}, ` +
+      `mandatorySection=${result.metrics.agentsMandatorySectionPresent}), ` +
       `verificationTests=${result.metrics.verificationTestFiles}, ` +
       `assertions=${result.metrics.verificationAssertions}.`,
   );

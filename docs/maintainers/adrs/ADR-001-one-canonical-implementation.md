@@ -16,7 +16,7 @@ Duplicate implementations drift silently: a security fix (such as same-origin va
 - Re-declaring `isWorkflowActive` status arrays outside `src/server/lib/startWorkflow.ts`.
 - Duplicating `creditsForProviderUsd` or provider-USD markup formulas outside `src/shared/billing.ts`.
 - Duplicating `hexBytes` / constant-time hex decoding outside `src/server/lib/cryptoHex.ts`.
-- Duplicating `selectedValues` SQL helpers outside `src/server/lib/sqlValues.ts`.
+- Duplicating `selectedValues` SQL helpers outside `src/server/features/publishing/repositories/publishingSql.ts`.
 - Bypassing `createDataforseoClient` for paid DataForSEO endpoints or calling `createOpenRouter` outside `src/server/lib/openrouter.ts`.
 - Duplicating `assertAutumnCustomerPresent` empty-customer outage checks instead of importing the shared guard.
 - Forking upstream OpenSEO core modules instead of marking minimal edits with `// playbook-seam`.
