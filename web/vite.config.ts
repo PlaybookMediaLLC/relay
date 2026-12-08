@@ -54,7 +54,7 @@ export default defineConfig(async ({ mode }) => {
 
   return {
     server: {
-      port: 4322,
+      port: process.env.PORT ? Number(process.env.PORT) : 4322,
       fs: {
         allow: [
           searchForWorkspaceRoot(process.cwd()),

@@ -102,6 +102,24 @@ raise SystemExit(183)
             {"tool": "trufflehog", "rule": "test-other-rule"},
         ])
 
+    def test_context_sha256_survives_unrelated_edits_and_invalidates_local_edits(self):
+        self.fixture.write_text("synthetic test value\nline2\nline3\nline4\nline5\n")
+        window_sha = hashlib.sha256("synthetic test value\nline2\nline3".encode("utf-8")).hexdigest()
+        (self.configs / "secrets-triage.json").write_text(json.dumps({"decisions": [{
+            "tool": "gitleaks", "rule": "test-rule", "file": "fixture.txt", "line": 1,
+            "context_sha256": window_sha,
+            "group": "test-fixture", "location": "fixture.txt", "reason": "Synthetic fixture.",
+            "verification": "Test-controlled value.",
+        }]}))
+        # Unrelated edit far below line 1 keeps triage valid.
+        self.fixture.write_text("synthetic test value\nline2\nline3\nline4\nunrelated change\n")
+        first = self.scan()
+        self.assertEqual(first.returncode, 0, first.stderr)
+        # Edit inside the matched window forces re-review.
+        self.fixture.write_text("changed secret value\nline2\nline3\nline4\nunrelated change\n")
+        second = self.scan()
+        self.assertEqual(second.returncode, 1, second.stderr)
+
 
 if __name__ == "__main__":
     unittest.main()

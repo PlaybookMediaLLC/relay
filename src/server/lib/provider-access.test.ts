@@ -1,6 +1,6 @@
 import { GATEWAY_ERROR_HEADER } from "@every-app/sdk/server";
 import { UnsecuredJWT } from "jose";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const { workerEnv } = vi.hoisted(() => ({
   workerEnv: {} as Record<string, unknown>,
@@ -14,9 +14,17 @@ import {
   hasProviderAccess,
 } from "./provider-access";
 
+beforeEach(() => {
+  vi.stubEnv("AUTH_MODE", "");
+  vi.stubEnv("DATAFORSEO_API_KEY", "");
+  vi.stubEnv("CONTEXT_API_KEY", "");
+  vi.stubEnv("TREG_API_TOKEN", "");
+});
+
 afterEach(() => {
   for (const key of Object.keys(workerEnv)) delete workerEnv[key];
   vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
 });
 
 const fetchMock = vi.fn<typeof fetch>();

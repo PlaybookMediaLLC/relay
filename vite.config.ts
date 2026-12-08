@@ -63,7 +63,9 @@ export default defineConfig(
       : env.PORT
         ? Number(env.PORT)
         : 3001;
-    const showDevtools = env.VITE_SHOW_DEVTOOLS !== "false";
+    // Opt-in only: consolePiping SSE consumes Chrome's 6 HTTP/1.1 connections
+    // per host when >3 tabs are open in local agent/browser sessions.
+    const showDevtools = env.VITE_SHOW_DEVTOOLS === "true";
     const allowedHosts = [
       env.ALLOWED_HOST,
       env.BETTER_AUTH_URL ? new URL(env.BETTER_AUTH_URL).hostname : undefined,

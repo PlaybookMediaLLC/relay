@@ -14,10 +14,48 @@ rules:
         - "CWE-200: Exposure of Sensitive Information to an Unauthorized Actor"
       owasp: A10:2021 - Server-Side Request Forgery
     patterns:
-      - pattern: 'fetch($URL, { ..., redirect: "follow", ... })'
+      - pattern-either:
+          - pattern: 'fetch($URL, { ..., redirect: "follow", ... })'
+          - pattern: "fetch($URL)"
+          - patterns:
+              - pattern: "fetch($URL, $OPTS)"
+              - pattern-not: 'fetch($URL, { ..., redirect: "manual", ... })'
+              - pattern-not: 'fetch($URL, { ..., redirect: "error", ... })'
       - pattern-inside: |
           async function $F(...) {
             ...
             crawlerHeadersFor(...)
             ...
           }
+
+  - id: google-api-key-in-query-string
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: >-
+      Never pass Google API keys in outbound URL query strings (traces and
+      logs capture URLs). Send the key in the X-Goog-Api-Key request header.
+    metadata:
+      category: security
+      confidence: HIGH
+      cwe:
+        - "CWE-598: Use of GET Request Method With Sensitive Query Strings"
+    pattern-regex: "googleapis\\.com[^\\n]*[?&]key="
+
+  - id: drizzle-raw-sql-interpolation
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: >-
+      Avoid sql.raw() in server code; use parameterized Drizzle sql`` templates
+      so untrusted values cannot inject SQL.
+    metadata:
+      category: security
+      confidence: HIGH
+      cwe:
+        - "CWE-89: SQL Injection"
+    paths:
+      include:
+        - "src/server/**"
+        - "src/serverFunctions/**"
+      exclude:
+        - "**/*.test.ts"
+    pattern: "sql.raw(...)"
