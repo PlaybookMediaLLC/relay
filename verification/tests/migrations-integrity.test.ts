@@ -61,13 +61,33 @@ describe("Database & migration integrity protection (ADR-006)", () => {
       "ADR-006/no-not-null-without-default",
     );
 
-    // Reviewed annotation explicitly authorizes intentional destructive migration
+    // Reviewed annotation explicitly authorizes ONLY the immediately following statement
     const reviewed = analyzeMigrationSql(
       "0200_reviewed_drop.sql",
       "postgres",
       "-- relay: allow-destructive-migration table retired in ADR-006 review\nDROP TABLE legacy_tmp;",
     );
     expect(reviewed).toEqual([]);
+
+    // A second unreviewed destructive statement in the same file must still be blocked
+    const secondUnreviewed = analyzeMigrationSql(
+      "0200_sneaky_drop.sql",
+      "postgres",
+      "-- relay: allow-destructive-migration first drop only\nDROP TABLE legacy_tmp;\nDROP TABLE projects;",
+    );
+    expect(secondUnreviewed.map((f) => f.rule)).toContain(
+      "ADR-006/no-unreviewed-drop-table",
+    );
+
+    // Multi-clause Postgres ALTER TABLE where only first column has DEFAULT must fail
+    const multiClause = analyzeMigrationSql(
+      "0200_multi_add.sql",
+      "postgres",
+      "ALTER TABLE projects ADD COLUMN a text DEFAULT 'x', ADD COLUMN b text NOT NULL;",
+    );
+    expect(multiClause.map((f) => f.rule)).toContain(
+      "ADR-006/no-not-null-without-default",
+    );
   });
 
   it("preserves representative historical records and foreign-key integrity across real SQLite migration upgrades", () => {

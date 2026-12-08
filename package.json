@@ -81,6 +81,7 @@
     "verify:mutation": "tsx verification/mutation/run-mutations.ts",
     "verify:dashboard": "tsx verification/generate-dashboard.ts",
     "verify:all": "pnpm verify:registry && pnpm verify:arch && pnpm verify:formal && pnpm verify:migrations && pnpm verify:integrity",
+    "check:fast": "node scripts/check-fast.mjs",
     "ci:check": "prettier --check . --cache --cache-strategy content && knip && tsc --noEmit && tsc --noEmit -p tests/badseo/tsconfig.json && tsc --noEmit -p tsconfig.report-widgets.json && oxlint . --type-aware && node scripts/elmo-submodule.mjs verify && pnpm verify:all && pnpm sync-plugin-skills && test -z \"$(git status --porcelain -- plugins/openseo/skills)\"",
     "security:install": "bash security/install.sh",
     "security:scan": "bash security/scan.sh fast",

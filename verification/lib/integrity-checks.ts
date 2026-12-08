@@ -1,6 +1,7 @@
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { parse as parseJsonc } from "jsonc-parser";
+import { parse as parseYaml } from "yaml";
 import { z } from "zod";
 import type {
   GoldenPathRegistry,
@@ -98,6 +99,23 @@ export function verifyOxlintErrorRules(
   return issues;
 }
 
+const ciWorkflowSchema = z.object({
+  jobs: z.record(
+    z.string(),
+    z.object({
+      if: z.union([z.string(), z.boolean()]).optional(),
+      steps: z
+        .array(
+          z.object({
+            run: z.string().optional(),
+            if: z.union([z.string(), z.boolean()]).optional(),
+          }),
+        )
+        .optional(),
+    }),
+  ),
+});
+
 export function verifyCiGateWiring(
   rootDir: string,
   requiredCiSteps: readonly string[],
@@ -107,6 +125,25 @@ export function verifyCiGateWiring(
     path.join(rootDir, ".github/workflows/ci.yml"),
     "utf8",
   );
+  const ciParsed = ciWorkflowSchema.safeParse(parseYaml(ciRaw));
+  if (!ciParsed.success) {
+    return [
+      {
+        code: "CI_WORKFLOW_INVALID",
+        target: ".github/workflows/ci.yml",
+        reason: "Could not parse .github/workflows/ci.yml jobs structure.",
+      },
+    ];
+  }
+  const activeRunCommands = Object.values(ciParsed.data.jobs)
+    .filter((job) => job.if !== false && job.if !== "false")
+    .flatMap((job) =>
+      (job.steps ?? [])
+        .filter((step) => step.if !== false && step.if !== "false")
+        .map((step) => step.run ?? ""),
+    )
+    .join("\n");
+
   const pkgRaw = readFileSync(path.join(rootDir, "package.json"), "utf8");
   const pkgParsed = packageJsonScriptsSchema.safeParse(JSON.parse(pkgRaw));
   if (!pkgParsed.success) {
@@ -122,11 +159,12 @@ export function verifyCiGateWiring(
   const ciCheckScript = scripts["ci:check"] ?? "";
   const verifyAllScript = scripts["verify:all"] ?? "";
 
-  if (!/\bpnpm\s+(?:run\s+)?ci:check\b/.test(ciRaw)) {
+  if (!/\bpnpm\s+(?:run\s+)?ci:check\b/.test(activeRunCommands)) {
     issues.push({
       code: "CI_CHECK_NOT_INVOKED",
       target: ".github/workflows/ci.yml",
-      reason: "CI workflow does not invoke `pnpm run ci:check`.",
+      reason:
+        "CI workflow does not invoke `pnpm run ci:check` in an active job step.",
     });
   }
   if (!/\bpnpm\s+(?:run\s+)?verify:all\b/.test(ciCheckScript)) {
@@ -150,7 +188,7 @@ export function verifyCiGateWiring(
       continue;
     }
     const inCiOrCheck =
-      ciRaw.includes(step) ||
+      activeRunCommands.includes(step) ||
       ciCheckScript.includes(step) ||
       verifyAllScript.includes(step);
     if (!inCiOrCheck) {
@@ -208,4 +246,87 @@ export function collectRegisteredVitestFiles(registries: {
     }
   }
   return [...files];
+}
+
+export function verifyControlPlaneProtections(
+  rootDir: string,
+  requiredCodeownersPaths: readonly string[],
+  minMutationScorePercent: number,
+): readonly IntegrityIssue[] {
+  const issues: IntegrityIssue[] = [];
+
+  const codeownersPath = path.join(rootDir, ".github/CODEOWNERS");
+  if (!existsSync(codeownersPath)) {
+    issues.push({
+      code: "CODEOWNERS_MISSING",
+      target: ".github/CODEOWNERS",
+      reason: "CODEOWNERS file is missing.",
+    });
+  } else {
+    const activeEntries = readFileSync(codeownersPath, "utf8")
+      .split("\n")
+      .map((l) => l.trim())
+      .filter((l) => l.length > 0 && !l.startsWith("#"))
+      .map((l) => l.split(/\s+/)[0] ?? "");
+    const activeSet = new Set(activeEntries);
+    for (const protectedPath of requiredCodeownersPaths) {
+      if (!activeSet.has(protectedPath)) {
+        issues.push({
+          code: "CODEOWNERS_PROTECTION_REMOVED",
+          target: ".github/CODEOWNERS",
+          reason: `Protected control-plane path "${protectedPath}" is missing from active CODEOWNERS rules.`,
+        });
+      }
+    }
+  }
+
+  const tsconfigPath = path.join(rootDir, "tsconfig.json");
+  if (existsSync(tsconfigPath)) {
+    const parsedTsconfig = z
+      .object({
+        compilerOptions: z
+          .object({ strict: z.boolean().optional() })
+          .optional(),
+      })
+      .safeParse(parseJsonc(readFileSync(tsconfigPath, "utf8")));
+    if (
+      !parsedTsconfig.success ||
+      parsedTsconfig.data.compilerOptions?.strict !== true
+    ) {
+      issues.push({
+        code: "TSCONFIG_STRICT_WEAKENED",
+        target: "tsconfig.json",
+        reason:
+          "tsconfig.json compilerOptions.strict must remain true (ADR-012).",
+      });
+    }
+  }
+
+  const mutationBaselinePath = path.join(
+    rootDir,
+    "verification/mutation/baseline.json",
+  );
+  if (!existsSync(mutationBaselinePath)) {
+    issues.push({
+      code: "MUTATION_BASELINE_MISSING",
+      target: "verification/mutation/baseline.json",
+      reason: "Mutation testing baseline file is missing.",
+    });
+  } else {
+    const parsed = z
+      .object({ minKillRatePercent: z.number() })
+      .safeParse(JSON.parse(readFileSync(mutationBaselinePath, "utf8")));
+    if (
+      !parsed.success ||
+      parsed.data.minKillRatePercent < minMutationScorePercent
+    ) {
+      issues.push({
+        code: "MUTATION_BASELINE_WEAKENED",
+        target: "verification/mutation/baseline.json",
+        reason: `Mutation minimum kill rate (${parsed.success ? String(parsed.data.minKillRatePercent) : "invalid"}) dropped below protected floor (${minMutationScorePercent}%).`,
+      });
+    }
+  }
+
+  return issues;
 }

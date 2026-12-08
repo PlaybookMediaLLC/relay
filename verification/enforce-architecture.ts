@@ -1,14 +1,23 @@
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import { extractImportSpecifiers } from "./dependency-graph";
+import {
+  extractAstImportsFromNode,
+  isBabelNode,
+  parseModuleAst,
+  walkAst,
+  type BabelNode,
+} from "./dependency-graph";
+import { checkAstLayerBoundaries } from "./lib/arch-ast-layers";
+import { checkAstSemanticRules } from "./lib/arch-ast-semantic";
 
 /**
- * Executable architectural law enforcer implementing ADR-001, ADR-002,
- * ADR-006, ADR-007, and ADR-013.
+ * Executable AST-based architectural law enforcer implementing ADR-001,
+ * ADR-002, ADR-006, ADR-007, ADR-009, and ADR-013.
  *
- * Every violation reports the violated ADR, rule ID, file + line number,
- * exact reason, and expected remediation.
+ * Uses `@babel/parser` AST traversal so comments, strings, relative paths,
+ * dynamic `import()`, re-exports, and local import aliases cannot bypass
+ * architectural invariants.
  */
 
 export interface ArchitectureViolation {
@@ -26,16 +35,6 @@ export interface ArchitectureCheckResult {
   readonly violations: readonly ArchitectureViolation[];
 }
 
-// Tracked legacy debt that CANNOT grow. Any new file violating these rules fails CI.
-const LEGACY_DIRECT_DB_SERVER_FUNCTIONS = new Set([
-  "src/serverFunctions/onboarding.ts",
-]);
-
-const LEGACY_DIRECT_OPENROUTER = new Set([
-  "src/server/lib/openrouter.ts",
-  "src/server/features/support/supportEmbeddings.ts",
-]);
-
 const MCP_NON_PROJECT_TOOLS = new Set([
   "src/server/mcp/tools/whoami.ts",
   "src/server/mcp/tools/list-projects.ts",
@@ -44,6 +43,12 @@ const MCP_NON_PROJECT_TOOLS = new Set([
   "src/server/mcp/tools/local-seo-shared.ts",
   "src/server/mcp/tools/ai-visibility-output-schemas.ts",
   "src/server/mcp/tools/tool-test-support.ts",
+]);
+
+const MCP_PROJECT_AUTH_WRAPPERS = new Set([
+  "withMcpProjectAuth",
+  "defineAiTool",
+  "createAnalyticsReportHandler",
 ]);
 
 function walkProdFiles(dir: string, rootDir: string, out: string[]): void {
@@ -69,282 +74,79 @@ function walkProdFiles(dir: string, rootDir: string, out: string[]): void {
   }
 }
 
-function lineOfIndex(content: string, index: number): number {
-  let line = 1;
-  for (let i = 0; i < index; i++) {
-    if (content.charCodeAt(i) === 10) line++;
-  }
-  return line;
-}
-
-function findRuntimeImportSpecifiers(content: string): readonly {
-  readonly spec: string;
-  readonly line: number;
-}[] {
-  const out: Array<{ spec: string; line: number }> = [];
-  const regex = /^import\s+(?!type\b)(?:[\s\S]*?\s+from\s+)?["']([^"']+)["']/gm;
-  for (const match of content.matchAll(regex)) {
-    const spec = match[1];
-    if (spec && match.index !== undefined) {
-      out.push({ spec, line: lineOfIndex(content, match.index) });
+function nodeReferencesIdentifier(
+  root: BabelNode,
+  names: ReadonlySet<string>,
+): boolean {
+  let found = false;
+  walkAst(root, (n) => {
+    if (found) return;
+    if (
+      n.type === "Identifier" &&
+      typeof n.name === "string" &&
+      names.has(n.name)
+    ) {
+      found = true;
     }
-  }
-  return out;
+  });
+  return found;
 }
 
-function checkLayerBoundaries(
+/**
+ * ADR-007: Inspects EVERY exported MCP tool handler in project-scoped tool
+ * files individually via AST (instead of checking whether `withMcpProjectAuth`
+ * appears once anywhere in the file).
+ */
+function checkMcpProjectAuthPerTool(
   file: string,
-  allSpecs: readonly string[],
-  runtimeImports: readonly { spec: string; line: number }[],
+  ast: BabelNode,
 ): ArchitectureViolation[] {
-  const violations: ArchitectureViolation[] = [];
-
-  // ADR-002: src/shared/** MUST NOT import @/db, @/server, @/serverFunctions, @/client, or web/
-  if (file.startsWith("src/shared/")) {
-    for (const spec of allSpecs) {
-      if (
-        spec.startsWith("@/db") ||
-        spec.startsWith("@/server") ||
-        spec.startsWith("@/serverFunctions") ||
-        spec.startsWith("@/client") ||
-        spec.includes("/web/") ||
-        spec.startsWith("web/")
-      ) {
-        violations.push({
-          adr: "ADR-002",
-          rule: "ADR-002/shared-purity",
-          file,
-          line: 1,
-          reason: `src/shared module imports forbidden layer "${spec}"`,
-          remediation:
-            "Keep src/shared/ pure (Zod schemas, constants, pure logic only). Move server/client-dependent code to its owning layer.",
-        });
-      }
-    }
-  }
-
-  // ADR-002: src/server/** MUST NOT import @/client/**
-  if (file.startsWith("src/server/")) {
-    for (const spec of allSpecs) {
-      if (spec.startsWith("@/client")) {
-        violations.push({
-          adr: "ADR-002",
-          rule: "ADR-002/server-no-client",
-          file,
-          line: 1,
-          reason: `Server module imports client module "${spec}"`,
-          remediation:
-            "Extract shared pure helpers to src/shared/ and import from @/shared/.",
-        });
-      }
-    }
-  }
-
-  // ADR-002: src/client/** MUST NOT runtime-import @/server/** or @/db/**
-  if (file.startsWith("src/client/")) {
-    for (const imp of runtimeImports) {
-      if (
-        imp.spec.startsWith("@/server/") ||
-        imp.spec === "@/db" ||
-        imp.spec.startsWith("@/db/")
-      ) {
-        violations.push({
-          adr: "ADR-002",
-          rule: "ADR-002/client-no-server-runtime",
-          file,
-          line: imp.line,
-          reason: `Client module performs runtime import of server/db module "${imp.spec}"`,
-          remediation:
-            "Move shared schemas/constants to src/shared/ or use `import type` for pure types.",
-        });
-      }
-    }
-  }
-
-  // ADR-002: src/** MUST NOT import from web/
-  if (file.startsWith("src/")) {
-    for (const spec of allSpecs) {
-      if (spec.startsWith("web/") || spec.includes("/web/src")) {
-        violations.push({
-          adr: "ADR-002",
-          rule: "ADR-002/src-no-web",
-          file,
-          line: 1,
-          reason: `App source imports separate website workspace "${spec}"`,
-          remediation:
-            "Move code shared between app and web/ into src/shared/.",
-        });
-      }
-    }
-  }
-
-  // ADR-002: New server functions MUST NOT import @/db directly
   if (
-    file.startsWith("src/serverFunctions/") &&
-    !LEGACY_DIRECT_DB_SERVER_FUNCTIONS.has(file)
+    !file.startsWith("src/server/mcp/tools/") ||
+    MCP_NON_PROJECT_TOOLS.has(file)
   ) {
-    for (const imp of runtimeImports) {
-      if (imp.spec === "@/db" || imp.spec.startsWith("@/db/")) {
+    return [];
+  }
+  const violations: ArchitectureViolation[] = [];
+  if (!nodeReferencesIdentifier(ast, new Set(["projectId"]))) return [];
+
+  let checkedIndividualHandler = false;
+
+  walkAst(ast, (node) => {
+    if (
+      node.type === "ObjectProperty" &&
+      isBabelNode(node.key) &&
+      node.key.type === "Identifier" &&
+      node.key.name === "handler" &&
+      isBabelNode(node.value)
+    ) {
+      checkedIndividualHandler = true;
+      const usesProject = nodeReferencesIdentifier(
+        node.value,
+        new Set(["projectId"]),
+      );
+      const usesWrapper = nodeReferencesIdentifier(
+        node.value,
+        MCP_PROJECT_AUTH_WRAPPERS,
+      );
+      if (usesProject && !usesWrapper) {
         violations.push({
-          adr: "ADR-002",
-          rule: "ADR-002/server-functions-no-direct-db",
+          adr: "ADR-007",
+          rule: "ADR-007/mcp-project-auth",
           file,
-          line: imp.line,
-          reason: `Server function imports "${imp.spec}" directly, bypassing service -> repository layering`,
+          line: node.loc?.start?.line ?? 1,
+          reason:
+            "Project-scoped MCP tool handler does not wrap execution with withMcpProjectAuth",
           remediation:
-            "Delegate database access to a service and repository under src/server/features/<feature>/.",
+            'Wrap this tool handler in `withMcpProjectAuth` from "@/server/mcp/project-auth".',
         });
       }
     }
-  }
+  });
 
-  return violations;
-}
-
-function checkCanonicalAndSecurityPatterns(
-  file: string,
-  content: string,
-): ArchitectureViolation[] {
-  const violations: ArchitectureViolation[] = [];
-
-  // ADR-001: No duplicate hexBytes definition outside src/server/lib/cryptoHex.ts
-  if (file !== "src/server/lib/cryptoHex.ts") {
-    const hexMatch =
-      /\b(?:function\s+hexBytes\s*\(|(?:const|let|var)\s+hexBytes\s*=)/.exec(
-        content,
-      );
-    if (hexMatch && hexMatch.index !== undefined) {
-      violations.push({
-        adr: "ADR-001",
-        rule: "ADR-001/no-duplicate-hex-bytes",
-        file,
-        line: lineOfIndex(content, hexMatch.index),
-        reason: "Duplicate local hexBytes helper detected",
-        remediation:
-          'Import canonical `hexBytes` from "@/server/lib/cryptoHex".',
-      });
-    }
-  }
-
-  // ADR-001: No duplicate inline workflow-active status arrays outside startWorkflow.ts
-  if (file !== "src/server/lib/startWorkflow.ts") {
-    const wfMatch =
-      /\[\s*"queued"\s*,\s*"running"\s*,\s*"paused"\s*,\s*"waiting"\s*,\s*"waitingForPause"\s*\]/.exec(
-        content,
-      );
-    if (wfMatch && wfMatch.index !== undefined) {
-      violations.push({
-        adr: "ADR-001",
-        rule: "ADR-001/no-duplicate-workflow-active",
-        file,
-        line: lineOfIndex(content, wfMatch.index),
-        reason: "Duplicate active Cloudflare Workflow status list detected",
-        remediation:
-          'Import canonical `isWorkflowActive` from "@/server/lib/startWorkflow".',
-      });
-    }
-  }
-
-  // ADR-001: No duplicate selectedValues SQL helper outside publishingSql.ts
-  if (file !== "src/server/features/publishing/repositories/publishingSql.ts") {
-    const selMatch =
-      /\b(?:function\s+selectedValues\s*\(|(?:const|let|var)\s+selectedValues\s*=)/.exec(
-        content,
-      );
-    if (selMatch && selMatch.index !== undefined) {
-      violations.push({
-        adr: "ADR-001",
-        rule: "ADR-001/no-duplicate-selected-values",
-        file,
-        line: lineOfIndex(content, selMatch.index),
-        reason: "Duplicate local selectedValues SQL helper detected",
-        remediation:
-          'Import canonical `selectedValues` from "@/server/features/publishing/repositories/publishingSql".',
-      });
-    }
-  }
-
-  // ADR-001 / ADR-009: No duplicate creditsForProviderUsd formula outside src/shared/billing.ts
-  if (file !== "src/shared/billing.ts") {
-    const creditMatch =
-      /\b(?:function\s+creditsForProviderUsd\s*\(|(?:const|let|var)\s+creditsForProviderUsd\s*=)/.exec(
-        content,
-      );
-    if (creditMatch && creditMatch.index !== undefined) {
-      violations.push({
-        adr: "ADR-001",
-        rule: "ADR-001/no-duplicate-credit-formula",
-        file,
-        line: lineOfIndex(content, creditMatch.index),
-        reason: "Duplicate creditsForProviderUsd billing formula detected",
-        remediation:
-          'Import canonical `creditsForProviderUsd` from "@/shared/billing".',
-      });
-    }
-  }
-
-  // ADR-001 / ADR-009: No direct createOpenRouter calls outside src/server/lib/openrouter.ts
-  if (!LEGACY_DIRECT_OPENROUTER.has(file)) {
-    const orMatch = /\bcreateOpenRouter\s*\(/.exec(content);
-    if (orMatch && orMatch.index !== undefined) {
-      violations.push({
-        adr: "ADR-009",
-        rule: "ADR-009/no-direct-openrouter",
-        file,
-        line: lineOfIndex(content, orMatch.index),
-        reason:
-          "Direct createOpenRouter instantiation bypasses canonical provider access and metering seam",
-        remediation:
-          'Use `requireOpenRouterAccess` / canonical OpenRouter helper from "@/server/lib/openrouter".',
-      });
-    }
-  }
-
-  // ADR-006: No direct .batch( outside src/db/runBatch.ts
-  if (file !== "src/db/runBatch.ts") {
-    const batchMatch = /\b(?:db|d1Db|pgDb|env\.DB)\.batch\s*\(/.exec(content);
-    if (batchMatch && batchMatch.index !== undefined) {
-      violations.push({
-        adr: "ADR-006",
-        rule: "ADR-006/no-raw-db-batch",
-        file,
-        line: lineOfIndex(content, batchMatch.index),
-        reason: "Direct database .batch() call bypasses dual-dialect runBatch",
-        remediation:
-          'Use `runBatch` or `executeInBatches` from "@/db/runBatch".',
-      });
-    }
-  }
-
-  // ADR-006: No raw step.do( inside Cloudflare Workflows outside pgStep.ts / yieldingStep.ts
   if (
-    file.startsWith("src/server/workflows/") &&
-    file !== "src/server/workflows/pgStep.ts" &&
-    file !== "src/server/workflows/yieldingStep.ts"
-  ) {
-    const stepDoMatch = /\bstep\.do\s*(?:<[^>]+>)?\s*\(/.exec(content);
-    if (stepDoMatch && stepDoMatch.index !== undefined) {
-      violations.push({
-        adr: "ADR-006",
-        rule: "ADR-006/no-raw-step-do",
-        file,
-        line: lineOfIndex(content, stepDoMatch.index),
-        reason:
-          "Raw Workflow step.do() bypasses pgStep Postgres client scoping",
-        remediation:
-          'Execute Workflow steps through `pgStep` from "@/server/workflows/pgStep".',
-      });
-    }
-  }
-
-  // ADR-007: Project-scoped MCP tool files MUST use withMcpProjectAuth
-  if (
-    file.startsWith("src/server/mcp/tools/") &&
-    !MCP_NON_PROJECT_TOOLS.has(file) &&
-    /\bprojectId\b/.test(content) &&
-    !/\b(?:withMcpProjectAuth|defineAiTool|createAnalyticsReportHandler)\b/.test(
-      content,
-    )
+    !checkedIndividualHandler &&
+    !nodeReferencesIdentifier(ast, MCP_PROJECT_AUTH_WRAPPERS)
   ) {
     violations.push({
       adr: "ADR-007",
@@ -358,21 +160,6 @@ function checkCanonicalAndSecurityPatterns(
     });
   }
 
-  // ADR-013: Forbid prefix-matched origin checks (`resolved.startsWith(origin)`)
-  const prefixOriginMatch = /\.startsWith\(\s*origin\s*\)/.exec(content);
-  if (prefixOriginMatch && prefixOriginMatch.index !== undefined) {
-    violations.push({
-      adr: "ADR-013",
-      rule: "ADR-013/no-prefix-origin-check",
-      file,
-      line: lineOfIndex(content, prefixOriginMatch.index),
-      reason:
-        "Origin check uses .startsWith(origin), which is vulnerable to host-prefix confusion (https://example.com.evil.com)",
-      remediation:
-        "Parse with `new URL(...)` and compare `parsed.origin === origin` or use `isSameOrigin`.",
-    });
-  }
-
   return violations;
 }
 
@@ -380,11 +167,12 @@ export function checkSourceFile(
   file: string,
   content: string,
 ): readonly ArchitectureViolation[] {
-  const allSpecs = extractImportSpecifiers(content);
-  const runtimeImports = findRuntimeImportSpecifiers(content);
+  const ast = parseModuleAst(file, content);
+  const imports = extractAstImportsFromNode(ast, content);
   return [
-    ...checkLayerBoundaries(file, allSpecs, runtimeImports),
-    ...checkCanonicalAndSecurityPatterns(file, content),
+    ...checkAstLayerBoundaries(file, imports),
+    ...checkAstSemanticRules(file, ast, content),
+    ...checkMcpProjectAuthPerTool(file, ast),
   ];
 }
 

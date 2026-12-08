@@ -6,6 +6,7 @@ import { z } from "zod";
 import {
   collectRegisteredVitestFiles,
   verifyCiGateWiring,
+  verifyControlPlaneProtections,
   verifyOxlintErrorRules,
   verifyProductionSuppressions,
 } from "./lib/integrity-checks";
@@ -148,12 +149,16 @@ export function checkTestFileIntegrity(
 } {
   const violations: IntegrityViolation[] = [];
 
-  if (/\b(?:it|test|describe)\.(?:skip|only|todo)\s*\(/.test(content)) {
+  if (
+    /\b(?:(?:it|test|describe)\.(?:skip|only|todo|skipIf|runIf|fixme)|(?:xit|xtest|xdescribe|fit|fdescribe))\s*\(/.test(
+      content,
+    )
+  ) {
     violations.push({
       code: "SKIPPED_OR_FOCUSED_TEST",
       target: relPath,
       reason:
-        "Verification test uses .skip, .only, or .todo — disabling or narrowing tests is forbidden (ADR-012).",
+        "Verification test uses skip/only/todo/fixme — disabling or narrowing tests is forbidden (ADR-012).",
     });
   }
 
@@ -189,10 +194,11 @@ export function checkSuppressionComments(
   content: string,
 ): readonly IntegrityViolation[] {
   const violations: IntegrityViolation[] = [];
+  const allowTsExpectError = relPath.endsWith(".typecheck.test.ts");
   const lines = content.split("\n");
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i] ?? "";
-    if (/^\s*(?:\/\/|\/\*)\s*@ts-(?:ignore|nocheck)\b/.test(line)) {
+    if (/(?:\/\/|\/\*)\s*@ts-(?:ignore|nocheck)\b/.test(line)) {
       violations.push({
         code: "FORBIDDEN_TS_SUPPRESSION",
         target: `${relPath}:${i + 1}`,
@@ -201,17 +207,38 @@ export function checkSuppressionComments(
       });
     }
     if (
-      /^\s*(?:\/\/|\/\*)\s*(?:oxlint|eslint)-disable(?:-next-line|-line)?\b/.test(
-        line,
-      ) &&
-      !line.includes("--")
+      !allowTsExpectError &&
+      /(?:\/\/|\/\*)\s*@ts-expect-error\b/.test(line)
     ) {
       violations.push({
-        code: "UNREASONED_LINT_DISABLE",
+        code: "FORBIDDEN_TS_SUPPRESSION",
         target: `${relPath}:${i + 1}`,
         reason:
-          "Lint disable comment must state its invariant after `--` (AGENTS.md & ADR-012).",
+          "@ts-expect-error is banned in production code (ADR-012); fix the underlying type instead.",
       });
+    }
+    const disableMatch =
+      /(?:\/\/|\/\*)\s*(?:oxlint|eslint)-disable(?:-next-line|-line)?\b([^\n]*)/.exec(
+        line,
+      );
+    if (disableMatch) {
+      const rest = disableMatch[1] ?? "";
+      const dashIdx = rest.indexOf("--");
+      const rationale =
+        dashIdx === -1
+          ? ""
+          : rest
+              .slice(dashIdx + 2)
+              .replace(/\*\/\s*$/, "")
+              .trim();
+      if (rationale.length < 8) {
+        violations.push({
+          code: "UNREASONED_LINT_DISABLE",
+          target: `${relPath}:${i + 1}`,
+          reason:
+            "Lint disable comment must state a concrete invariant (>=8 chars) after `--` (AGENTS.md & ADR-012).",
+        });
+      }
     }
   }
   return violations;
@@ -311,53 +338,14 @@ export function verifyIntegrity(rootDir: string): IntegrityResult {
     ...verifyProductionSuppressions(rootDir, checkSuppressionComments),
   );
 
-  // 6. CODEOWNERS protection of verification control plane
-  const codeownersPath = path.join(rootDir, ".github/CODEOWNERS");
-  if (!existsSync(codeownersPath)) {
-    violations.push({
-      code: "CODEOWNERS_MISSING",
-      target: ".github/CODEOWNERS",
-      reason: "CODEOWNERS file is missing.",
-    });
-  } else {
-    const codeowners = readFileSync(codeownersPath, "utf8");
-    for (const protectedPath of baseline.requiredCodeownersPaths) {
-      if (!codeowners.includes(protectedPath)) {
-        violations.push({
-          code: "CODEOWNERS_PROTECTION_REMOVED",
-          target: ".github/CODEOWNERS",
-          reason: `Protected control-plane path "${protectedPath}" is missing from CODEOWNERS.`,
-        });
-      }
-    }
-  }
-
-  // 7. Mutation baseline floor check
-  const mutationBaselinePath = path.join(
-    rootDir,
-    "verification/mutation/baseline.json",
+  // 6. CODEOWNERS, tsconfig.json strict, and mutation baseline protection
+  violations.push(
+    ...verifyControlPlaneProtections(
+      rootDir,
+      baseline.requiredCodeownersPaths,
+      baseline.minMutationScorePercent,
+    ),
   );
-  if (!existsSync(mutationBaselinePath)) {
-    violations.push({
-      code: "MUTATION_BASELINE_MISSING",
-      target: "verification/mutation/baseline.json",
-      reason: "Mutation testing baseline file is missing.",
-    });
-  } else {
-    const parsed = z
-      .object({ minKillRatePercent: z.number() })
-      .safeParse(JSON.parse(readFileSync(mutationBaselinePath, "utf8")));
-    if (
-      !parsed.success ||
-      parsed.data.minKillRatePercent < baseline.minMutationScorePercent
-    ) {
-      violations.push({
-        code: "MUTATION_BASELINE_WEAKENED",
-        target: "verification/mutation/baseline.json",
-        reason: `Mutation minimum kill rate (${parsed.success ? String(parsed.data.minKillRatePercent) : "invalid"}) dropped below protected floor (${baseline.minMutationScorePercent}%).`,
-      });
-    }
-  }
 
   return {
     ok: violations.length === 0,

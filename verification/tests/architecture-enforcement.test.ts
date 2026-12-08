@@ -7,7 +7,7 @@ describe("Executable architectural law enforcement (ADR-001, ADR-002, ADR-006, A
     expect(result.violations).toEqual([]);
     expect(result.ok).toBe(true);
     expect(result.filesScanned).toBeGreaterThan(500);
-  });
+  }, 45_000);
 
   it("rejects every prohibited architectural pattern with ADR ID and remediation", () => {
     // ADR-001: duplicate hexBytes
@@ -105,6 +105,109 @@ describe("Executable architectural law enforcement (ADR-001, ADR-002, ADR-006, A
         "if (resolved.startsWith(origin)) return true;",
       ).map((v) => v.rule),
     ).toContain("ADR-013/no-prefix-origin-check");
+  });
+
+  it("blocks AST bypasses: relative imports, dynamic imports, aliases, engineStep.do, unguarded serverFn, per-tool MCP auth, asChild, and I-prefix interfaces", () => {
+    // Relative import bypassing src/shared purity
+    expect(
+      checkSourceFile(
+        "src/shared/leak.ts",
+        'import { db } from "../db";\nexport const x = db;',
+      ).map((v) => v.rule),
+    ).toContain("ADR-002/shared-purity");
+
+    // Dynamic import bypassing client -> server boundary
+    expect(
+      checkSourceFile(
+        "src/client/features/demo/Dyn.tsx",
+        'export const load = () => import("@/server/billing/spendLedger");',
+      ).map((v) => v.rule),
+    ).toContain("ADR-002/client-no-server-runtime");
+
+    // Re-export bypassing serverFunction -> db boundary
+    expect(
+      checkSourceFile(
+        "src/serverFunctions/reexportDb.ts",
+        'export { db } from "../db";',
+      ).map((v) => v.rule),
+    ).toContain("ADR-002/server-functions-no-direct-db");
+
+    // ADR-007/server-function-auth: createServerFn without .middleware(...)
+    expect(
+      checkSourceFile(
+        "src/serverFunctions/unprotected.ts",
+        'export const fn = createServerFn({ method: "POST" }).handler(async () => 1);',
+      ).map((v) => v.rule),
+    ).toContain("ADR-007/server-function-auth");
+
+    // ADR-007/mcp-project-auth per-tool check (one wrapped, second unguarded)
+    expect(
+      checkSourceFile(
+        "src/server/mcp/tools/multi.ts",
+        `export const t1 = { handler: ({ projectId }: { projectId: string }) => withMcpProjectAuth(projectId, async () => 1) };
+         export const t2 = { handler: async ({ projectId }: { projectId: string }) => projectId };`,
+      ).map((v) => v.rule),
+    ).toContain("ADR-007/mcp-project-auth");
+
+    // ADR-007/mcp-instrumented-handler: raw server.registerTool outside server.ts
+    expect(
+      checkSourceFile(
+        "src/server/mcp/tools/raw-reg.ts",
+        'server.registerTool("raw", {}, async () => ({}));',
+      ).map((v) => v.rule),
+    ).toContain("ADR-007/mcp-instrumented-handler");
+
+    // ADR-006: engineStep.do inside WorkflowEntrypoint outside src/server/workflows/
+    expect(
+      checkSourceFile(
+        "src/server/features/seo-checks/CustomWorkflow.ts",
+        `export class CustomWorkflow extends WorkflowEntrypoint {
+           async run(event: unknown, engineStep: { do: Function }) {
+             await engineStep.do("raw", async () => 1);
+           }
+         }`,
+      ).map((v) => v.rule),
+    ).toContain("ADR-006/no-raw-step-do");
+
+    // ADR-009: aliased createOpenRouter bypass
+    expect(
+      checkSourceFile(
+        "src/server/features/demo/aliased.ts",
+        'import { createOpenRouter as makeOr } from "@openrouter/ai-sdk-provider";\nexport const c = makeOr({});',
+      ).map((v) => v.rule),
+    ).toContain("ADR-009/no-direct-openrouter");
+
+    // ADR-009: unguarded autumn.customers.get in billing
+    expect(
+      checkSourceFile(
+        "src/server/billing/unguarded.ts",
+        'export const get = () => autumn.customers.get({ customerId: "org_1" });',
+      ).map((v) => v.rule),
+    ).toContain("ADR-009/autumn-customer-guard");
+
+    // ADR-013: .startsWith(baseOrigin) bypass
+    expect(
+      checkSourceFile(
+        "src/server/lib/originLeak.ts",
+        "export const ok = (u: string, baseOrigin: string) => u.startsWith(baseOrigin);",
+      ).map((v) => v.rule),
+    ).toContain("ADR-013/no-prefix-origin-check");
+
+    // AGENTS: Base UI forbids Radix asChild
+    expect(
+      checkSourceFile(
+        "src/client/components/BadButton.tsx",
+        "export const Bad = () => <DialogTrigger asChild><button /></DialogTrigger>;",
+      ).map((v) => v.rule),
+    ).toContain("AGENTS/no-radix-aschild");
+
+    // AGENTS: No I-prefix interfaces
+    expect(
+      checkSourceFile(
+        "src/server/features/demo/types.ts",
+        "export interface IProjectRepo { get(): void; }",
+      ).map((v) => v.rule),
+    ).toContain("AGENTS/no-i-prefix-interface");
   });
 
   it("allows type-only client imports from @/server and canonical implementations", () => {

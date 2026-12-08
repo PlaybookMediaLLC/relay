@@ -21,9 +21,9 @@
   "minGoldenPaths": 14,
   "minInvariants": 16,
   "minSpecMappings": 4,
-  "minIncidents": 9,
-  "minVerificationTestFiles": 9,
-  "minVerificationAssertions": 100,
+  "minIncidents": 13,
+  "minVerificationTestFiles": 12,
+  "minVerificationAssertions": 250,
   "requiredOxlintErrorRules": [
     "typescript/no-explicit-any",
     "typescript/no-unsafe-type-assertion",
@@ -44,9 +44,11 @@
   "requiredCodeownersPaths": [
     "/AGENTS.md",
     "/.github/",
+    "/.claude/skills/",
     "/verification/",
     "/docs/maintainers/adrs/",
-    "/.oxlintrc.json"
+    "/.oxlintrc.json",
+    "/tsconfig.json"
   ],
   "minMutationScorePercent": 90
 }

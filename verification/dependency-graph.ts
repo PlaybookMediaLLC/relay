@@ -1,19 +1,34 @@
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
+import { parse as babelParse } from "@babel/parser";
 
 /**
  * Static TypeScript / JavaScript module dependency graph builder.
  *
- * Scans `src/`, `web/src/`, `trigger/`, and `scripts/` to build both forward
- * dependencies (`importsOf`) and reverse transitive dependents (`dependentsOf`).
- * Used by the golden path registry validator, change-impact analysis engine,
- * architectural enforcer, and quality dashboard.
+ * Uses `@babel/parser` (real TypeScript/TSX AST) rather than regex matching,
+ * so comments, string literals, dynamic imports, and `export ... from`
+ * re-exports are parsed accurately without phantom edges.
  */
 
 export interface DependencyGraph {
   readonly files: ReadonlySet<string>;
   readonly importsOf: ReadonlyMap<string, ReadonlySet<string>>;
   readonly reverseImportsOf: ReadonlyMap<string, ReadonlySet<string>>;
+}
+
+export interface AstImport {
+  readonly spec: string;
+  readonly line: number;
+  readonly isTypeOnly: boolean;
+  readonly kind: "import" | "export" | "dynamic";
+}
+
+export interface BabelNode {
+  readonly type: string;
+  readonly start?: number | null;
+  readonly end?: number | null;
+  readonly loc?: { readonly start?: { readonly line?: number } } | null;
+  readonly [key: string]: unknown;
 }
 
 const SOURCE_ROOTS = ["src", "web/src", "trigger", "scripts"] as const;
@@ -29,9 +44,6 @@ const RESOLVE_CANDIDATES = [
   "/index.mjs",
   "/index.js",
 ] as const;
-
-const IMPORT_PATTERN =
-  /(?:import|export)\s+(?:type\s+)?(?:[\s\S]*?\s+from\s+)?["']([^"']+)["']|import\(\s*["']([^"']+)["']\s*\)/g;
 
 function walkFiles(dir: string, rootDir: string, out: string[]): void {
   if (!existsSync(dir)) return;
@@ -54,16 +66,158 @@ function walkFiles(dir: string, rootDir: string, out: string[]): void {
   }
 }
 
-export function extractImportSpecifiers(source: string): readonly string[] {
-  const specs: string[] = [];
-  for (const match of source.matchAll(IMPORT_PATTERN)) {
-    const spec = match[1] ?? match[2];
-    if (spec) specs.push(spec);
-  }
-  return specs;
+export function isBabelNode(value: unknown): value is BabelNode {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    "type" in value &&
+    typeof value.type === "string"
+  );
 }
 
-function resolveImportTarget(
+const SKIP_AST_KEYS = new Set([
+  "type",
+  "loc",
+  "start",
+  "end",
+  "tokens",
+  "comments",
+  "extra",
+  "leadingComments",
+  "trailingComments",
+  "innerComments",
+]);
+
+export function walkAst(
+  node: BabelNode,
+  visitor: (node: BabelNode, parents: readonly BabelNode[]) => void,
+  parents: BabelNode[] = [],
+): void {
+  visitor(node, parents);
+  parents.push(node);
+  for (const key in node) {
+    if (SKIP_AST_KEYS.has(key)) continue;
+    const value = node[key];
+    if (Array.isArray(value)) {
+      for (let i = 0; i < value.length; i++) {
+        const item: unknown = value[i];
+        if (isBabelNode(item)) walkAst(item, visitor, parents);
+      }
+    } else if (isBabelNode(value)) {
+      walkAst(value, visitor, parents);
+    }
+  }
+  parents.pop();
+}
+
+export function parseModuleAst(filePath: string, source: string): BabelNode {
+  const isJsx =
+    filePath.endsWith(".tsx") ||
+    filePath.endsWith(".jsx") ||
+    !filePath.endsWith(".ts");
+  const parsed: unknown = babelParse(source, {
+    sourceType: "unambiguous",
+    errorRecovery: true,
+    attachComment: false,
+    plugins: isJsx ? ["typescript", "jsx"] : ["typescript"],
+  });
+  if (isBabelNode(parsed)) return parsed;
+  return { type: "File" };
+}
+
+function isTypeOnlyImport(node: BabelNode): boolean {
+  if (node.importKind === "type") return true;
+  const specifiers = node.specifiers;
+  if (Array.isArray(specifiers) && specifiers.length > 0) {
+    return specifiers.every((s) => isBabelNode(s) && s.importKind === "type");
+  }
+  return false;
+}
+
+function isTypeOnlyExport(node: BabelNode): boolean {
+  if (node.exportKind === "type") return true;
+  const specifiers = node.specifiers;
+  if (Array.isArray(specifiers) && specifiers.length > 0) {
+    return specifiers.every((s) => isBabelNode(s) && s.exportKind === "type");
+  }
+  return false;
+}
+
+export function extractAstImportsFromNode(
+  root: BabelNode,
+  source?: string,
+): readonly AstImport[] {
+  const imports: AstImport[] = [];
+  const visitNode = (node: BabelNode): void => {
+    const line = node.loc?.start?.line ?? 1;
+    if (
+      node.type === "ImportDeclaration" &&
+      isBabelNode(node.source) &&
+      typeof node.source.value === "string"
+    ) {
+      imports.push({
+        spec: node.source.value,
+        line,
+        isTypeOnly: isTypeOnlyImport(node),
+        kind: "import",
+      });
+    } else if (
+      (node.type === "ExportNamedDeclaration" ||
+        node.type === "ExportAllDeclaration") &&
+      isBabelNode(node.source) &&
+      typeof node.source.value === "string"
+    ) {
+      imports.push({
+        spec: node.source.value,
+        line,
+        isTypeOnly: isTypeOnlyExport(node),
+        kind: "export",
+      });
+    } else if (
+      node.type === "CallExpression" &&
+      isBabelNode(node.callee) &&
+      node.callee.type === "Import" &&
+      Array.isArray(node.arguments) &&
+      node.arguments.length >= 1
+    ) {
+      const first: unknown = node.arguments[0];
+      if (
+        isBabelNode(first) &&
+        first.type === "StringLiteral" &&
+        typeof first.value === "string"
+      ) {
+        imports.push({
+          spec: first.value,
+          line,
+          isTypeOnly: false,
+          kind: "dynamic",
+        });
+      }
+    }
+  };
+
+  if (source !== undefined && !source.includes("import(")) {
+    const program = isBabelNode(root.program) ? root.program : root;
+    const body = Array.isArray(program.body) ? program.body : [];
+    for (const stmt of body) {
+      if (isBabelNode(stmt)) visitNode(stmt);
+    }
+    return imports;
+  }
+
+  walkAst(root, visitNode);
+  return imports;
+}
+
+export function extractImportSpecifiers(
+  source: string,
+  filePath = "module.tsx",
+): readonly string[] {
+  const ast = parseModuleAst(filePath, source);
+  return extractAstImportsFromNode(ast, source).map((item) => item.spec);
+}
+
+export function resolveImportTarget(
   fromFile: string,
   specifier: string,
   rootDir: string,
@@ -112,7 +266,7 @@ export function buildDependencyGraph(rootDir: string): DependencyGraph {
 
   for (const file of files) {
     const content = readFileSync(path.join(rootDir, file), "utf8");
-    const specs = extractImportSpecifiers(content);
+    const specs = extractImportSpecifiers(content, file);
     const forward = importsOf.get(file);
     if (!forward) continue;
     for (const spec of specs) {

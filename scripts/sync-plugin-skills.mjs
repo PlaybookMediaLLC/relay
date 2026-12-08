@@ -3,7 +3,7 @@
 // plugins/openseo/skills/* must be real files, not symlinks to .agents/skills/*.
 // Run this after editing any of the skills listed below. `pnpm ci:check` runs
 // this and diffs the result, so a stale copy fails CI instead of shipping.
-import { cpSync, rmSync } from "node:fs";
+import { cpSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -36,4 +36,28 @@ for (const skill of skills) {
   });
 }
 
-console.log(`Synced ${skills.length} skills into plugins/openseo/skills/`);
+// Keep all three plugin manifests on the exact same version (AGENTS.md).
+const manifests = [
+  "plugins/openseo/.claude-plugin/plugin.json",
+  "plugins/openseo/.codex-plugin/plugin.json",
+  "plugins/openseo/.cursor-plugin/plugin.json",
+];
+const versions = manifests.map((rel) => {
+  const parsed = JSON.parse(readFileSync(join(repoRoot, rel), "utf8"));
+  return { rel, version: parsed.version };
+});
+const expectedVersion = versions[0]?.version;
+if (
+  !expectedVersion ||
+  versions.some((entry) => entry.version !== expectedVersion)
+) {
+  console.error(
+    "Plugin manifest versions are out of sync:",
+    versions.map((v) => `${v.rel}=${v.version}`).join(", "),
+  );
+  process.exit(1);
+}
+
+console.log(
+  `Synced ${skills.length} skills into plugins/openseo/skills/ (plugin version ${expectedVersion})`,
+);

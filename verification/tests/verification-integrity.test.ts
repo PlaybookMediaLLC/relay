@@ -81,6 +81,22 @@ describe("Verification infrastructure integrity & AGENTS.md preservation (ADR-01
       "UNREASONED_LINT_DISABLE",
     );
 
+    // Extended skip variants (skipIf, xit) are caught
+    const skipIfSample = `${["it", "skipIf"].join(".")}(true)("disabled", () => { expect(1).toBe(1); });`;
+    expect(
+      checkTestFileIntegrity("fake.test.ts", skipIfSample).violations.map(
+        (v) => v.code,
+      ),
+    ).toContain("SKIPPED_OR_FOCUSED_TEST");
+
+    // Trailing inline disable, empty `--`, and @ts-expect-error are caught
+    const trailing = checkSuppressionComments(
+      "src/bad2.ts",
+      "const x = y as any; // oxlint-disable-line typescript/no-explicit-any --\n// @ts-expect-error\nconst z = 1;",
+    );
+    expect(trailing.map((v) => v.code)).toContain("UNREASONED_LINT_DISABLE");
+    expect(trailing.map((v) => v.code)).toContain("FORBIDDEN_TS_SUPPRESSION");
+
     // Reasoned disable comment with `--` passes
     expect(
       checkSuppressionComments(
