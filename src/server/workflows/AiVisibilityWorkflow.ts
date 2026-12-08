@@ -101,13 +101,16 @@ export class AiVisibilityWorkflow extends WorkflowEntrypoint<
         "Invalid AiVisibilityWorkflow payload",
       );
     }
+    const silentInterrupts = new Set<unknown>();
     return withWorkflowErrorBoundary(
       "AiVisibilityWorkflow",
       event.instanceId,
-      () => this.runValidated(event, yieldingStep(engineStep)),
+      () =>
+        this.runValidated(event, yieldingStep(engineStep), silentInterrupts),
       {
         organizationId: event.payload.customer.organizationId,
         projectId: event.payload.customer.projectId,
+        shouldReport: (error) => !silentInterrupts.has(error),
       },
     );
   }
@@ -115,6 +118,7 @@ export class AiVisibilityWorkflow extends WorkflowEntrypoint<
   private async runValidated(
     event: WorkflowEvent<AiVisibilityPayload>,
     step: WorkflowStep,
+    silentInterrupts: Set<unknown>,
   ) {
     const { payload } = event;
     if ("setupProjectId" in payload)
@@ -308,6 +312,7 @@ export class AiVisibilityWorkflow extends WorkflowEntrypoint<
         // rejects it here, then resumes the instance on wake. That interrupt
         // never runs mark-failed, so only a real failure fails the run. Don't
         // log it as one.
+        silentInterrupts.add(error);
         return markFailed(error);
       }
       // A task posted after the last round would never be read.
@@ -329,7 +334,12 @@ export class AiVisibilityWorkflow extends WorkflowEntrypoint<
       // Uncaught: the engine cancels an invocation idling this long and
       // resumes the instance on wake, so the rejection is no failure, and
       // settling here would charge before late answers arrive.
-      await step.sleepUntil(`late-wait-${round}`, wakeAt);
+      try {
+        await step.sleepUntil(`late-wait-${round}`, wakeAt);
+      } catch (error) {
+        silentInterrupts.add(error);
+        throw error;
+      }
       try {
         pending = await pgStep(step, `late-${round}`, COLLECT_STEP, () =>
           collectLateAiAnswers(runId, pending),

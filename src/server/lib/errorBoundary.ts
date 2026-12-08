@@ -1,4 +1,3 @@
-import { createMiddleware } from "@tanstack/react-start";
 import { waitUntil } from "cloudflare:workers";
 import {
   shouldCaptureAppErrorCode,
@@ -102,23 +101,6 @@ export async function withApiErrorBoundary(
 }
 
 /**
- * Global TanStack Start request middleware covering all `/api/**` routes.
- * Server functions (`/_serverFn/`) remain handled by `errorHandlingMiddleware`.
- */
-export const apiErrorBoundaryMiddleware = createMiddleware().server(
-  async ({ next, request }) => {
-    const pathname = new URL(request.url).pathname;
-    if (!pathname.startsWith("/api/")) {
-      return next();
-    }
-    return withApiErrorBoundary(request, async () => {
-      const result = await next();
-      return result.response;
-    });
-  },
-);
-
-/**
  * Wraps Cloudflare Workflow execution so fatal errors emit structured JSON logs
  * and PostHog error telemetry before rethrowing (preventing silent `complete` runs).
  */
@@ -126,12 +108,19 @@ export async function withWorkflowErrorBoundary<T>(
   workflow: string,
   instanceId: string,
   fn: () => Promise<T>,
-  meta: { readonly organizationId?: string; readonly projectId?: string } = {},
+  meta: {
+    readonly organizationId?: string;
+    readonly projectId?: string;
+    readonly shouldReport?: (error: unknown) => boolean;
+  } = {},
 ): Promise<T> {
   const startMs = Date.now();
   try {
     return await fn();
   } catch (error) {
+    if (meta.shouldReport && !meta.shouldReport(error)) {
+      throw error;
+    }
     logError("workflow.run.error", error, {
       workflow,
       instanceId,

@@ -4,7 +4,7 @@ import {
   createStart,
 } from "@tanstack/react-start";
 import { globalServerFunctionMiddleware } from "@/serverFunctions/middleware";
-import { apiErrorBoundaryMiddleware } from "@/server/lib/errorBoundary"; // playbook-seam
+import { apiErrorBoundaryMiddleware } from "@/middleware/apiErrorBoundary"; // playbook-seam
 import { reloadForNewDeploy } from "@/client/lib/reloadForNewDeploy";
 
 const csrfMiddleware = createCsrfMiddleware({
