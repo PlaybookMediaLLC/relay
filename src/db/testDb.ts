@@ -68,6 +68,18 @@ export function createSqliteProxyTestDb(ddlSql?: string) {
   if (ddlSql) {
     database.exec("PRAGMA foreign_keys = ON;");
     database.exec(ddlSql);
+  } else {
+    database.exec("PRAGMA foreign_keys = OFF;");
+    for (const sqlText of loadAllSqliteMigrations()) {
+      const statements = sqlText
+        .split("--> statement-breakpoint")
+        .map((s) => s.trim())
+        .filter(Boolean);
+      for (const stmt of statements) {
+        database.exec(stmt);
+      }
+    }
+    database.exec("PRAGMA foreign_keys = ON;");
   }
   const db = proxyDrizzle(
     async (query, params, method) => {

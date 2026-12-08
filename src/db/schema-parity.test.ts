@@ -1,10 +1,18 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { getTableColumns, getTableName, is, Table } from "drizzle-orm";
-import { getTableConfig as getSqliteTableConfig } from "drizzle-orm/sqlite-core";
-import { getTableConfig as getPgTableConfig } from "drizzle-orm/pg-core";
-import { sort } from "remeda";
+import type { Table } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
+import {
+  checkNames,
+  columnsOf,
+  foreignKeys,
+  indexKeys,
+  primaryKeyColumns,
+  secondaryIndexTuples,
+  sortStrings,
+  tablesFrom,
+  uniqueColumnTuples,
+} from "./schemaParityHelpers";
 import * as sqliteApp from "./app.schema";
 import * as sqliteProjectContext from "./project-context.schema";
 import * as sqliteReports from "./reports.schema";
@@ -87,133 +95,6 @@ import * as pgWork from "./pg/work.schema";
 // types Postgres as the SQLite schema via a cast, so these two schemas MUST stay
 // structurally interchangeable or that cast lies. This test fails loudly the
 // moment they drift (e.g. a table added to one dialect but not the other).
-
-type Dialect = "sqlite" | "pg";
-
-const sortStrings = (values: string[]) =>
-  sort(values, (a, b) => a.localeCompare(b));
-
-function asStringArray(value: unknown): string[] | null {
-  if (!Array.isArray(value)) return null;
-  return sortStrings(value.filter((v): v is string => typeof v === "string"));
-}
-
-function tablesFrom(...modules: Record<string, unknown>[]) {
-  const out = new Map<string, Table>();
-  for (const mod of modules) {
-    for (const value of Object.values(mod)) {
-      if (is(value, Table)) out.set(getTableName(value), value);
-    }
-  }
-  return out;
-}
-
-const getConfig = (table: Table, dialect: Dialect) =>
-  dialect === "pg" ? getPgTableConfig(table) : getSqliteTableConfig(table);
-
-type ColumnInfo = {
-  name: string;
-  notNull: boolean;
-  dataType: string;
-  hasDefault: boolean;
-  enumValues: string[] | null;
-};
-
-function columnsOf(table: Table): ColumnInfo[] {
-  return Object.values(getTableColumns(table)).map((col) => ({
-    name: col.name,
-    notNull: col.notNull,
-    // `dataType` resolves to `any` via Drizzle's column config generic; narrow it.
-    dataType: typeof col.dataType === "string" ? col.dataType : "unknown",
-    hasDefault: col.hasDefault,
-    enumValues: asStringArray(col.enumValues),
-  }));
-}
-
-function columnName(candidate: unknown): string | null {
-  if (
-    candidate &&
-    typeof candidate === "object" &&
-    "name" in candidate &&
-    typeof candidate.name === "string"
-  ) {
-    return candidate.name;
-  }
-  return null;
-}
-
-// Unique constraints reduced to "sortedCols[|partial]" — including whether the
-// index carries a WHERE predicate so a partial→full change (which alters the
-// onConflict invariant) is caught even though the predicate text is dialect-
-// specific.
-function uniqueColumnTuples(table: Table, dialect: Dialect): string[] {
-  const config = getConfig(table, dialect);
-  const tuples = new Set<string>();
-  for (const index of config.indexes) {
-    if (!index.config.unique) continue;
-    const cols = index.config.columns
-      .map(columnName)
-      .filter((name): name is string => name !== null);
-    tuples.add(
-      sortStrings(cols).join(",") + (index.config.where ? "|partial" : ""),
-    );
-  }
-  for (const constraint of config.uniqueConstraints) {
-    tuples.add(sortStrings(constraint.columns.map((c) => c.name)).join(","));
-  }
-  for (const col of Object.values(getTableColumns(table))) {
-    if (col.isUnique) tuples.add(col.name);
-  }
-  return sortStrings([...tuples]);
-}
-
-function secondaryIndexTuples(table: Table, dialect: Dialect): string[] {
-  const config = getConfig(table, dialect);
-  const tuples = new Set<string>();
-  for (const index of config.indexes) {
-    if (index.config.unique) continue;
-    const cols = index.config.columns
-      .map(columnName)
-      .filter((name): name is string => name !== null);
-    tuples.add(cols.join(",") + (index.config.where ? "|partial" : ""));
-  }
-  return sortStrings([...tuples]);
-}
-
-function primaryKeyColumns(table: Table, dialect: Dialect): string[] {
-  const config = getConfig(table, dialect);
-  const pk = new Set<string>();
-  for (const col of Object.values(getTableColumns(table))) {
-    if (col.primary) pk.add(col.name);
-  }
-  for (const composite of config.primaryKeys) {
-    for (const col of composite.columns) pk.add(col.name);
-  }
-  return sortStrings([...pk]);
-}
-
-// FK as "cols->refTable.refCols onDelete=action" so a dropped/changed cascade is
-// caught (the parity property repositories rely on for cascading deletes).
-function foreignKeys(table: Table, dialect: Dialect): string[] {
-  const config = getConfig(table, dialect);
-  return sortStrings(
-    config.foreignKeys.map((fk) => {
-      const ref = fk.reference();
-      const cols = sortStrings(ref.columns.map((c) => c.name)).join(",");
-      const refTable = getTableName(ref.foreignTable);
-      const refCols = sortStrings(ref.foreignColumns.map((c) => c.name)).join(
-        ",",
-      );
-      return `${cols}->${refTable}.${refCols} onDelete=${fk.onDelete ?? "none"}`;
-    }),
-  );
-}
-
-function checkNames(table: Table, dialect: Dialect): string[] {
-  return sortStrings(
-    getConfig(table, dialect).checks.map((check) => check.name),
-  );
-}
 
 const sqliteAppTables = tablesFrom(
   sqliteApp,
@@ -401,16 +282,6 @@ const REQUIRED_BETTER_AUTH_INDEXES: RequiredAuthIndex[] = [
   { table: "invitation", columns: ["organization_id"], unique: false },
   { table: "invitation", columns: ["email"], unique: false },
 ];
-
-function indexKeys(table: Table, dialect: Dialect): string[] {
-  const config = getConfig(table, dialect);
-  return config.indexes.map((index) => {
-    const cols = index.config.columns
-      .map(columnName)
-      .filter((name): name is string => name !== null);
-    return `${sortStrings(cols).join(",")}|${index.config.unique ? "unique" : "index"}`;
-  });
-}
 
 describe("better-auth required indexes (CLI omits them; re-apply after auth:generate)", () => {
   for (const dialect of ["sqlite", "pg"] as const) {
