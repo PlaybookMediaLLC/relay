@@ -164,4 +164,21 @@ describe("plan upgrades", () => {
     ).resolves.toEqual({ paymentUrl: null });
     expect(captureMock).toHaveBeenCalled();
   });
+
+  it("captures an error when Autumn returns an empty customer during carried-credit expiry sync", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    getMock
+      .mockResolvedValueOnce(customerOn(AUTUMN_PAID_PLAN_ID))
+      .mockResolvedValueOnce({ balances: {} });
+
+    await expect(
+      upgradeOrganizationPlan(owner, {
+        planId: AUTUMN_MAX_PLAN_ID,
+        origin,
+      }),
+    ).resolves.toEqual({ paymentUrl: null });
+    expect(updateBalanceMock).not.toHaveBeenCalled();
+    expect(captureMock).toHaveBeenCalled();
+  });
 });

@@ -6,19 +6,33 @@ import { setupRun } from "@/server/features/opportunities/repositories/opportuni
 import { AppError } from "@/server/lib/errors";
 import { creditsForProviderUsd } from "@/shared/billing";
 import { admitSpend, reserveWithinLimits } from "./spendAdmission";
-import { recordSettlement } from "./spendLedger";
+import {
+  closeSpend,
+  recordChargedSpend,
+  recordSettlement,
+} from "./spendLedger";
 
 const database = await vi.hoisted(async () => {
   const { createExperimentTestDatabase } =
     await import("@/server/features/experiments/repositories/experimentTestDb");
   return createExperimentTestDatabase();
 });
-const mocks = vi.hoisted(() => ({ reserve: vi.fn(), limit: vi.fn() }));
+const mocks = vi.hoisted(() => ({
+  reserve: vi.fn(),
+  limit: vi.fn(),
+  hosted: false,
+  hasLimiter: true,
+}));
 vi.mock("cloudflare:workers", () => ({
   env: {
     DATABASE_PROVIDER: database.isPostgres ? "postgres" : "d1",
-    PAID_ACTION_RATE_LIMIT: { limit: mocks.limit },
+    get PAID_ACTION_RATE_LIMIT() {
+      return mocks.hasLimiter ? { limit: mocks.limit } : undefined;
+    },
   },
+}));
+vi.mock("@/server/lib/runtime-env", () => ({
+  isHostedServerAuthMode: async () => mocks.hosted,
 }));
 vi.mock("@/db", () => ({ db: database.db }));
 vi.mock("@/db/d1/client", () => ({ d1Db: database.db }));
@@ -27,6 +41,8 @@ vi.mock("./subscription", () => ({ reserveUsageCredits: mocks.reserve }));
 beforeAll(() => database.prepare());
 beforeEach(() => {
   mocks.limit.mockResolvedValue({ success: true });
+  mocks.hosted = false;
+  mocks.hasLimiter = true;
 });
 afterAll(() => database.close());
 
@@ -215,5 +231,124 @@ it("refuses the 31st paid action in a minute before the ledger", async () => {
   expect(mocks.limit).toHaveBeenCalledWith({
     key: `${buyer.organizationId}:member:keyword_research`,
   });
+  expect(await ledger(buyer.organizationId)).toEqual([]);
+});
+
+it("INC-010: recordSettlement refuses to overwrite terminal settled or released ledger rows", async () => {
+  vi.spyOn(console, "warn").mockImplementation(() => {});
+  const buyer = await customer({});
+  const lockId = `terminal-lock-${buyer.organizationId}`;
+  mocks.reserve.mockResolvedValueOnce({
+    holds: [hold(lockId, 10)],
+    refusedCalls: [],
+  });
+  await reserveWithinLimits({
+    customer: buyer,
+    customerId: buyer.organizationId,
+    callCredits: [10],
+  });
+  await recordSettlement(lockId, {
+    costs: [{ costUsd: 0.002 }],
+    landed: true,
+  });
+  const settledBefore = await ledger(buyer.organizationId);
+  expect(settledBefore).toMatchObject([
+    { status: "settled", actual: creditsForProviderUsd(0.002) },
+  ]);
+
+  // Late duplicate settlement with a different cost must not mutate terminal state.
+  await recordSettlement(lockId, {
+    costs: [{ costUsd: 0.5 }],
+    landed: true,
+  });
+  expect(await ledger(buyer.organizationId)).toEqual(settledBefore);
+
+  // Also check a row closed to `released` is never overwritten by a late settlement.
+  const releasedLockId = `released-lock-${buyer.organizationId}`;
+  const releasedId = await admitSpend({
+    customer: buyer,
+    provider: "dataforseo",
+    estimatedCredits: 6,
+  });
+  await db
+    .update(spendLedger)
+    .set({ holdLockId: releasedLockId })
+    .where(eq(spendLedger.id, releasedId));
+  await closeSpend(releasedId, "released");
+  await recordSettlement(releasedLockId, {
+    costs: [{ costUsd: 0.01 }],
+    landed: true,
+  });
+  const [releasedRow] = await db
+    .select({ status: spendLedger.status, actual: spendLedger.actualCredits })
+    .from(spendLedger)
+    .where(eq(spendLedger.id, releasedId));
+  expect(releasedRow).toEqual({ status: "released", actual: null });
+});
+
+it("INC-011: admitSpend validates positive integer estimatedCredits and deduplicates retries by idempotencyKey", async () => {
+  const buyer = await customer({});
+  for (const bad of [0, -10, 1.5, Number.NaN, Number.POSITIVE_INFINITY]) {
+    await expect(
+      admitSpend({
+        customer: buyer,
+        provider: "dataforseo",
+        estimatedCredits: bad,
+      }),
+    ).rejects.toMatchObject({ code: "VALIDATION_ERROR" });
+  }
+  const key = `wf-retry:${buyer.organizationId}`;
+  const firstId = await admitSpend({
+    customer: buyer,
+    provider: "dataforseo",
+    estimatedCredits: 12,
+    idempotencyKey: key,
+  });
+  const secondId = await admitSpend({
+    customer: buyer,
+    provider: "dataforseo",
+    estimatedCredits: 12,
+    idempotencyKey: key,
+  });
+  expect(secondId).toBe(firstId);
+  expect(await ledger(buyer.organizationId)).toHaveLength(1);
+
+  const chargeKey = `charge-retry:${buyer.organizationId}`;
+  await recordChargedSpend({
+    organizationId: buyer.organizationId,
+    projectId: buyer.projectId,
+    actor: buyer.userId,
+    feature: "agent",
+    provider: "openrouter",
+    credits: 4,
+    costUsd: 0.003,
+    idempotencyKey: chargeKey,
+  });
+  await recordChargedSpend({
+    organizationId: buyer.organizationId,
+    projectId: buyer.projectId,
+    actor: buyer.userId,
+    feature: "agent",
+    provider: "openrouter",
+    credits: 4,
+    costUsd: 0.003,
+    idempotencyKey: chargeKey,
+  });
+  expect(await ledger(buyer.organizationId)).toHaveLength(2);
+});
+
+it("INC-012: admitSpend fails closed in hosted mode when PAID_ACTION_RATE_LIMIT binding is absent", async () => {
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  const buyer = await customer({});
+  mocks.hosted = true;
+  mocks.hasLimiter = false;
+  await expect(
+    admitSpend({
+      customer: buyer,
+      feature: "keyword_research",
+      provider: "dataforseo",
+      estimatedCredits: 5,
+    }),
+  ).rejects.toMatchObject({ code: "UPSTREAM_UNAVAILABLE" });
   expect(await ledger(buyer.organizationId)).toEqual([]);
 });

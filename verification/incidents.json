@@ -146,6 +146,68 @@
       "regressionTestName": "INC-009: assertAutumnCustomerPresent fails closed with UPSTREAM_UNAVAILABLE on empty Autumn outage responses",
       "goldenPaths": ["GP-06", "GP-07"],
       "invariants": ["INV-07"]
+    },
+    {
+      "id": "INC-010",
+      "title": "recordSettlement lacked non-terminal status guard and could overwrite settled/released ledger rows",
+      "discoveredDate": "2026-12-08",
+      "severity": "P0",
+      "rootCause": "recordSettlement filtered only by holdLockId without requiring status in ('admitted', 'settle_failed'), allowing late or duplicate settlement callbacks to overwrite terminal rows.",
+      "whyMissed": "SpendLedger.tla modeled terminal immutability, but verify:formal did not trace-validate production recordSettlement writes.",
+      "siblingAudit": "Audited closeSpend (already guarded), recordSettlement, and reconcileSpend terminal updates.",
+      "fixedFiles": ["src/server/billing/spendLedger.ts"],
+      "regressionTestFile": "src/server/billing/spendAdmission.test.ts",
+      "regressionTestName": "INC-010: recordSettlement refuses to overwrite terminal settled or released ledger rows",
+      "goldenPaths": ["GP-07"],
+      "invariants": ["INV-06"]
+    },
+    {
+      "id": "INC-011",
+      "title": "admitSpend accepted invalid non-integer/non-positive estimatedCredits and generated random idempotency keys on every retry",
+      "discoveredDate": "2026-12-08",
+      "severity": "P1",
+      "rootCause": "admitSpend interpolated unvalidated estimatedCredits directly into SQL and always generated a fresh UUID for idempotencyKey, disabling UNIQUE-key deduplication on retries.",
+      "whyMissed": "Tests only passed positive integer literals without exercising malformed estimates or explicit caller idempotency keys.",
+      "siblingAudit": "Audited admitSpend, assertSpendRoom, and recordChargedSpend.",
+      "fixedFiles": [
+        "src/server/billing/spendAdmission.ts",
+        "src/server/billing/spendLedger.ts"
+      ],
+      "regressionTestFile": "src/server/billing/spendAdmission.test.ts",
+      "regressionTestName": "INC-011: admitSpend validates positive integer estimatedCredits and deduplicates retries by idempotencyKey",
+      "goldenPaths": ["GP-07"],
+      "invariants": ["INV-05", "INV-06"]
+    },
+    {
+      "id": "INC-012",
+      "title": "Paid-action rate limit failed open in hosted mode when PAID_ACTION_RATE_LIMIT binding was missing",
+      "discoveredDate": "2026-12-08",
+      "severity": "P1",
+      "rootCause": "assertPaidActionRate only logged a console warning when env.PAID_ACTION_RATE_LIMIT was undefined, even in hosted production mode.",
+      "whyMissed": "spendAdmission.test.ts always mocked PAID_ACTION_RATE_LIMIT as present.",
+      "siblingAudit": "Audited spendAdmission.ts rate-limit binding handling across hosted vs self-hosted modes.",
+      "fixedFiles": ["src/server/billing/spendAdmission.ts"],
+      "regressionTestFile": "src/server/billing/spendAdmission.test.ts",
+      "regressionTestName": "INC-012: admitSpend fails closed in hosted mode when PAID_ACTION_RATE_LIMIT binding is absent",
+      "goldenPaths": ["GP-07"],
+      "invariants": ["INV-07"]
+    },
+    {
+      "id": "INC-013",
+      "title": "reconcileSpend silently dead-lettered rows at MAX_ATTEMPTS without operator error capture",
+      "discoveredDate": "2026-12-08",
+      "severity": "P1",
+      "rootCause": "spendReconcile stopped retrying settle_failed rows at attempts >= 10 without calling captureServerError or emitting a structured dead-letter alert.",
+      "whyMissed": "spendReconcile.test.ts asserted attempts === 10 without checking observability/alerting.",
+      "siblingAudit": "Audited spendReconcile.ts dead-letter path and spendLedger.ts logLedgerError.",
+      "fixedFiles": [
+        "src/server/billing/spendReconcile.ts",
+        "src/server/billing/spendLedger.ts"
+      ],
+      "regressionTestFile": "src/server/billing/spendReconcile.test.ts",
+      "regressionTestName": "INC-013: reconcileSpend alerts via captureServerError when a row dead-letters at max attempts",
+      "goldenPaths": ["GP-07"],
+      "invariants": ["INV-08"]
     }
   ]
 }
