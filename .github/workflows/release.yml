@@ -41,11 +41,9 @@ jobs:
     timeout-minutes: 30
     outputs:
       sha256: ${{ steps.release.outputs.sha256 }}
-      tag: ${{ env.TAG }}
     env:
       # Vite's SSR build of a large app wants more than Node's default heap.
       NODE_OPTIONS: --max-old-space-size=4096
-      TAG: ${{ github.event.release.tag_name || inputs.tag }}
     steps:
       - name: Checkout
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -100,9 +98,9 @@ jobs:
       - name: Attach the tarball to the release
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ needs.release.outputs.tag }}
+          TAG: ${{ github.event.release.tag_name || inputs.tag }}
           SHA256: ${{ needs.release.outputs.sha256 }}
         run: |
-          gh release upload "$TAG" everyapp-release.tar.gz --clobber
+          gh release upload "$TAG" everyapp-release.tar.gz --clobber -R "${{ github.repository }}"
           echo "Attached everyapp-release.tar.gz (SHA-256 $SHA256) to $TAG." >> "$GITHUB_STEP_SUMMARY"
           echo 'Install or update it from an Every App checkout: `pnpm everyapp install https://github.com/${{ github.repository }}`' >> "$GITHUB_STEP_SUMMARY"

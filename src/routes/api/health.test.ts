@@ -48,7 +48,7 @@ async function invokeGet(): Promise<Response> {
 describe("GET /api/health", () => {
   beforeEach(() => {
     state.authMode = "hosted";
-    state.getSelfHostSetupStatus.mockReset();
+    state.getSelfHostSetupStatus.mockResolvedValue({ checks: {} });
   });
 
   it("returns bare status ok without probing setup details in hosted mode", async () => {

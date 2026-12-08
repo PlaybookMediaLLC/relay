@@ -1,6 +1,12 @@
 import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import {
+  copyFileSync,
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
@@ -72,6 +78,10 @@ function runSingleTlc({
 }: RunSingleTlcOptions): TlcModelOutcome {
   const metaDir = mkdtempSync(path.join(tmpdir(), "relay-tlc-"));
   try {
+    const tmpTla = path.join(metaDir, path.basename(tlaFile));
+    const tmpCfg = path.join(metaDir, path.basename(cfgFile));
+    copyFileSync(tlaFile, tmpTla);
+    copyFileSync(cfgFile, tmpCfg);
     const proc = spawnSync(
       "java",
       [
@@ -80,15 +90,16 @@ function runSingleTlc({
         jarPath,
         "tlc2.TLC",
         "-deadlock",
+        "-cleanup",
         "-workers",
         "1",
         "-metadir",
         metaDir,
         "-config",
-        cfgFile,
-        tlaFile,
+        tmpCfg,
+        tmpTla,
       ],
-      { encoding: "utf8", timeout: 60_000 },
+      { encoding: "utf8", timeout: 60_000, cwd: metaDir },
     );
     const out = `${proc.stdout ?? ""}\n${proc.stderr ?? ""}`;
     const statesMatch = /(\d+)\s+distinct states found/.exec(out);

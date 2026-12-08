@@ -257,7 +257,9 @@ export async function recordChargedSpend(input: {
         actualCredits: input.credits,
         costUsd: input.costUsd,
         status: "settled",
-        idempotencyKey: input.idempotencyKey ?? id,
+        idempotencyKey: input.idempotencyKey
+          ? `${input.organizationId}:${input.idempotencyKey}`
+          : id,
         createdAt: now,
         settledAt: now,
       })

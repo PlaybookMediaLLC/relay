@@ -1,5 +1,6 @@
 import { z } from "zod";
 import {
+  AUTH_MODES,
   isEveryAppAuthMode,
   isHostedAuthMode,
   usesBetterAuth,
@@ -71,9 +72,7 @@ async function loadWorkersEnv(): Promise<Record<string, unknown> | null> {
 }
 
 const runtimeEnvSchema = z.object({
-  AUTH_MODE: z
-    .enum(["hosted", "cloudflare_access", "local_noauth", "everyapp"])
-    .optional(),
+  AUTH_MODE: z.enum(AUTH_MODES).optional(),
   DATABASE_PROVIDER: z.enum(["d1", "postgres"]).optional(),
 });
 

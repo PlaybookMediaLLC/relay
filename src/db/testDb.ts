@@ -58,13 +58,7 @@ export async function applyAllSqliteMigrations(
   await client.executeMultiple("PRAGMA foreign_keys = ON;");
 }
 
-/**
- * Creates a fast, synchronous in-memory SQLite database backed by `node:sqlite`
- * and `drizzle-orm/sqlite-proxy` for real-SQL evaluation in service tests
- * (replacing fragile Drizzle ORM builder-chain mocks).
- */
-export function createSqliteProxyTestDb(ddlSql?: string) {
-  let database = new DatabaseSync(":memory:");
+function initSqliteDb(database: DatabaseSync, ddlSql?: string): void {
   if (ddlSql) {
     database.exec("PRAGMA foreign_keys = ON;");
     database.exec(ddlSql);
@@ -81,6 +75,16 @@ export function createSqliteProxyTestDb(ddlSql?: string) {
     }
     database.exec("PRAGMA foreign_keys = ON;");
   }
+}
+
+/**
+ * Creates a fast, synchronous in-memory SQLite database backed by `node:sqlite`
+ * and `drizzle-orm/sqlite-proxy` for real-SQL evaluation in service tests
+ * (replacing fragile Drizzle ORM builder-chain mocks).
+ */
+export function createSqliteProxyTestDb(ddlSql?: string) {
+  let database = new DatabaseSync(":memory:");
+  initSqliteDb(database, ddlSql);
   const db = proxyDrizzle(
     async (query, params, method) => {
       const stmt = database.prepare(query);
@@ -116,10 +120,7 @@ export function createSqliteProxyTestDb(ddlSql?: string) {
     reset(nextDdl?: string) {
       database.close();
       database = new DatabaseSync(":memory:");
-      database.exec("PRAGMA foreign_keys = ON;");
-      if (nextDdl ?? ddlSql) {
-        database.exec(nextDdl ?? ddlSql ?? "");
-      }
+      initSqliteDb(database, nextDdl ?? ddlSql);
     },
     close() {
       database.close();

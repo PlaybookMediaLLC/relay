@@ -1,32 +1,51 @@
 import { createMiddleware } from "@tanstack/react-start";
 import { waitUntil } from "cloudflare:workers";
-import { shouldCaptureAppErrorCode } from "@/shared/error-codes";
+import {
+  shouldCaptureAppErrorCode,
+  type ErrorCode,
+} from "@/shared/error-codes";
 import { asAppError, toClientError } from "@/server/lib/errors";
 import { logError } from "@/server/lib/logger";
 import { captureServerError } from "@/server/lib/posthog";
 
-function statusForAppErrorCode(code: string | undefined): number {
+function statusForAppErrorCode(code: ErrorCode | undefined): number {
   if (!code) return 500;
   switch (code) {
     case "VALIDATION_ERROR":
-    case "INVALID_INPUT":
-    case "BAD_REQUEST":
+    case "INVALID_PATH_PATTERN":
+    case "UNKNOWN_LOCATION":
+    case "CRAWL_TARGET_BLOCKED":
+    case "AUDIT_PAGE_LIMIT_EXCEEDED":
       return 400;
     case "UNAUTHENTICATED":
-    case "UNAUTHORIZED":
       return 401;
+    case "PAYMENT_REQUIRED":
+    case "PAYMENT_METHOD_REQUIRED":
+    case "PAYMENT_ACTION_REQUIRED":
+    case "INSUFFICIENT_CREDITS":
+    case "SPEND_LIMIT_REACHED":
+    case "BACKLINKS_BILLING_ISSUE":
+    case "AI_SEARCH_BILLING_ISSUE":
+      return 402;
     case "FORBIDDEN":
       return 403;
     case "NOT_FOUND":
       return 404;
     case "CONFLICT":
+    case "AUDIT_ALREADY_RUNNING":
       return 409;
     case "RATE_LIMITED":
+    case "AUDIT_CAPACITY_REACHED":
+    case "SUBREQUEST_LIMIT":
       return 429;
     case "UPSTREAM_UNAVAILABLE":
-    case "SERVICE_UNAVAILABLE":
+    case "AUDIT_RENDERING_UNAVAILABLE":
+    case "DATAFORSEO_NOT_CONFIGURED":
+    case "DATAFORSEO_AUTH_FAILED":
+    case "AUTH_CONFIG_MISSING":
       return 503;
-    default:
+    case "AI_VISIBILITY_ERROR":
+    case "INTERNAL_ERROR":
       return 500;
   }
 }

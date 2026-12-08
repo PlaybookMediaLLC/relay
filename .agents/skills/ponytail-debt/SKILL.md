@@ -4,6 +4,8 @@ description: >
   List every `shortcut:` comment (and older `ponytail:` ones) as a debt ledger. One-shot report,
   changes nothing. Use for "ponytail debt", "what did ponytail defer", "list the
   shortcuts", /ponytail-debt.
+metadata:
+  internal: true
 ---
 
 Every deliberate ponytail shortcut is marked with a `shortcut:` comment naming

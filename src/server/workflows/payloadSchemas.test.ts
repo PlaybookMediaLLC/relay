@@ -80,10 +80,18 @@ describe("Workflow payload schemas & runtime env validation", () => {
     expect(seoCheckPayloadSchema.safeParse({}).success).toBe(false);
   });
 
-  it("validates AUTH_MODE and DATABASE_PROVIDER in parseRuntimeEnv", () => {
-    expect(
-      parseRuntimeEnv({ AUTH_MODE: "hosted", DATABASE_PROVIDER: "postgres" }),
-    ).toEqual({ AUTH_MODE: "hosted", DATABASE_PROVIDER: "postgres" });
+  it("validates every canonical AUTH_MODE (including password) and DATABASE_PROVIDER in parseRuntimeEnv", () => {
+    for (const mode of [
+      "cloudflare_access",
+      "local_noauth",
+      "hosted",
+      "password",
+      "everyapp",
+    ] as const) {
+      expect(
+        parseRuntimeEnv({ AUTH_MODE: mode, DATABASE_PROVIDER: "postgres" }),
+      ).toEqual({ AUTH_MODE: mode, DATABASE_PROVIDER: "postgres" });
+    }
     expect(() => parseRuntimeEnv({ AUTH_MODE: "invalid_mode" })).toThrow(
       /Invalid runtime environment configuration/,
     );

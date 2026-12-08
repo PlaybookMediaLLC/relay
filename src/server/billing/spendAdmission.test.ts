@@ -352,3 +352,39 @@ it("INC-012: admitSpend fails closed in hosted mode when PAID_ACTION_RATE_LIMIT 
   ).rejects.toMatchObject({ code: "UPSTREAM_UNAVAILABLE" });
   expect(await ledger(buyer.organizationId)).toEqual([]);
 });
+
+it("scopes idempotencyKey per organization and deduplicates concurrent retries under spend limits", async () => {
+  const orgA = await customer({});
+  const orgB = await customer({});
+  const sharedKey = "shared-workflow-step-1";
+
+  const idA = await admitSpend({
+    customer: orgA,
+    provider: "dataforseo",
+    estimatedCredits: 10,
+    idempotencyKey: sharedKey,
+  });
+  const idB = await admitSpend({
+    customer: orgB,
+    provider: "dataforseo",
+    estimatedCredits: 10,
+    idempotencyKey: sharedKey,
+  });
+  expect(idB).not.toBe(idA);
+  expect(await ledger(orgA.organizationId)).toHaveLength(1);
+  expect(await ledger(orgB.organizationId)).toHaveLength(1);
+
+  const limited = await customer({ organization: 50 });
+  const ids = await Promise.all(
+    Array.from({ length: 4 }, () =>
+      admitSpend({
+        customer: limited,
+        provider: "dataforseo",
+        estimatedCredits: 25,
+        idempotencyKey: "concurrent-retry-key",
+      }),
+    ),
+  );
+  expect(new Set(ids).size).toBe(1);
+  expect(await ledger(limited.organizationId)).toHaveLength(1);
+});

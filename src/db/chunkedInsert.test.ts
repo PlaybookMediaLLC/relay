@@ -97,4 +97,49 @@ describe("chunkedInsert (D1 100-bind-parameter safety)", () => {
       .where(eq(auditAccessibilityTargets.auditId, auditId));
     expect(stored).toHaveLength(45);
   });
+
+  it("sizes batches by full table column count even when rows[0] omits optional columns", async () => {
+    // audits has 18 columns -> max 5 rows/batch under D1_MAX_BIND_PARAMS=99
+    // Even if row[0] only specifies required fields while later rows specify optional ones
+    const auditRows = Array.from({ length: 7 }, (_, idx) => ({
+      id: `hetero-audit-${idx}`,
+      projectId,
+      startedByUserId: userId,
+      startUrl: `https://chunk.example.com/h-${idx}`,
+      status: AuditStatus.Running,
+      config: "{}",
+      ...(idx > 0
+        ? {
+            workflowInstanceId: `wf-${idx}`,
+            errorCode: null,
+            errorDetail: `detail-${idx}`,
+            failedPhase: "crawl",
+          }
+        : {}),
+    }));
+
+    const batchCount = await insertChunked(harness.db, audits, auditRows);
+    expect(batchCount).toBe(2);
+  });
+
+  it("works cleanly with Postgres PgTable schemas (dialect-agnostic column counting)", async () => {
+    const { auditAccessibilityTargets: pgTargets } =
+      await import("@/db/pg/accessibility.schema");
+    const batches: unknown[][] = [];
+    const fakePgExecutor = {
+      insert: () => ({
+        values: async (rows: unknown[]) => {
+          batches.push(rows);
+        },
+      }),
+    };
+    const rows = Array.from({ length: 40 }, (_, idx) => ({
+      id: `pg-target-${idx}`,
+      auditId,
+      url: `https://chunk.example.com/pg-${idx}`,
+    }));
+    const batchCount = await insertChunked(fakePgExecutor, pgTargets, rows);
+    expect(batchCount).toBe(2);
+    expect(batches.map((b) => b.length)).toEqual([33, 7]);
+  });
 });

@@ -75,3 +75,31 @@ export function outermostCallChainText(
   }
   return sliceText(source, top);
 }
+
+const FN_NODE_TYPES = new Set([
+  "FunctionDeclaration",
+  "FunctionExpression",
+  "ArrowFunctionExpression",
+  "ObjectMethod",
+  "ClassMethod",
+]);
+
+export function enclosingFunctionSource(
+  parents: readonly BabelNode[],
+  source: string,
+): string {
+  for (let i = parents.length - 1; i >= 0; i -= 1) {
+    const parent = parents[i];
+    if (!parent || !FN_NODE_TYPES.has(parent.type)) continue;
+    const grand = parents[i - 1];
+    if (
+      (parent.type === "ArrowFunctionExpression" ||
+        parent.type === "FunctionExpression") &&
+      grand?.type === "CallExpression"
+    ) {
+      continue;
+    }
+    return sliceText(source, parent);
+  }
+  return source;
+}

@@ -146,14 +146,17 @@ export async function admitSpend(input: {
     "estimatedCredits",
   );
   await assertPaidActionRate(customer, input.feature ?? input.provider);
-  if (input.idempotencyKey) {
+  const scopedIdempotencyKey = input.idempotencyKey
+    ? `${customer.organizationId}:${input.idempotencyKey}`
+    : undefined;
+  if (scopedIdempotencyKey) {
     const [existing] = await db
       .select({ id: spendLedger.id, status: spendLedger.status })
       .from(spendLedger)
       .where(
         and(
           eq(spendLedger.organizationId, customer.organizationId),
-          eq(spendLedger.idempotencyKey, input.idempotencyKey),
+          eq(spendLedger.idempotencyKey, scopedIdempotencyKey),
         ),
       )
       .limit(1);
@@ -164,7 +167,7 @@ export async function admitSpend(input: {
   const now = input.now ?? new Date();
   const periodMonth = periodOf(now);
   const id = crypto.randomUUID();
-  const idempotencyKey = input.idempotencyKey ?? id;
+  const idempotencyKey = scopedIdempotencyKey ?? id;
   const values = {
     id,
     organizationId: customer.organizationId,
@@ -203,9 +206,17 @@ export async function admitSpend(input: {
     const [existing] = await db
       .select({ id: spendLedger.id })
       .from(spendLedger)
-      .where(eq(spendLedger.idempotencyKey, idempotencyKey))
+      .where(
+        and(
+          eq(spendLedger.organizationId, customer.organizationId),
+          eq(spendLedger.idempotencyKey, idempotencyKey),
+        ),
+      )
       .limit(1);
-    return existing?.id ?? id;
+    if (!existing) {
+      throw new AppError("CONFLICT", "Spend idempotency key conflict.");
+    }
+    return existing.id;
   }
   const condition = and(
     activeLimits.some((row) => row.projectId === null)
@@ -241,7 +252,8 @@ export async function admitSpend(input: {
       .where(eq(spendLimits.organizationId, customer.organizationId)),
     tx
       .insert(spendLedger)
-      .select(selectedValues(spendLedger, values, condition ?? sql`true`)),
+      .select(selectedValues(spendLedger, values, condition ?? sql`true`))
+      .onConflictDoNothing({ target: spendLedger.idempotencyKey }),
   ]);
   const [admitted] = await db
     .select({ id: spendLedger.id })
@@ -254,6 +266,21 @@ export async function admitSpend(input: {
       }),
     );
     return id;
+  }
+  if (scopedIdempotencyKey) {
+    const [concurrentExisting] = await db
+      .select({ id: spendLedger.id, status: spendLedger.status })
+      .from(spendLedger)
+      .where(
+        and(
+          eq(spendLedger.organizationId, customer.organizationId),
+          eq(spendLedger.idempotencyKey, scopedIdempotencyKey),
+        ),
+      )
+      .limit(1);
+    if (concurrentExisting && concurrentExisting.status !== "refused") {
+      return concurrentExisting.id;
+    }
   }
   await db.insert(spendLedger).values({
     ...values,

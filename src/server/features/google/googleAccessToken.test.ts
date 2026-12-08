@@ -1,7 +1,7 @@
 import { eq } from "drizzle-orm";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { account } from "@/db/schema";
-import { createSqliteProxyTestDb } from "@/db/testDb";
+import type { createSqliteProxyTestDb } from "@/db/testDb";
 
 const ACCOUNT_DDL = `
   CREATE TABLE account (

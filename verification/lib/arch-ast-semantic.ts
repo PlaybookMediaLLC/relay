@@ -3,6 +3,7 @@ import { isBabelNode, walkAst, type BabelNode } from "../dependency-graph";
 import {
   collectLocalAliases,
   containsOriginIdent,
+  enclosingFunctionSource,
   identName,
   nodeLine,
   outermostCallChainText,
@@ -216,7 +217,8 @@ function checkMemberCallRules(
         p.type === "CallExpression" &&
         identName(p.callee) === "assertAutumnCustomerPresent",
     );
-    if (!insideGuard && !source.includes("assertAutumnCustomerPresent(")) {
+    const scopeText = enclosingFunctionSource(parents, source);
+    if (!insideGuard && !scopeText.includes("assertAutumnCustomerPresent(")) {
       violations.push({
         adr: "ADR-009",
         rule: "ADR-009/autumn-customer-guard",

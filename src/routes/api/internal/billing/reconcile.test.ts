@@ -45,8 +45,12 @@ async function invokePost(request: Request): Promise<Response> {
 
 describe("POST /api/internal/billing/reconcile", () => {
   beforeEach(() => {
-    mocks.readSignedBody.mockReset();
-    mocks.reconcileSpend.mockReset();
+    mocks.readSignedBody.mockResolvedValue(null);
+    mocks.reconcileSpend.mockResolvedValue({
+      settled: 0,
+      released: 0,
+      stillFailed: 0,
+    });
   });
 
   it("returns 404 without running reconcileSpend when HMAC signature is invalid", async () => {

@@ -35,8 +35,8 @@ describe("API and Workflow error boundaries", () => {
 
     expect(res.status).toBe(500);
     expect(res.headers.get("Cache-Control")).toBe("no-store");
-    const body = (await res.json()) as { error: string };
-    expect(body.error).toBe("INTERNAL_ERROR");
+    const body: unknown = await res.json();
+    expect(body).toMatchObject({ error: "INTERNAL_ERROR" });
     expect(mocks.captureServerError).toHaveBeenCalledTimes(1);
     expect(errorSpy).toHaveBeenCalledWith(
       expect.stringContaining('"event":"api.route.error"'),

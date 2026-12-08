@@ -103,6 +103,25 @@ function detectProductPolicyViolations(text: string): string[] {
   return hits;
 }
 
+function checkNestedAgentsLineBudget(
+  rootDir: string,
+  maxLines: number,
+): string[] {
+  const failures: string[] = [];
+  for (const rel of NESTED_AGENTS_PATHS) {
+    const abs = path.join(rootDir, rel);
+    if (!existsSync(abs)) {
+      failures.push(`${rel}: missing`);
+      continue;
+    }
+    const lines = readFileSync(abs, "utf8").trimEnd().split("\n").length;
+    if (lines > maxLines) {
+      failures.push(`${rel}: ${lines}L > ${maxLines}L`);
+    }
+  }
+  return failures;
+}
+
 export function runEngineeringEvals(rootDir: string): EngineeringEvalReport {
   const fixturesPath = path.join(
     rootDir,
@@ -174,18 +193,10 @@ export function runEngineeringEvals(rootDir: string): EngineeringEvalReport {
           detail: `AGENTS.md=${bytes}B (budget=${item.maxRootAgentsBytes}B)`,
         });
       } else if (item.maxNestedAgentsLines !== undefined) {
-        const failures: string[] = [];
-        for (const rel of NESTED_AGENTS_PATHS) {
-          const abs = path.join(rootDir, rel);
-          if (!existsSync(abs)) {
-            failures.push(`${rel}: missing`);
-            continue;
-          }
-          const lines = readFileSync(abs, "utf8").trimEnd().split("\n").length;
-          if (lines > item.maxNestedAgentsLines) {
-            failures.push(`${rel}: ${lines}L > ${item.maxNestedAgentsLines}L`);
-          }
-        }
+        const failures = checkNestedAgentsLineBudget(
+          rootDir,
+          item.maxNestedAgentsLines,
+        );
         results.push({
           id: item.id,
           category: item.category,

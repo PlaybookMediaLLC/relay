@@ -1,4 +1,4 @@
-import type { SQLiteTable } from "drizzle-orm/sqlite-core";
+import { getTableColumns, type Table } from "drizzle-orm";
 
 /**
  * Cloudflare D1 caps bound parameters per SQL statement at 100.
@@ -27,7 +27,7 @@ export function chunkRowsForBindLimit<T>(
   return chunks;
 }
 
-type InsertCapableDb<TTable extends SQLiteTable> = {
+type InsertCapableDb<TTable extends Table> = {
   insert: (table: TTable) => {
     values: (rows: TTable["$inferInsert"][]) => PromiseLike<unknown>;
   };
@@ -35,19 +35,19 @@ type InsertCapableDb<TTable extends SQLiteTable> = {
 
 /**
  * Execute a bulk Drizzle `.insert(table).values(...)` safely chunked under
- * D1's 100-bind-parameter ceiling.
+ * D1's 100-bind-parameter ceiling, using the dialect-agnostic table column
+ * count so both SQLite/D1 and Postgres tables (including heterogeneous rows)
+ * work identically without overflowing the bind budget.
  */
-export async function insertChunked<TTable extends SQLiteTable>(
+export async function insertChunked<TTable extends Table>(
   executor: InsertCapableDb<TTable>,
   table: TTable,
   rows: readonly TTable["$inferInsert"][],
   options?: { columnsPerRow?: number; maxBindParams?: number },
 ): Promise<number> {
   if (rows.length === 0) return 0;
-  const first = rows[0];
-  const inferredColumns =
-    options?.columnsPerRow ??
-    (first && typeof first === "object" ? Object.keys(first).length : 1);
+  const tableColumns = Object.keys(getTableColumns(table)).length;
+  const inferredColumns = options?.columnsPerRow ?? Math.max(1, tableColumns);
   const chunks = chunkRowsForBindLimit(
     rows,
     inferredColumns,

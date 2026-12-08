@@ -39,7 +39,12 @@ describe("checkRuntimeInvariants", () => {
     state.database = new DatabaseSync(":memory:");
     state.database.exec(`
       CREATE TABLE spend_ledger (
-        id TEXT PRIMARY KEY, status TEXT NOT NULL, attempts INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL
+        id TEXT PRIMARY KEY,
+        provider TEXT NOT NULL DEFAULT 'dataforseo',
+        feature TEXT,
+        status TEXT NOT NULL,
+        attempts INTEGER NOT NULL DEFAULT 0,
+        created_at TEXT NOT NULL
       );
       CREATE TABLE growth_job_runs (
         id TEXT PRIMARY KEY, status TEXT NOT NULL, started_at TEXT NOT NULL
@@ -50,12 +55,15 @@ describe("checkRuntimeInvariants", () => {
     `);
   });
 
-  it("reports ok=true when no dead-lettered spend rows, stale holds, or stuck runs exist", async () => {
+  it("reports ok=true for healthy D1 timestamps and active long-lived rendering/ai_tracking holds", async () => {
     const now = new Date("2026-12-08T12:00:00.000Z");
     state.database?.exec(`
-      INSERT INTO spend_ledger VALUES ('ok-1', 'admitted', 0, '2026-12-08T11:30:00.000Z');
+      INSERT INTO spend_ledger VALUES ('ok-short', 'dataforseo', 'keyword_research', 'admitted', 0, '2026-12-08T11:30:00.000Z');
+      INSERT INTO spend_ledger VALUES ('ok-render', 'rendering', 'site_audit', 'admitted', 0, '2026-12-08T04:00:00.000Z');
+      INSERT INTO spend_ledger VALUES ('ok-ai', 'dataforseo', 'ai_tracking', 'admitted', 0, '2026-12-08T04:00:00.000Z');
       INSERT INTO growth_job_runs VALUES ('g-1', 'running', '2026-12-08T11:45:00.000Z');
-      INSERT INTO audits VALUES ('a-1', 'completed', '2026-12-08T01:00:00.000Z');
+      INSERT INTO audits VALUES ('a-done', 'completed', '2026-12-08 01:00:00');
+      INSERT INTO audits VALUES ('a-d1-fresh', 'running', '2026-12-08 11:55:00');
     `);
 
     const report = await checkRuntimeInvariants(now);
@@ -68,14 +76,14 @@ describe("checkRuntimeInvariants", () => {
     });
   });
 
-  it("detects dead-lettered spend rows, stale holds, stuck growth runs, and stuck audits", async () => {
+  it("detects dead-lettered spend rows, stale holds, stuck growth runs, and stuck D1 audits", async () => {
     const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
     const now = new Date("2026-12-08T12:00:00.000Z");
     state.database?.exec(`
-      INSERT INTO spend_ledger VALUES ('dl-1', 'settle_failed', 10, '2026-12-08T08:00:00.000Z');
-      INSERT INTO spend_ledger VALUES ('stale-1', 'admitted', 0, '2026-12-08T09:00:00.000Z');
+      INSERT INTO spend_ledger VALUES ('dl-1', 'dataforseo', 'keyword_research', 'settle_failed', 10, '2026-12-08T08:00:00.000Z');
+      INSERT INTO spend_ledger VALUES ('stale-1', 'dataforseo', 'keyword_research', 'admitted', 0, '2026-12-08T09:00:00.000Z');
       INSERT INTO growth_job_runs VALUES ('g-stuck', 'running', '2026-12-08T10:00:00.000Z');
-      INSERT INTO audits VALUES ('a-stuck', 'running', '2026-12-08T08:30:00.000Z');
+      INSERT INTO audits VALUES ('a-stuck', 'running', '2026-12-08 08:30:00');
     `);
 
     const report = await checkRuntimeInvariants(now);

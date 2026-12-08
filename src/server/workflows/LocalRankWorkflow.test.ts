@@ -62,10 +62,10 @@ function runLocalRank(
 
 describe("LocalRankWorkflow", () => {
   beforeEach(() => {
-    mocks.prepareLocalCheck.mockReset();
-    mocks.searchLocalPoints.mockReset();
-    mocks.failLocalPoints.mockReset();
-    mocks.finalizeLocalCheck.mockReset();
+    mocks.prepareLocalCheck.mockResolvedValue([]);
+    mocks.searchLocalPoints.mockResolvedValue(undefined);
+    mocks.failLocalPoints.mockResolvedValue(undefined);
+    mocks.finalizeLocalCheck.mockResolvedValue(undefined);
     mocks.captureServerError.mockResolvedValue(undefined);
   });
 

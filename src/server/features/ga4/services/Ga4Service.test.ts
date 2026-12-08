@@ -3,27 +3,27 @@ import { account } from "@/db/schema";
 import type { createSqliteProxyTestDb } from "@/db/testDb";
 import { Ga4AdminApiError, Ga4TokenError } from "@/server/lib/ga4Errors";
 
-const ACCOUNT_DDL = `
-  CREATE TABLE account (
-    id TEXT PRIMARY KEY,
-    account_id TEXT NOT NULL,
-    provider_id TEXT NOT NULL,
-    user_id TEXT NOT NULL,
-    access_token TEXT,
-    refresh_token TEXT,
-    id_token TEXT,
-    access_token_expires_at INTEGER,
-    refresh_token_expires_at INTEGER,
-    scope TEXT,
-    password TEXT,
-    created_at INTEGER NOT NULL DEFAULT 0,
-    updated_at INTEGER NOT NULL DEFAULT 0
-  );
-`;
-
 const testDb = vi.hoisted(() => ({
+  ddl: `
+    CREATE TABLE account (
+      id TEXT PRIMARY KEY,
+      account_id TEXT NOT NULL,
+      provider_id TEXT NOT NULL,
+      user_id TEXT NOT NULL,
+      access_token TEXT,
+      refresh_token TEXT,
+      id_token TEXT,
+      access_token_expires_at INTEGER,
+      refresh_token_expires_at INTEGER,
+      scope TEXT,
+      password TEXT,
+      created_at INTEGER NOT NULL DEFAULT 0,
+      updated_at INTEGER NOT NULL DEFAULT 0
+    );
+  `,
   handle: null as ReturnType<typeof createSqliteProxyTestDb> | null,
 }));
+const ACCOUNT_DDL = testDb.ddl;
 
 const mocks = vi.hoisted(() => {
   const listProperties = vi.fn();
@@ -46,7 +46,7 @@ const mocks = vi.hoisted(() => {
 vi.mock("cloudflare:workers", () => ({ env: { DATABASE_PROVIDER: "d1" } }));
 vi.mock("@/db", async () => {
   const { createSqliteProxyTestDb } = await import("@/db/testDb");
-  testDb.handle = createSqliteProxyTestDb();
+  testDb.handle = createSqliteProxyTestDb(testDb.ddl);
   return { db: testDb.handle.db };
 });
 vi.mock("@/server/lib/ga4Client", () => ({
