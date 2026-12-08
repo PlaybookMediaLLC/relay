@@ -41,6 +41,7 @@ export default defineConfig(
             "src/**/*.test.ts",
             "scripts/**/*.test.ts",
             "deploy/**/*.test.ts", // playbook-seam: fork deploy settings
+            "trigger/**/*.test.ts", // playbook-seam: Trigger.dev boundary tests
             "verification/**/*.test.ts", // playbook-seam: golden path, formal, security & integrity suites
           ],
           restoreMocks: true,

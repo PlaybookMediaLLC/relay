@@ -36,6 +36,8 @@ import {
 } from "@/shared/rank-tracking";
 import { isHostedServerAuthMode } from "@/server/lib/runtime-env";
 import { isErrorCode } from "@/shared/error-codes";
+import { withWorkflowErrorBoundary } from "@/server/lib/errorBoundary"; // playbook-seam
+import { rankCheckPayloadSchema } from "@/server/workflows/payloadSchemas"; // playbook-seam
 
 // These steps cost nothing and are safe to repeat: they touch our own rows,
 // prepare's Autumn calls only read balances, and its credits email is sent
@@ -340,6 +342,24 @@ export class RankCheckWorkflow extends WorkflowEntrypoint<
   }
 
   private async runScoped(
+    event: WorkflowEvent<RankCheckParams>,
+    step: WorkflowStep,
+  ) {
+    const parsed = rankCheckPayloadSchema.safeParse(event.payload);
+    if (!parsed.success) {
+      throw new NonRetryableError("Invalid RankCheckWorkflow payload");
+    }
+    const { billingCustomer, projectId } = event.payload;
+
+    return withWorkflowErrorBoundary(
+      "RankCheckWorkflow",
+      event.instanceId,
+      () => this.executeRun(event, step),
+      { organizationId: billingCustomer.organizationId, projectId },
+    );
+  }
+
+  private async executeRun(
     event: WorkflowEvent<RankCheckParams>,
     step: WorkflowStep,
   ) {

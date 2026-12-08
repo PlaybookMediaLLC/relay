@@ -36,6 +36,8 @@ import {
 import type { RenderUsage } from "@/shared/audit-rendering";
 import { describeError } from "@/server/lib/errors";
 import { RENDERED_CRAWL_TIME_LIMIT_HOURS } from "@/shared/audit-limits";
+import { withWorkflowErrorBoundary } from "@/server/lib/errorBoundary"; // playbook-seam
+import { siteAuditPayloadSchema } from "@/server/workflows/payloadSchemas"; // playbook-seam
 
 interface AuditParams {
   auditId: string;
@@ -57,10 +59,22 @@ interface AuditParams {
 
 export class SiteAuditWorkflow extends WorkflowEntrypoint<Env, AuditParams> {
   async run(event: WorkflowEvent<AuditParams>, step: WorkflowStep) {
+    const parsed = siteAuditPayloadSchema.safeParse(event.payload);
+    if (!parsed.success) {
+      throw new Error("Invalid SiteAuditWorkflow payload");
+    }
     // Scope a per-request Postgres client for this workflow invocation (no-op in
     // D1 mode). The socket is reclaimed when the invocation ends, so there is
     // nothing to tear down here.
-    return withPgClient(() => this.runScoped(event, yieldingStep(step)));
+    return withWorkflowErrorBoundary(
+      "SiteAuditWorkflow",
+      event.instanceId,
+      () => withPgClient(() => this.runScoped(event, yieldingStep(step))),
+      {
+        organizationId: event.payload.billingCustomer.organizationId,
+        projectId: event.payload.projectId,
+      },
+    );
   }
 
   private async runScoped(

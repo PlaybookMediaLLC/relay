@@ -1,4 +1,3 @@
-import { createHmac } from "node:crypto";
 import {
   AbortTaskRunError,
   batch,
@@ -8,76 +7,26 @@ import {
   task,
   type Queue,
 } from "@trigger.dev/sdk";
-
-// RFC-0008 5.3: tasks call the Relay Worker's signed internal endpoints.
-// Payloads hold ids and window keys only; summaries hold counts.
-type Item = {
-  kind: string;
-  projectId: string;
-  scheduleId: string | null;
-  windowKey: string;
-  skipOpportunityRefresh?: boolean;
-};
-type RunPayload = Item;
-
-type GithubWebhookPayload = {
-  delivery: string;
-  payload: unknown;
-};
-
-type AutumnWebhookPayload = {
-  customerId: string;
-};
-
-type OnDemandPayload = {
-  kind:
-    | "run_performance_lab"
-    | "detect_opportunities"
-    | "index_docs"
-    | "process_support"
-    | "find_content_gaps";
-  projectId: string;
-  organizationId: string;
-  userId: string;
-  userEmail: string;
-  role: string;
-  opportunityId?: string;
-  domains?: string[];
-  confirmedCredits?: number;
-};
+import {
+  autumnWebhookPayloadSchema,
+  callWorker,
+  digestPageResponseSchema,
+  dueItemsResponseSchema,
+  githubWebhookPayloadSchema,
+  isFatalClientError,
+  itemSchema,
+  onDemandPayloadSchema,
+  parsePayloadOrAbort,
+  readJsonSafe,
+  workerTimeoutMs,
+  type AutumnWebhookPayload,
+  type GithubWebhookPayload,
+  type OnDemandPayload,
+  type RunPayload,
+} from "./growthSchemas";
 
 const BATCH_TRIGGER_CHUNK_SIZE = 100;
-
-/** Signs `{timestamp}.{body}` with GROWTH_JOBS_SECRET and posts it. */
-async function callWorker(
-  path: string,
-  body: object,
-  timeoutMs = 110_000,
-): Promise<Response> {
-  const timestamp = String(Math.floor(Date.now() / 1000));
-  const raw = JSON.stringify(body);
-  const signature = createHmac("sha256", process.env.GROWTH_JOBS_SECRET ?? "")
-    .update(`${timestamp}.${raw}`)
-    .digest("hex");
-  return fetch(`${process.env.RELAY_INTERNAL_URL}${path}`, {
-    method: "POST",
-    headers: {
-      "content-type": "application/json",
-      "x-relay-timestamp": timestamp,
-      "x-relay-signature": signature,
-    },
-    body: raw,
-    signal: AbortSignal.timeout(timeoutMs),
-  });
-}
-
-function workerTimeoutMs(maxDurationSeconds: number): number {
-  return Math.max(30, Math.min(maxDurationSeconds - 10, 290)) * 1000;
-}
-
-function isFatalClientError(status: number): boolean {
-  return status >= 400 && status < 500 && status !== 408 && status !== 429;
-}
+const MAX_DIGEST_PAGES = 20;
 
 const BACKOFF = {
   minTimeoutInMs: 10_000,
@@ -117,17 +66,18 @@ function growthTask(
     queue: taskQueue,
     retry: { maxAttempts, ...BACKOFF },
     run: async (payload: RunPayload, { ctx }) => {
+      const valid = parsePayloadOrAbort(itemSchema, payload, id);
       const response = await callWorker(
         "/api/internal/growth/run",
         {
-          ...payload,
+          ...valid,
           triggerRunId: ctx.run.id,
           attempt: ctx.attempt.number,
           maxAttempts,
         },
         workerTimeoutMs(maxDuration),
       );
-      const result: unknown = await response.json().catch(() => null);
+      const result = await readJsonSafe(response);
       if (isFatalClientError(response.status)) {
         throw new AbortTaskRunError(JSON.stringify(result));
       }
@@ -198,25 +148,36 @@ export const weeklyCycle = task({
   queue: relayDbHeavyQueue,
   retry: { maxAttempts: 3, ...BACKOFF },
   run: async (payload: RunPayload, { ctx }) => {
-    await opportunityRefresh
-      .triggerAndWait(
+    const valid = parsePayloadOrAbort(itemSchema, payload, "weekly-cycle");
+    try {
+      await opportunityRefresh.triggerAndWait(
         {
           kind: "opportunity_refresh",
-          projectId: payload.projectId,
+          projectId: valid.projectId,
           scheduleId: null,
-          windowKey: payload.windowKey,
+          windowKey: valid.windowKey,
         },
         {
-          concurrencyKey: payload.projectId,
-          idempotencyKey: `opportunity_refresh:${payload.projectId}:${payload.windowKey}`,
+          concurrencyKey: valid.projectId,
+          idempotencyKey: `opportunity_refresh:${valid.projectId}:${valid.windowKey}`,
           idempotencyKeyTTL: "7d",
         },
-      )
-      .catch(() => null);
+      );
+    } catch (error) {
+      console.warn(
+        JSON.stringify({
+          level: "warn",
+          event: "trigger.weekly_cycle.opportunity_refresh_failed",
+          projectId: valid.projectId,
+          windowKey: valid.windowKey,
+          errorName: error instanceof Error ? error.name : typeof error,
+        }),
+      );
+    }
     const response = await callWorker(
       "/api/internal/growth/run",
       {
-        ...payload,
+        ...valid,
         skipOpportunityRefresh: true,
         triggerRunId: ctx.run.id,
         attempt: ctx.attempt.number,
@@ -224,7 +185,7 @@ export const weeklyCycle = task({
       },
       workerTimeoutMs(300),
     );
-    const result: unknown = await response.json().catch(() => null);
+    const result = await readJsonSafe(response);
     if (isFatalClientError(response.status)) {
       throw new AbortTaskRunError(JSON.stringify(result));
     }
@@ -261,8 +222,15 @@ export const growthDispatch = schedules.task({
       workerTimeoutMs(120),
     );
     if (!response.ok) throw new Error(`Relay answered ${response.status}.`);
-    const { items } = await response.json<{ items: Item[] }>();
-    const runs = items.flatMap((item) => {
+    const parsed = dueItemsResponseSchema.safeParse(
+      await readJsonSafe(response),
+    );
+    if (!parsed.success) {
+      throw new Error(
+        `Invalid /api/internal/growth/due response: ${parsed.error.message}`,
+      );
+    }
+    const runs = parsed.data.items.flatMap((item) => {
       const id = TASK_IDS[item.kind];
       return id
         ? [
@@ -296,7 +264,8 @@ export const emailDigest = schedules.task({
   run: async () => {
     let totalSent = 0;
     let afterId: string | undefined;
-    for (let page = 0; page < 20; page++) {
+    let truncated = false;
+    for (let page = 0; page < MAX_DIGEST_PAGES; page++) {
       const response = await callWorker(
         "/api/internal/growth/digests",
         { afterId },
@@ -306,16 +275,31 @@ export const emailDigest = schedules.task({
         throw new AbortTaskRunError(`Relay answered ${response.status}.`);
       }
       if (!response.ok) throw new Error(`Relay answered ${response.status}.`);
-      const data = await response.json<{
-        sent: number;
-        hasMore: boolean;
-        nextCursor?: string | null;
-      }>();
-      totalSent += data.sent;
-      if (!data.hasMore || !data.nextCursor) break;
-      afterId = data.nextCursor;
+      const parsed = digestPageResponseSchema.safeParse(
+        await readJsonSafe(response),
+      );
+      if (!parsed.success) {
+        throw new Error(
+          `Invalid /api/internal/growth/digests response: ${parsed.error.message}`,
+        );
+      }
+      totalSent += parsed.data.sent;
+      if (!parsed.data.hasMore || !parsed.data.nextCursor) break;
+      afterId = parsed.data.nextCursor;
+      if (page === MAX_DIGEST_PAGES - 1) {
+        truncated = true;
+        console.warn(
+          JSON.stringify({
+            level: "warn",
+            event: "trigger.email_digest.page_cap_reached",
+            maxPages: MAX_DIGEST_PAGES,
+            totalSent,
+            nextCursor: afterId,
+          }),
+        );
+      }
     }
-    return { sent: totalSent };
+    return { sent: totalSent, truncated };
   },
 });
 
@@ -333,7 +317,7 @@ export const spendReconcile = schedules.task({
       workerTimeoutMs(120),
     );
     if (!response.ok) throw new Error(`Relay answered ${response.status}.`);
-    return response.json();
+    return readJsonSafe(response);
   },
 });
 
@@ -351,7 +335,7 @@ export const growthRetention = schedules.task({
       workerTimeoutMs(120),
     );
     if (!response.ok) throw new Error(`Relay answered ${response.status}.`);
-    return response.json();
+    return readJsonSafe(response);
   },
 });
 
@@ -362,12 +346,17 @@ export const githubAppWebhook = task({
   queue: providerGithubQueue,
   retry: { maxAttempts: 3, ...BACKOFF },
   run: async (payload: GithubWebhookPayload) => {
+    const valid = parsePayloadOrAbort(
+      githubWebhookPayloadSchema,
+      payload,
+      "github-app-webhook",
+    );
     const response = await callWorker(
       "/api/internal/webhooks/github-app",
-      payload,
+      valid,
       workerTimeoutMs(120),
     );
-    const result: unknown = await response.json().catch(() => null);
+    const result = await readJsonSafe(response);
     if (isFatalClientError(response.status)) {
       throw new AbortTaskRunError(JSON.stringify(result));
     }
@@ -383,12 +372,17 @@ export const autumnWebhook = task({
   queue: relayDbHeavyQueue,
   retry: { maxAttempts: 3, ...BACKOFF },
   run: async (payload: AutumnWebhookPayload) => {
+    const valid = parsePayloadOrAbort(
+      autumnWebhookPayloadSchema,
+      payload,
+      "autumn-webhook",
+    );
     const response = await callWorker(
       "/api/internal/webhooks/autumn",
-      payload,
+      valid,
       workerTimeoutMs(60),
     );
-    const result: unknown = await response.json().catch(() => null);
+    const result = await readJsonSafe(response);
     if (isFatalClientError(response.status)) {
       throw new AbortTaskRunError(JSON.stringify(result));
     }
@@ -404,14 +398,19 @@ export const ondemandProjectJob = task({
   queue: relayDbHeavyQueue,
   retry: { maxAttempts: 2, ...BACKOFF },
   run: async (payload: OnDemandPayload) => {
+    const valid = parsePayloadOrAbort(
+      onDemandPayloadSchema,
+      payload,
+      "ondemand-project-job",
+    );
     metadata.set("stage", "running");
-    metadata.set("kind", payload.kind);
+    metadata.set("kind", valid.kind);
     const response = await callWorker(
       "/api/internal/growth/ondemand",
-      payload,
+      valid,
       workerTimeoutMs(300),
     );
-    const result: unknown = await response.json().catch(() => null);
+    const result = await readJsonSafe(response);
     if (isFatalClientError(response.status)) {
       metadata.set("stage", "failed");
       throw new AbortTaskRunError(JSON.stringify(result));

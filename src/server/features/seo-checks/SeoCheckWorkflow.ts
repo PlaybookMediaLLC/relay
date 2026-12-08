@@ -5,6 +5,10 @@ import {
 } from "cloudflare:workers";
 import { pgStep } from "@/server/workflows/pgStep";
 import { yieldingStep } from "@/server/workflows/yieldingStep";
+import { AppError } from "@/server/lib/errors";
+import { withWorkflowErrorBoundary } from "@/server/lib/errorBoundary";
+import { logBackgroundError } from "@/server/lib/logger";
+import { seoCheckPayloadSchema } from "@/server/workflows/payloadSchemas";
 import { reportCheckRun } from "./githubAppMode";
 import { MAX_ACCESSIBILITY_PAGES } from "./accessibilityPack";
 import { MAX_RENDERED_PAGES } from "./seoCheckRender";
@@ -33,33 +37,56 @@ export class SeoCheckWorkflow extends WorkflowEntrypoint<
 > {
   async run(event: WorkflowEvent<{ runId: string }>, engineStep: WorkflowStep) {
     const step = yieldingStep(engineStep);
-    const { runId } = event.payload;
-    try {
-      const plan = await pgStep(step, "plan", STEP, () => planCheck(runId));
-      const batches: BatchResult[] = [];
-      let links = LINK_BUDGET;
-      let renders = MAX_RENDERED_PAGES;
-      let assets = ASSET_BUDGET;
-      let accessibility = MAX_ACCESSIBILITY_PAGES;
-      for (let index = 0; index < plan.urls.length; index += BATCH_SIZE) {
-        const budget = { links, renders, assets, accessibility };
-        const result = await pgStep(step, `check-${index}`, STEP, () =>
-          checkBatch(plan, plan.urls.slice(index, index + BATCH_SIZE), budget),
-        );
-        links -= result.linksChecked;
-        renders -= result.pagesRendered;
-        assets -= result.assetsChecked ?? 0;
-        accessibility -= result.accessibilityChecked ?? 0;
-        batches.push(result);
-      }
-      await pgStep(step, "finish", STEP, () => finishCheck(plan, batches));
-    } catch (error) {
-      await pgStep(step, "fail", STEP, () => failCheck(runId, error));
+    const parsed = seoCheckPayloadSchema.safeParse(event.payload);
+    if (!parsed.success) {
+      throw new AppError(
+        "VALIDATION_ERROR",
+        "Invalid SeoCheckWorkflow payload",
+      );
     }
-    // RFC-0010 5.12: an App run reports back as a Check Run. A failed report
-    // leaves the stored run as it is.
-    await pgStep(step, "report", STEP, () => reportCheckRun(runId)).catch(
-      () => undefined,
+    const { runId } = parsed.data;
+    await withWorkflowErrorBoundary(
+      "SeoCheckWorkflow",
+      event.instanceId,
+      async () => {
+        try {
+          const plan = await pgStep(step, "plan", STEP, () => planCheck(runId));
+          const batches: BatchResult[] = [];
+          let links = LINK_BUDGET;
+          let renders = MAX_RENDERED_PAGES;
+          let assets = ASSET_BUDGET;
+          let accessibility = MAX_ACCESSIBILITY_PAGES;
+          for (let index = 0; index < plan.urls.length; index += BATCH_SIZE) {
+            const budget = { links, renders, assets, accessibility };
+            const result = await pgStep(step, `check-${index}`, STEP, () =>
+              checkBatch(
+                plan,
+                plan.urls.slice(index, index + BATCH_SIZE),
+                budget,
+              ),
+            );
+            links -= result.linksChecked;
+            renders -= result.pagesRendered;
+            assets -= result.assetsChecked ?? 0;
+            accessibility -= result.accessibilityChecked ?? 0;
+            batches.push(result);
+          }
+          await pgStep(step, "finish", STEP, () => finishCheck(plan, batches));
+        } catch (error) {
+          await pgStep(step, "fail", STEP, () => failCheck(runId, error));
+          throw error;
+        } finally {
+          // RFC-0010 5.12: an App run reports back as a Check Run. A failed report
+          // leaves the stored run as it is, but logs telemetry instead of swallowing silently.
+          await pgStep(step, "report", STEP, () => reportCheckRun(runId)).catch(
+            (reportError) =>
+              logBackgroundError("seo_check.report_failed", reportError, {
+                workflow: "SeoCheckWorkflow",
+                instanceId: event.instanceId,
+              }),
+          );
+        }
+      },
     );
   }
 }

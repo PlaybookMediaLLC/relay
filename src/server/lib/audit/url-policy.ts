@@ -1,3 +1,4 @@
+import { z } from "zod";
 import { AppError } from "@/server/lib/errors";
 import { publicFetch } from "@/server/lib/public-fetch";
 import type { CrawlerAccess } from "@/shared/crawler-access";
@@ -142,15 +143,17 @@ function isBlockedHost(hostname: string): boolean {
   return false;
 }
 
-type DnsJsonAnswer = {
-  type?: number;
-  data?: string;
-};
-
-type DnsJsonResponse = {
-  Status?: number;
-  Answer?: DnsJsonAnswer[];
-};
+const dnsJsonResponseSchema = z.object({
+  Status: z.number().optional(),
+  Answer: z
+    .array(
+      z.object({
+        type: z.number().optional(),
+        data: z.string().optional(),
+      }),
+    )
+    .optional(),
+});
 
 async function resolveAddressRecords(
   hostname: string,
@@ -166,14 +169,21 @@ async function resolveAddressRecords(
 
   if (!response.ok) throw new AppError("CRAWL_TARGET_BLOCKED");
 
-  const body: DnsJsonResponse = await response.json();
-  if (body.Status !== 0) throw new AppError("CRAWL_TARGET_BLOCKED");
-  if (body.Answer === undefined) return [];
-  if (!Array.isArray(body.Answer)) throw new AppError("CRAWL_TARGET_BLOCKED");
+  let decoded: unknown;
+  try {
+    decoded = JSON.parse(await response.text());
+  } catch {
+    throw new AppError("CRAWL_TARGET_BLOCKED");
+  }
+  const parsed = dnsJsonResponseSchema.safeParse(decoded);
+  if (!parsed.success || parsed.data.Status !== 0) {
+    throw new AppError("CRAWL_TARGET_BLOCKED");
+  }
+  if (parsed.data.Answer === undefined) return [];
 
   const expectedType = type === "A" ? 1 : 28;
-  return body.Answer.filter(
-    (answer): answer is Required<Pick<DnsJsonAnswer, "data" | "type">> =>
+  return parsed.data.Answer.filter(
+    (answer): answer is { type: number; data: string } =>
       answer.type === expectedType && typeof answer.data === "string",
   ).map((answer) => normalizeHost(answer.data));
 }

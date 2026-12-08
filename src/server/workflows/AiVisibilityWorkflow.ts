@@ -26,7 +26,9 @@ import { runAiResearchSetup } from "@/server/features/ai-visibility/services/aiR
 import type { BillingCustomerContext } from "@/server/billing/subscription";
 import { AI_TRACKING_HOLD_TTL_MS } from "@/server/lib/dataforseo";
 import { buildDataforseoPingbackUrl } from "@/server/lib/dataforseo/pingback"; // playbook-seam
-import { describeError } from "@/server/lib/errors";
+import { AppError, describeError } from "@/server/lib/errors";
+import { withWorkflowErrorBoundary } from "@/server/lib/errorBoundary"; // playbook-seam
+import { aiVisibilityPayloadSchema } from "@/server/workflows/payloadSchemas"; // playbook-seam
 
 // One binding serves answer collection runs and the one-time research setup,
 // so setup needs no new workflow infrastructure.
@@ -92,7 +94,28 @@ export class AiVisibilityWorkflow extends WorkflowEntrypoint<
     event: WorkflowEvent<AiVisibilityPayload>,
     engineStep: WorkflowStep,
   ) {
-    const step = yieldingStep(engineStep);
+    const parsed = aiVisibilityPayloadSchema.safeParse(event.payload);
+    if (!parsed.success) {
+      throw new AppError(
+        "VALIDATION_ERROR",
+        "Invalid AiVisibilityWorkflow payload",
+      );
+    }
+    return withWorkflowErrorBoundary(
+      "AiVisibilityWorkflow",
+      event.instanceId,
+      () => this.runValidated(event, yieldingStep(engineStep)),
+      {
+        organizationId: event.payload.customer.organizationId,
+        projectId: event.payload.customer.projectId,
+      },
+    );
+  }
+
+  private async runValidated(
+    event: WorkflowEvent<AiVisibilityPayload>,
+    step: WorkflowStep,
+  ) {
     const { payload } = event;
     if ("setupProjectId" in payload)
       // No retries: each attempt is a paid model call. The user can retry.
