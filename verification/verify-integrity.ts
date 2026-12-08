@@ -13,6 +13,10 @@ import {
   verifyOxlintErrorRules,
   verifyProductionSuppressions,
 } from "./lib/integrity-checks";
+import {
+  verifyNoExpiredWorkspaceExclusions,
+  verifyPinnedWorkflowActions,
+} from "./lib/supply-chain-hygiene";
 import { loadRegistries } from "./validate-registry";
 
 /**
@@ -324,6 +328,8 @@ export function verifyIntegrity(rootDir: string): IntegrityResult {
       baseline.requiredCodeownersPaths,
       baseline.minMutationScorePercent,
     ),
+    ...verifyPinnedWorkflowActions(rootDir),
+    ...verifyNoExpiredWorkspaceExclusions(rootDir),
   );
 
   return {

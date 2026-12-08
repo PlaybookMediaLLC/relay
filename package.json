@@ -77,6 +77,7 @@
     "verify:formal": "tsx verification/check-spec-conformance.ts",
     "verify:tlc": "TLC_REQUIRED=1 tsx verification/formal/run-tlc.ts",
     "verify:smt": "python3 verification/smt/verify_invariants.py",
+    "verify:evals": "tsx verification/evals/engineering/run-evals.ts",
     "verify:migrations": "tsx verification/check-migrations.ts",
     "verify:integrity": "tsx verification/verify-integrity.ts",
     "verify:impact": "tsx verification/impact-analysis.ts",
