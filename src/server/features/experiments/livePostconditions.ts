@@ -32,7 +32,8 @@ export function verifyLivePostconditions(
   if (proposal.changeKind !== "metadata" || proposal.robotsAfter !== null)
     return {
       status: "unsupported",
-      message: "This edit type needs a separate live postcondition check. Confirm production deployment manually.",
+      message:
+        "This edit type needs a separate live postcondition check. Confirm production deployment manually.",
     };
   const descriptionChanged =
     proposal.descriptionBefore !== proposal.descriptionAfter;
@@ -41,7 +42,8 @@ export function verifyLivePostconditions(
   if (!descriptionChanged && !titleChanged && !canonicalChanged)
     return {
       status: "unsupported",
-      message: "There is no supported metadata postcondition to verify. Confirm production deployment manually.",
+      message:
+        "There is no supported metadata postcondition to verify. Confirm production deployment manually.",
     };
   if (live === null)
     return {
@@ -69,10 +71,12 @@ export function verifyLivePostconditions(
   if (!titleMatches || !descriptionMatches || !canonicalMatches)
     return {
       status: "mismatch",
-      message: "The live page does not show all approved metadata postconditions yet.",
+      message:
+        "The live page does not show all approved metadata postconditions yet.",
     };
   return {
     status: "matched",
-    message: "The live page matches the approved metadata postconditions. This does not prove which commit is running.",
+    message:
+      "The live page matches the approved metadata postconditions. This does not prove which commit is running.",
   };
 }
