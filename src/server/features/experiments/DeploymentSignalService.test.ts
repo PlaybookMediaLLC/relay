@@ -69,6 +69,9 @@ beforeEach(() => {
         descriptionBefore: "Old",
         descriptionAfter: "Choose a plan today.",
         titleAfter: null,
+        canonicalAfter: null,
+        robotsAfter: null,
+        changeKind: "metadata",
       },
     },
   });
@@ -85,6 +88,8 @@ beforeEach(() => {
   mocks.live.mockResolvedValue({
     title: "Pricing",
     description: "Choose a plan today.",
+    canonical: null,
+    canonicalCount: 0,
   });
   mocks.recordSignal.mockResolvedValue(undefined);
   mocks.pull.mockResolvedValue(experiment);
@@ -136,7 +141,87 @@ describe("DeploymentSignalService.refresh", () => {
     mocks.live.mockResolvedValue({ title: "Pricing", description: "Old" });
     const result = await DeploymentSignalService.refresh(context, input);
     expect(recorded()).toEqual(["github_deployment"]);
-    expect(result.message).toContain("does not show the approved text yet");
+    expect(result.message).toContain("does not show all approved metadata postconditions yet");
+  });
+
+  it("verifies an approved canonical-only edit against one matching live link", async () => {
+    mocks.get.mockResolvedValue({
+      experiment,
+      publishing: {
+        connection: { repositoryId: "repo-1" },
+        proposal: {
+          descriptionBefore: "Same",
+          descriptionAfter: "Same",
+          titleAfter: null,
+          canonicalAfter: "/pricing",
+          robotsAfter: null,
+          changeKind: "metadata",
+        },
+      },
+    });
+    mocks.live.mockResolvedValue({
+      title: "Pricing",
+      description: "Same",
+      canonical: "https://example.com/pricing",
+      canonicalCount: 1,
+    });
+    await DeploymentSignalService.refresh(context, input);
+    expect(recorded()).toEqual(["github_deployment", "live_content_match"]);
+  });
+
+  it("refuses an ambiguous canonical even when the live page can be read", async () => {
+    mocks.get.mockResolvedValue({
+      experiment,
+      publishing: {
+        connection: { repositoryId: "repo-1" },
+        proposal: {
+          descriptionBefore: "Same",
+          descriptionAfter: "Same",
+          titleAfter: null,
+          canonicalAfter: "/pricing",
+          robotsAfter: null,
+          changeKind: "metadata",
+        },
+      },
+    });
+    mocks.live.mockResolvedValue({
+      title: "Pricing",
+      description: "Same",
+      canonical: null,
+      canonicalCount: 2,
+    });
+    const result = await DeploymentSignalService.refresh(context, input);
+    expect(recorded()).toEqual(["github_deployment"]);
+    expect(result.message).toContain("does not show all approved");
+  });
+
+  it("does not verify robots, copy or attribute changes via unrelated HTML", async () => {
+    mocks.live.mockClear();
+    for (const [kind, robots] of [
+      ["metadata", "noindex, nofollow"],
+      ["copy_text", null],
+      ["jsx_attribute", null],
+    ] as const) {
+      mocks.get.mockResolvedValue({
+        experiment,
+        publishing: {
+          connection: { repositoryId: "repo-1" },
+          proposal: {
+            descriptionBefore: "Same",
+            descriptionAfter: "Same",
+            titleAfter: null,
+            canonicalAfter: null,
+            robotsAfter: robots,
+            changeKind: kind,
+          },
+        },
+      });
+      mocks.recordSignal.mockClear();
+      const result = await DeploymentSignalService.refresh(context, input);
+      expect(result.message).toContain("Confirm production deployment manually");
+      expect(recorded()).toEqual(["github_deployment"]);
+    }
+    expect(mocks.live).not.toHaveBeenCalled();
   });
 
   it("records no live signal for a change without a title or description", async () => {
@@ -148,6 +233,9 @@ describe("DeploymentSignalService.refresh", () => {
           descriptionBefore: "",
           descriptionAfter: "",
           titleAfter: null,
+          canonicalAfter: null,
+          robotsAfter: null,
+          changeKind: "metadata",
         },
       },
     });
