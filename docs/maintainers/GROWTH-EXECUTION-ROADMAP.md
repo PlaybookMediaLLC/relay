@@ -1,5 +1,7 @@
 # Relay growth execution roadmap — founder-focused direction
 
+**Cross-cutting implementation and verification:** [Acquisition evidence, diagnosis, verified execution and learning](ACQUISITION-EVIDENCE-INTEGRATION.md) maps all nine identified gaps to the existing milestones and acceptance gates. This is a source/roadmap integration, not a replacement for M13's first real-site proof.
+
 **Strategy authority:** [vision.md](../../vision.md), updated November 7, 2026.  
 **Audience:** independent founders of software businesses with source-controlled acquisition websites.  
 **Execution evidence:** [existing RFC inventory and IRFC traceability](RFC-MILESTONE-TRACEABILITY.md).  
