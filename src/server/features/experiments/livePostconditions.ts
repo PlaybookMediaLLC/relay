@@ -50,15 +50,15 @@ export function verifyLivePostconditions(
     };
 
   const titleMatches =
-    !titleChanged ||
-    (live.title?.includes(normalize(proposal.titleAfter!)) ?? false);
+    proposal.titleAfter === null ||
+    (live.title?.includes(normalize(proposal.titleAfter)) ?? false);
   const descriptionMatches =
     !descriptionChanged ||
     live.description === normalize(proposal.descriptionAfter);
   let canonicalMatches = !canonicalChanged;
-  if (canonicalChanged && live.canonicalCount === 1 && live.canonical) {
+  if (proposal.canonicalAfter !== null && live.canonicalCount === 1 && live.canonical) {
     try {
-      const expected = new URL(proposal.canonicalAfter!, targetUrl);
+      const expected = new URL(proposal.canonicalAfter, targetUrl);
       const actual = new URL(live.canonical, targetUrl);
       canonicalMatches =
         expected.protocol === "https:" && actual.href === expected.href;
