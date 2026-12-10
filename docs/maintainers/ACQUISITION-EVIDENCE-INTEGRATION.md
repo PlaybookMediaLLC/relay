@@ -14,17 +14,77 @@ This plan reuses existing repository capabilities and issues. It does not create
 
 ## Nine gaps, implementation ownership and acceptance
 
-| Gap | Reusable implementation | Existing issue / primary owner | Necessary remaining acceptance |
-| --- | --- | --- | --- |
-| Commercially important intervention ranking | `src/server/features/opportunities/services/detectors/scoreCandidate.ts`, first-touch revenue score and GSC/GA4 signals | M1 [#226](https://github.com/PlaybookMediaLLC/relay/issues/226), conversion scope [#273](https://github.com/PlaybookMediaLLC/relay/issues/273), calibration [#327](https://github.com/PlaybookMediaLLC/relay/issues/327) | Introduce explicit buyer intent and qualified behavior, display value evidence and missingness, compare priority against founder-reviewed commercial relevance. Never call the current score predicted ROI. |
-| Validate ranking against real results | Opportunity, experiment and revenue histories | Page memory [#272](https://github.com/PlaybookMediaLLC/relay/issues/272), outcome ledger [#274](https://github.com/PlaybookMediaLLC/relay/issues/274), calibration [#327](https://github.com/PlaybookMediaLLC/relay/issues/327) | Frozen input snapshot at decision time, versioned ranking, site/time-separated holdout, mature outcomes, calibrated confidence and a no-promotion outcome for failed experiments. |
-| Distinguish demand, seasonality, regressions and external changes | `src/server/features/growth/trafficDrop.ts`, `opportunityInvestigation.ts` | Protect incident work [#233](https://github.com/PlaybookMediaLLC/relay/issues/233); traffic diagnosis [#328](https://github.com/PlaybookMediaLLC/relay/issues/328) | Compare same-page and control-page time series, year-over-year demand, affected query mix, indexing, deployments and search-update timelines. Classify *suspected* causes with supporting and conflicting evidence. Abstain for inadequate coverage. |
-| Release history and source-to-page attribution | GitHub publisher, `DeploymentSignalService.ts`, deployment records | M13 [#266](https://github.com/PlaybookMediaLLC/relay/issues/266), source mapping [#235](https://github.com/PlaybookMediaLLC/relay/issues/235), provenance [#329](https://github.com/PlaybookMediaLLC/relay/issues/329) | Immutable site/commit/deploy facts, known-good baseline, source map with explicit unsupported routes, compare relevant release changes against live postconditions, never equate temporal proximity with proof. |
-| Broader safe edit coverage and verified production | `src/server/features/publishing/`, experiment deployment signals, `liveMetadata.ts` | M13 [#266](https://github.com/PlaybookMediaLLC/relay/issues/266), safe fixes [#227](https://github.com/PlaybookMediaLLC/relay/issues/227), Protect resolution [#237](https://github.com/PlaybookMediaLLC/relay/issues/237) | Each edit type has a versioned target resolver, exact approved diff, application safety checks, immutable verification plan, live postcondition and negative fixtures. Unsupported edits fail closed and become tickets, not guessed writes. |
-| One intervention and outcome history | Opportunity, approval, publishing and experiment repositories | Page memory [#272](https://github.com/PlaybookMediaLLC/relay/issues/272), acquisition ledger [#274](https://github.com/PlaybookMediaLLC/relay/issues/274) | One durable cross-table intervention identity and event lineage from evidence revision through approver/PR/SHA/deploy/postcondition to later GSC/GA4/Stripe observations. Missing or inconclusive must remain visible. |
-| Qualified conversions and uncertainty | `src/server/features/revenue/`, GA4, Stripe attribution | Conversion definitions [#273](https://github.com/PlaybookMediaLLC/relay/issues/273), ledger [#274](https://github.com/PlaybookMediaLLC/relay/issues/274) | Product-specific signup/trial/activation/payment semantics, consent, source coverage, deduplication, event-lag and join reliability; distinguish measured zero from unknown. No cross-customer PII graph. |
-| Reproducible, buyer-relevant AI visibility | `src/server/features/ai-visibility/services/aiVisibilityTrend.ts`, collection/evidence services | AI-search experiment [#268](https://github.com/PlaybookMediaLLC/relay/issues/268), sampling [#330](https://github.com/PlaybookMediaLLC/relay/issues/330) | Version prompt/engine/model/market/brand cohorts, preserve answer/citation evidence, repeat measurements with controlled prompt panels, distinguish failed/no-answer/no-mention/mention/citation/recommendation and report sample uncertainty. |
-| Live baselines, confirmed incidents and proven repairs | `src/server/features/protection/`, reviewer/alerts, publishing | Baselines [#234](https://github.com/PlaybookMediaLLC/relay/issues/234) → incidents [#233](https://github.com/PlaybookMediaLLC/relay/issues/233) → source mapping [#235](https://github.com/PlaybookMediaLLC/relay/issues/235) → verified repair [#237](https://github.com/PlaybookMediaLLC/relay/issues/237) | Owner-accepted baselines, two-observation confirmation, incident fingerprint dedupe, fail-safe repair PR, original-rule recheck on production, proof of customer-owned vs Relay-originated correction and measured false alerts. |
+### 1. Commercially important intervention ranking
+
+**Existing:** `src/server/features/opportunities/services/detectors/scoreCandidate.ts`, first-touch revenue score and GSC/GA4 signals
+
+**Tracking:** M1 [#226](https://github.com/PlaybookMediaLLC/relay/issues/226), conversion scope [#273](https://github.com/PlaybookMediaLLC/relay/issues/273), calibration [#327](https://github.com/PlaybookMediaLLC/relay/issues/327)
+
+**Acceptance:** Introduce explicit buyer intent and qualified behavior, display value evidence and missingness, compare priority against founder-reviewed commercial relevance. Never call the current score predicted ROI.
+
+### 2. Validate ranking against real results
+
+**Existing:** Opportunity, experiment and revenue histories
+
+**Tracking:** Page memory [#272](https://github.com/PlaybookMediaLLC/relay/issues/272), outcome ledger [#274](https://github.com/PlaybookMediaLLC/relay/issues/274), calibration [#327](https://github.com/PlaybookMediaLLC/relay/issues/327)
+
+**Acceptance:** Frozen input snapshot at decision time, versioned ranking, site/time-separated holdout, mature outcomes, calibrated confidence and a no-promotion outcome for failed experiments.
+
+### 3. Distinguish demand, seasonality, regressions and external changes
+
+**Existing:** `src/server/features/growth/trafficDrop.ts`, `opportunityInvestigation.ts`
+
+**Tracking:** Protect incident work [#233](https://github.com/PlaybookMediaLLC/relay/issues/233); traffic diagnosis [#328](https://github.com/PlaybookMediaLLC/relay/issues/328)
+
+**Acceptance:** Compare same-page and control-page time series, year-over-year demand, affected query mix, indexing, deployments and search-update timelines. Classify *suspected* causes with supporting and conflicting evidence. Abstain for inadequate coverage.
+
+### 4. Release history and source-to-page attribution
+
+**Existing:** GitHub publisher, `DeploymentSignalService.ts`, deployment records
+
+**Tracking:** M13 [#266](https://github.com/PlaybookMediaLLC/relay/issues/266), source mapping [#235](https://github.com/PlaybookMediaLLC/relay/issues/235), provenance [#329](https://github.com/PlaybookMediaLLC/relay/issues/329)
+
+**Acceptance:** Immutable site/commit/deploy facts, known-good baseline, source map with explicit unsupported routes, compare relevant release changes against live postconditions, never equate temporal proximity with proof.
+
+### 5. Broader safe edit coverage and verified production
+
+**Existing:** `src/server/features/publishing/`, experiment deployment signals, `liveMetadata.ts`
+
+**Tracking:** M13 [#266](https://github.com/PlaybookMediaLLC/relay/issues/266), safe fixes [#227](https://github.com/PlaybookMediaLLC/relay/issues/227), Protect resolution [#237](https://github.com/PlaybookMediaLLC/relay/issues/237)
+
+**Acceptance:** Each edit type has a versioned target resolver, exact approved diff, application safety checks, immutable verification plan, live postcondition and negative fixtures. Unsupported edits fail closed and become tickets, not guessed writes.
+
+### 6. One intervention and outcome history
+
+**Existing:** Opportunity, approval, publishing and experiment repositories
+
+**Tracking:** Page memory [#272](https://github.com/PlaybookMediaLLC/relay/issues/272), acquisition ledger [#274](https://github.com/PlaybookMediaLLC/relay/issues/274)
+
+**Acceptance:** One durable cross-table intervention identity and event lineage from evidence revision through approver/PR/SHA/deploy/postcondition to later GSC/GA4/Stripe observations. Missing or inconclusive must remain visible.
+
+### 7. Qualified conversions and uncertainty
+
+**Existing:** `src/server/features/revenue/`, GA4, Stripe attribution
+
+**Tracking:** Conversion definitions [#273](https://github.com/PlaybookMediaLLC/relay/issues/273), ledger [#274](https://github.com/PlaybookMediaLLC/relay/issues/274)
+
+**Acceptance:** Product-specific signup/trial/activation/payment semantics, consent, source coverage, deduplication, event-lag and join reliability; distinguish measured zero from unknown. No cross-customer PII graph.
+
+### 8. Reproducible, buyer-relevant AI visibility
+
+**Existing:** `src/server/features/ai-visibility/services/aiVisibilityTrend.ts`, collection/evidence services
+
+**Tracking:** AI-search experiment [#268](https://github.com/PlaybookMediaLLC/relay/issues/268), sampling [#330](https://github.com/PlaybookMediaLLC/relay/issues/330)
+
+**Acceptance:** Version prompt/engine/model/market/brand cohorts, preserve answer/citation evidence, repeat measurements with controlled prompt panels, distinguish failed/no-answer/no-mention/mention/citation/recommendation and report sample uncertainty.
+
+### 9. Live baselines, confirmed incidents and proven repairs
+
+**Existing:** `src/server/features/protection/`, reviewer/alerts, publishing
+
+**Tracking:** Baselines [#234](https://github.com/PlaybookMediaLLC/relay/issues/234) → incidents [#233](https://github.com/PlaybookMediaLLC/relay/issues/233) → source mapping [#235](https://github.com/PlaybookMediaLLC/relay/issues/235) → verified repair [#237](https://github.com/PlaybookMediaLLC/relay/issues/237)
+
+**Acceptance:** Owner-accepted baselines, two-observation confirmation, incident fingerprint dedupe, fail-safe repair PR, original-rule recheck on production, proof of customer-owned vs Relay-originated correction and measured false alerts.
 
 ## Shared evidence contract
 
