@@ -27,7 +27,17 @@ function decode(value: string) {
     .trim();
 }
 
-/** The rendered `<title>` and meta description, normalized for comparison. */
+/** Extract quoted or simple unquoted HTML attributes, independent of order. */
+function attribute(tag: string, name: string): string | null {
+  const pattern = new RegExp(
+    "\\s" + name + "\\s*=\\s*(?:\"([^\"]*)\"|'([^']*)'|([^\\s>]+))",
+    "i",
+  );
+  const match = pattern.exec(tag);
+  return match?.[1] ?? match?.[2] ?? match?.[3] ?? null;
+}
+
+/** Rendered title, description and canonical; duplicate canonicals are ambiguous. */
 export function parseLiveMetadata(html: string) {
   const title = /<title[^>]*>([\s\S]*?)<\/title>/i.exec(html)?.[1];
   let description: string | undefined;
@@ -37,9 +47,18 @@ export function parseLiveMetadata(html: string) {
     description = content?.[1] ?? content?.[2];
     break;
   }
+  const canonicalLinks = (html.match(/<link\b[^>]*>/gi) ?? []).filter(
+    (tag) =>
+      attribute(tag, "rel")?.toLowerCase().split(/\s+/).includes("canonical"),
+  );
+  const canonical =
+    canonicalLinks.length === 1 ? attribute(canonicalLinks[0], "href") : null;
   return {
     title: title === undefined ? null : decode(title),
     description: description === undefined ? null : decode(description),
+    canonical:
+      canonical === null || canonical.trim() === "" ? null : decode(canonical),
+    canonicalCount: canonicalLinks.length,
   };
 }
 
