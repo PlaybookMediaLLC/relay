@@ -141,7 +141,9 @@ describe("DeploymentSignalService.refresh", () => {
     mocks.live.mockResolvedValue({ title: "Pricing", description: "Old" });
     const result = await DeploymentSignalService.refresh(context, input);
     expect(recorded()).toEqual(["github_deployment"]);
-    expect(result.message).toContain("does not show all approved metadata postconditions yet");
+    expect(result.message).toContain(
+      "does not show all approved metadata postconditions yet",
+    );
   });
 
   it("verifies an approved canonical-only edit against one matching live link", async () => {
