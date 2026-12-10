@@ -52,9 +52,7 @@ export function parseLiveMetadata(html: string) {
       attribute(tag, "rel")?.toLowerCase().split(/\s+/).includes("canonical"),
   );
   const canonical =
-    canonicalLinks.length === 1
-      ? attribute(canonicalLinks[0], "href")
-      : null;
+    canonicalLinks.length === 1 ? attribute(canonicalLinks[0], "href") : null;
   return {
     title: title === undefined ? null : decode(title),
     description: description === undefined ? null : decode(description),
