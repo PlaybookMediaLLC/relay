@@ -15,27 +15,57 @@ const live = {
   canonical: "https://example.com/pricing",
   canonicalCount: 1,
 };
+const verify = (
+  change: Parameters<typeof verifyLivePostconditions>[0],
+  observed: Parameters<typeof verifyLivePostconditions>[1],
+) =>
+  verifyLivePostconditions(change, observed, "https://example.com/pricing")
+    .status;
 
 describe("verifyLivePostconditions", () => {
   it("verifies canonical-only metadata against a matching live canonical", () => {
-    expect(verifyLivePostconditions(proposal, live, "https://example.com/pricing").status).toBe("matched");
+    expect(verify(proposal, live)).toBe("matched");
   });
+
   it("rejects duplicate, absent and wrong canonical links", () => {
-    expect(verifyLivePostconditions(proposal, { ...live, canonicalCount: 2 }, "https://example.com/pricing").status).toBe("mismatch");
-    expect(verifyLivePostconditions(proposal, { ...live, canonical: null, canonicalCount: 0 }, "https://example.com/pricing").status).toBe("mismatch");
-    expect(verifyLivePostconditions(proposal, { ...live, canonical: "/wrong" }, "https://example.com/pricing").status).toBe("mismatch");
+    expect(verify(proposal, { ...live, canonicalCount: 2 })).toBe("mismatch");
+    expect(
+      verify(proposal, { ...live, canonical: null, canonicalCount: 0 }),
+    ).toBe("mismatch");
+    expect(verify(proposal, { ...live, canonical: "/wrong" })).toBe("mismatch");
   });
-  it("requires all supported changed fields, not just one", () => {
-    const text = { ...proposal, titleAfter: "Pricing", descriptionAfter: "Buy a plan" };
-    expect(verifyLivePostconditions(text, { ...live, title: "Pricing | Example", description: "Buy a plan" }, "https://example.com/pricing").status).toBe("matched");
-    expect(verifyLivePostconditions(text, { ...live, title: "Pricing | Example" }, "https://example.com/pricing").status).toBe("mismatch");
+
+  it("requires every supported changed field", () => {
+    const text = {
+      ...proposal,
+      titleAfter: "Pricing",
+      descriptionAfter: "Buy a plan",
+    };
+    expect(
+      verify(text, {
+        ...live,
+        title: "Pricing | Example",
+        description: "Buy a plan",
+      }),
+    ).toBe("matched");
+    expect(verify(text, { ...live, title: "Pricing | Example" })).toBe(
+      "mismatch",
+    );
   });
+
   it("fails closed for robots, copy and absent postconditions", () => {
-    expect(verifyLivePostconditions({ ...proposal, robotsAfter: "noindex, nofollow" }, live, "https://example.com/pricing").status).toBe("unsupported");
-    expect(verifyLivePostconditions({ ...proposal, changeKind: "copy_text" }, live, "https://example.com/pricing").status).toBe("unsupported");
-    expect(verifyLivePostconditions({ ...proposal, canonicalAfter: null }, live, "https://example.com/pricing").status).toBe("unsupported");
+    expect(
+      verify({ ...proposal, robotsAfter: "noindex, nofollow" }, live),
+    ).toBe("unsupported");
+    expect(verify({ ...proposal, changeKind: "copy_text" }, live)).toBe(
+      "unsupported",
+    );
+    expect(verify({ ...proposal, canonicalAfter: null }, live)).toBe(
+      "unsupported",
+    );
   });
+
   it("does not treat unavailable HTML as a verified result", () => {
-    expect(verifyLivePostconditions(proposal, null, "https://example.com/pricing").status).toBe("unavailable");
+    expect(verify(proposal, null)).toBe("unavailable");
   });
 });
