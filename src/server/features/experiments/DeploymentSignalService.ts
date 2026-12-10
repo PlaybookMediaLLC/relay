@@ -13,9 +13,8 @@ import {
   type ExperimentMutationResult,
 } from "@/types/schemas/experiments";
 import { fetchLiveMetadata } from "./liveMetadata";
+import { verifyLivePostconditions } from "./livePostconditions";
 import { ExperimentRepository } from "./repositories/ExperimentRepository";
-
-const normalize = (value: string) => value.replace(/\s+/g, " ").trim();
 
 // Checks two read-only signals after a merge: a successful GitHub deployment
 // of the merge commit to the production environment, and the approved text on
@@ -112,14 +111,15 @@ async function refresh(
       }
 
       const { proposal } = publishing;
-      const descriptionChanged =
-        proposal.descriptionAfter !== proposal.descriptionBefore;
-      // Only a title or description shows here. Without one, such as a page
-      // text, attribute or indexing change, any readable page would "match".
-      if (!descriptionChanged && proposal.titleAfter === null) {
-        messages.push(
-          "The live check compares the title and description only. Confirm this deployment yourself.",
-        );
+      // A readable page must not verify an unrelated change type. Check
+      // applicability before fetching, without promoting manual-only edits.
+      const applicability = verifyLivePostconditions(
+        proposal,
+        null,
+        experiment.targetUrl,
+      );
+      if (applicability.status === "unsupported") {
+        messages.push(applicability.message);
         return { ok: true, message: messages.join(" ") };
       }
       let live: Awaited<ReturnType<typeof fetchLiveMetadata>>;
@@ -128,30 +128,21 @@ async function refresh(
       } catch {
         live = null;
       }
-      // The rendered title includes the layout template, so it must contain
-      // the approved title rather than equal it.
-      const matches =
-        live !== null &&
-        (!descriptionChanged ||
-          live.description === normalize(proposal.descriptionAfter)) &&
-        (proposal.titleAfter === null ||
-          (live.title?.includes(normalize(proposal.titleAfter)) ?? false));
-      if (matches) {
+      const verification = verifyLivePostconditions(
+        proposal,
+        live,
+        experiment.targetUrl,
+      );
+      if (verification.status === "matched") {
         await record({
           kind: "live_content_match",
           effectiveAt: new Date().toISOString(),
           environment: null,
           externalId: "live",
-          detail:
-            "The live page shows the approved text. This proves the change is visible. It does not prove which commit runs.",
+          detail: verification.message,
         });
-        messages.push("The live page shows the approved text.");
-      } else
-        messages.push(
-          live
-            ? "The live page does not show the approved text yet."
-            : "Relay could not read the live page.",
-        );
+      }
+      messages.push(verification.message);
       return { ok: true, message: messages.join(" ") };
     },
   ).catch(() => ({
