@@ -1,6 +1,6 @@
 # Keep workerd's system CA trust without the full buildpack image's unused
 # compilers, image decoders, and database clients. Keep Node aligned with .nvmrc.
-FROM node:26.13.1-bookworm-slim
+FROM node:26.14.0-bookworm-slim
 
 RUN apt-get update \
   && DEBIAN_FRONTEND=noninteractive apt-get upgrade -y \
