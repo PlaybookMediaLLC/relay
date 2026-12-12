@@ -1,3 +1,5 @@
+import { SegmentedToggle } from "@/client/components/SegmentedToggle";
+import { extractAuditPathPrefix } from "@/shared/audit-scope";
 import { Link } from "@tanstack/react-router";
 import { WarningCircleIcon as AlertCircle } from "@phosphor-icons/react";
 import { Alert, AlertTitle } from "@/client/components/ui/alert";
@@ -32,7 +34,10 @@ import { PAID_MAX_AUDIT_PAGES } from "@/shared/audit-limits";
 import { renderingEstimateText } from "@/shared/audit-rendering";
 import { SUBSCRIBE_ROUTE } from "@/shared/billing";
 
-type Props = {
+type Props = Pick<
+  ReturnType<typeof useLaunchController>,
+  "setScope" | "syncScopeForUrl"
+> & {
   launchForm: ReturnType<typeof useLaunchController>["launchForm"];
   commitMaxPagesInput: () => number;
   maxPagesLimit: number;
@@ -41,6 +46,8 @@ type Props = {
 };
 
 export function LaunchFormCard({
+  setScope,
+  syncScopeForUrl,
   commitMaxPagesInput,
   launchForm,
   maxPagesLimit,
@@ -76,6 +83,7 @@ export function LaunchFormCard({
                   onBlur={field.handleBlur}
                   onChange={(event) => {
                     field.handleChange(event.target.value);
+                    syncScopeForUrl(event.target.value);
                     if (launchForm.state.errorMap.onSubmit) {
                       launchForm.setErrorMap({ onSubmit: undefined });
                     }
@@ -98,11 +106,42 @@ export function LaunchFormCard({
           </launchForm.Subscribe>
 
           <div className="grid w-full grid-cols-1 gap-4 md:grid-cols-2 lg:col-span-12 lg:items-start">
-            <LaunchOptions
-              launchForm={launchForm}
-              commitMaxPagesInput={commitMaxPagesInput}
-              maxPagesLimit={maxPagesLimit}
-            />
+            <div className="space-y-4">
+              <launchForm.Subscribe selector={(state) => state.values}>
+                {({ scope, url }) => (
+                  <Field className="rounded-lg border border-border p-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-sm font-medium">Crawl scope</span>
+                      <SegmentedToggle
+                        showLabels
+                        items={[
+                          { value: "domain", label: "Domain", icon: null },
+                          {
+                            value: "subfolder",
+                            label: "Subfolder",
+                            icon: null,
+                          },
+                        ]}
+                        value={scope}
+                        onChange={setScope}
+                      />
+                    </div>
+                    <FieldDescription className="break-all">
+                      {scope === "domain"
+                        ? "Crawl pages across the whole site."
+                        : extractAuditPathPrefix(url)
+                          ? `Crawl only ${extractAuditPathPrefix(url)} and its subpages.`
+                          : "Add a path to the site URL, such as /blog."}
+                    </FieldDescription>
+                  </Field>
+                )}
+              </launchForm.Subscribe>
+              <LaunchOptions
+                launchForm={launchForm}
+                commitMaxPagesInput={commitMaxPagesInput}
+                maxPagesLimit={maxPagesLimit}
+              />
+            </div>
             <div className="space-y-4">
               <LighthouseOptions launchForm={launchForm} />
               <RenderingOptions
@@ -125,7 +164,7 @@ function LaunchOptions({
   launchForm,
   commitMaxPagesInput,
   maxPagesLimit,
-}: Props) {
+}: Pick<Props, "launchForm" | "maxPagesLimit" | "commitMaxPagesInput">) {
   return (
     <Field className="rounded-lg border border-border p-3">
       <FieldLabel htmlFor="audit-max-pages">Max pages</FieldLabel>

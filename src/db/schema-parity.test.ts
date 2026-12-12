@@ -269,6 +269,7 @@ describe("schema parity: better-auth tables", () => {
 type RequiredAuthIndex = { table: string; columns: string[]; unique: boolean };
 const REQUIRED_BETTER_AUTH_INDEXES: RequiredAuthIndex[] = [
   { table: "session", columns: ["user_id"], unique: false },
+  { table: "session", columns: ["updated_at", "user_id"], unique: false },
   { table: "account", columns: ["user_id"], unique: false },
   { table: "account", columns: ["account_id", "provider_id"], unique: false },
   { table: "account", columns: ["provider_id", "updated_at"], unique: false },

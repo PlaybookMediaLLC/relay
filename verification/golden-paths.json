@@ -15,7 +15,8 @@
         "src/routes/api/sign-up-status.ts",
         "src/serverFunctions/stripe-projects.ts",
         "src/serverFunctions/everyApp.ts",
-        "src/serverFunctions/everyAppTransfer.ts"
+        "src/serverFunctions/everyAppTransfer.ts",
+        "src/serverFunctions/currency.ts"
       ],
       "canonicalImplementation": [
         "src/lib/auth.ts",
@@ -53,7 +54,8 @@
         "src/server/auth/product-updates.ts",
         "src/server/auth/sign-up-analytics.ts",
         "src/server/auth/verifyEmailLink.ts",
-        "src/server/auth/distance-unit.ts"
+        "src/server/auth/distance-unit.ts",
+        "src/server/auth/currency.ts"
       ],
       "transitiveDependencies": [
         "src/server/auth/repositories/AuthRepository.ts",
@@ -401,7 +403,7 @@
         "src/server/billing/plan-upgrade.ts",
         "src/server/billing/auto-reload.ts",
         "src/server/billing/autumn-webhook.ts",
-        "src/server/billing/svix.ts",
+        "src/server/lib/svix.ts",
         "src/server/billing/customer-status-sync.ts"
       ],
       "protectedFiles": [
@@ -419,12 +421,17 @@
         "src/server/billing/auto-reload-status.ts",
         "src/server/billing/invoices.ts",
         "src/server/billing/usage.ts",
-        "src/server/billing/svix.ts",
+        "src/server/lib/svix.ts",
         "src/server/billing/customer-status-model.ts",
         "src/server/billing/customer-status-sync.ts",
         "src/server/billing/lifecycle-events.ts",
         "src/server/billing/loops-contact-properties.ts",
-        "src/server/billing/loops-sync.ts"
+        "src/server/billing/loops-sync.ts",
+        "src/server/stripe-projects/handler.ts",
+        "src/server/stripe-projects/repository.ts",
+        "src/server/stripe-projects/service.ts",
+        "src/server/stripe-projects/signature.ts",
+        "src/server/lib/request-body.ts"
       ],
       "transitiveDependencies": [
         "src/shared/billing.ts",
@@ -440,10 +447,13 @@
           "src/server/billing/checkout.test.ts",
           "src/server/billing/plan-upgrade.test.ts",
           "src/server/billing/auto-reload.test.ts",
-          "src/server/billing/svix.test.ts",
+          "src/server/lib/svix.test.ts",
           "src/server/billing/lifecycle-events.test.ts"
         ],
-        "integration": ["verification/tests/cross-module.test.ts"],
+        "integration": [
+          "verification/tests/cross-module.test.ts",
+          "src/server/stripe-projects/handler.test.ts"
+        ],
         "property": ["verification/tests/property-boundary.test.ts"],
         "contract": ["verification/tests/contracts.test.ts"],
         "stateMachine": ["verification/tests/formal-conformance.test.ts"],
@@ -499,7 +509,8 @@
         "src/server/billing/assistantSpend.ts",
         "src/server/lib/dataforseo/client.ts",
         "src/server/lib/dataforseo/envelope.ts",
-        "src/server/lib/audit/rendering-billing.ts"
+        "src/server/lib/audit/rendering-billing.ts",
+        "src/server/lib/context/metered-call.ts"
       ],
       "transitiveDependencies": [
         "src/db/runBatch.ts",
@@ -523,7 +534,8 @@
         ],
         "integration": [
           "src/server/billing/spendAdmission.test.ts",
-          "src/server/billing/spendReconcile.test.ts"
+          "src/server/billing/spendReconcile.test.ts",
+          "src/server/mcp/tools/web-research-tools.test.ts"
         ],
         "property": ["verification/tests/property-boundary.test.ts"],
         "contract": ["verification/tests/contracts.test.ts"],
@@ -724,7 +736,8 @@
         "src/serverFunctions/automation.ts",
         "src/serverFunctions/work.ts",
         "src/serverFunctions/splitTests.ts",
-        "src/serverFunctions/protection.ts"
+        "src/serverFunctions/protection.ts",
+        "src/server/workflows/WeeklyReportWorkflow.ts"
       ],
       "canonicalImplementation": [
         "src/server/features/growth/GrowthJobService.ts",
@@ -752,7 +765,9 @@
         "src/server/features/growth/internalAuth.ts",
         "src/server/features/growth/jobs/deploymentCheck.ts",
         "src/server/features/growth/jobs/measurementRefresh.ts",
-        "src/server/features/protection/ProtectionService.ts"
+        "src/server/features/protection/ProtectionService.ts",
+        "src/server/features/weekly-report/WeeklyReportRepository.ts",
+        "src/server/features/weekly-report/sendWeeklyReports.ts"
       ],
       "transitiveDependencies": [
         "src/server/lib/cryptoHex.ts",
@@ -777,7 +792,8 @@
         ],
         "integration": [
           "src/server/features/growth/tenancy.test.ts",
-          "verification/tests/concurrency-resilience.test.ts"
+          "verification/tests/concurrency-resilience.test.ts",
+          "src/server/features/weekly-report/sendWeeklyReports.test.ts"
         ],
         "property": ["verification/tests/property-boundary.test.ts"],
         "contract": ["verification/tests/contracts.test.ts"],
@@ -909,7 +925,8 @@
         "src/server/workflows/AiVisibilityWorkflow.ts",
         "src/server/workflows/LocalRankWorkflow.ts",
         "src/server/lib/dataforseo/pingback.ts",
-        "src/server/lib/scrape.ts"
+        "src/server/lib/scrape.ts",
+        "src/server/mcp/tools/set-rank-tracker-schedule.ts"
       ],
       "transitiveDependencies": [
         "src/server/lib/dataforseo/client.ts",
@@ -927,7 +944,7 @@
         "ai_observations",
         "local_rank_checks"
       ],
-      "invariants": ["INV-05", "INV-11", "INV-12", "INV-15"],
+      "invariants": ["INV-05", "INV-11", "INV-12", "INV-15", "INV-17"],
       "specifications": ["verification/formal/WorkflowExecution.tla"],
       "tests": {
         "unit": [
@@ -936,7 +953,8 @@
           "src/server/workflows/AiVisibilityWorkflow.test.ts"
         ],
         "integration": [
-          "src/server/features/rank-tracking/services/RankTrackingService.test.ts"
+          "src/server/features/rank-tracking/services/RankTrackingService.test.ts",
+          "src/server/features/rank-tracking/repositories/RankTrackingRepository.query.test.ts"
         ],
         "property": ["verification/tests/property-boundary.test.ts"],
         "contract": ["verification/tests/contracts.test.ts"],
@@ -980,7 +998,8 @@
         "src/serverFunctions/sam.ts",
         "src/serverFunctions/samAccess.ts",
         "src/routes/api/gsc/oauth/callback.ts",
-        "src/routes/api/ga4/oauth/callback.ts"
+        "src/routes/api/ga4/oauth/callback.ts",
+        "src/serverFunctions/wrapped.ts"
       ],
       "canonicalImplementation": [
         "src/shared/report-sandbox.ts",
@@ -1010,7 +1029,8 @@
         "src/server/features/google/googleOAuth.ts",
         "src/server/features/sam/SamChatAgent.ts",
         "src/server/features/sam/samChatTools.ts",
-        "src/server/features/sam/samScrapeTools.ts"
+        "src/server/features/sam/samScrapeTools.ts",
+        "src/server/features/wrapped/WrappedService.ts"
       ],
       "transitiveDependencies": [
         "src/server/features/projects/services/projects.ts",
@@ -1035,7 +1055,10 @@
           "src/server/features/google/googleOAuth.test.ts",
           "src/server/features/sam/samChatTools.test.ts"
         ],
-        "integration": ["src/serverFunctions/searchPerformance.test.ts"],
+        "integration": [
+          "src/serverFunctions/searchPerformance.test.ts",
+          "src/server/features/wrapped/WrappedService.test.ts"
+        ],
         "property": ["verification/tests/property-boundary.test.ts"],
         "contract": ["verification/tests/contracts.test.ts"],
         "stateMachine": ["verification/tests/formal-conformance.test.ts"],

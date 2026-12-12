@@ -18,6 +18,9 @@ import {
   type GscBrandedClassification,
 } from "@/shared/gsc";
 import {
+  effectiveSearchScope,
+  searchSupportsQueries,
+  searchTypeSupportsGenerativeAi,
   GSC_DEVICES,
   SEARCH_PERFORMANCE_TYPES,
   type SearchPerformanceDevice,
@@ -30,6 +33,7 @@ const ALL = "ALL";
 
 const TYPE_LABELS: Record<SearchPerformanceType, string> = {
   web: "Web search",
+  webMultimodal: "Web multimodal",
   discover: "Discover",
   googleNews: "Google News",
 };
@@ -118,15 +122,17 @@ export function SearchPerformanceFilterBar({
 }) {
   const [open, setOpen] = useState(defaultOpen);
   const type = search.type ?? "web";
-  const isWeb = type === "web";
+  const scope = effectiveSearchScope(type, search.scope);
+  const hasQueries = searchSupportsQueries(type, scope);
   const device = type === "discover" ? undefined : search.device;
-  const brand = isWeb && !search.queryText ? search.brand : undefined;
+  const brand = hasQueries && !search.queryText ? search.brand : undefined;
   const countries = report?.countries ?? [];
   // Google doesn't split this property's queries by brand.
   const brandUnavailable =
     report?.brandClassified === false && report.totals.impressions > 0;
   const activeCount =
-    Number(!isWeb) +
+    Number(type !== "web") +
+    Number(scope !== "overall") +
     Number(Boolean(device)) +
     Number(Boolean(search.country)) +
     Number(Boolean(brand));
@@ -146,6 +152,7 @@ export function SearchPerformanceFilterBar({
   const applyType = (next: SearchPerformanceType) =>
     apply({
       type: next === "web" ? undefined : next,
+      scope: undefined,
       tab: undefined,
       ...(next === "web"
         ? {}
@@ -186,7 +193,8 @@ export function SearchPerformanceFilterBar({
               onClick={() =>
                 apply({
                   type: undefined,
-                  tab: isWeb ? search.tab : undefined,
+                  scope: undefined,
+                  tab: hasQueries ? search.tab : undefined,
                   device: undefined,
                   country: undefined,
                   brand: undefined,
@@ -197,7 +205,7 @@ export function SearchPerformanceFilterBar({
               Clear all
             </Button>
           </div>
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
             <FilterSelect
               label="Search type"
               items={TYPE_ITEMS}
@@ -207,6 +215,27 @@ export function SearchPerformanceFilterBar({
                 if (next && next !== type) applyType(next);
               }}
             />
+            {searchTypeSupportsGenerativeAi(type) ? (
+              <FilterSelect
+                label="Search scope"
+                items={[
+                  { value: "overall", label: "Overall" },
+                  { value: "generativeAi", label: "Generative AI" },
+                ]}
+                value={scope}
+                onChange={(value) => {
+                  if (value && value !== scope)
+                    apply({
+                      scope:
+                        value === "generativeAi" ? "generativeAi" : undefined,
+                      tab: undefined,
+                      brand: undefined,
+                      queryText: undefined,
+                      queryMatch: undefined,
+                    });
+                }}
+              />
+            ) : null}
             {type === "discover" ? null : (
               <FilterSelect
                 label="Device"
@@ -227,7 +256,7 @@ export function SearchPerformanceFilterBar({
             />
             {/* Hidden where Google doesn't split the property's queries,
                 unless a brand from the URL still needs clearing. */}
-            {isWeb && (brand || !brandUnavailable) ? (
+            {hasQueries && (brand || !brandUnavailable) ? (
               <FilterSelect
                 label="Branded"
                 items={BRAND_ITEMS}

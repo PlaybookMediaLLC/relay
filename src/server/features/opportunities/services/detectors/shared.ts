@@ -85,13 +85,17 @@ export type AccessibilityCluster = {
 };
 
 /** A row `usableRow` accepted: its query and page keys are present. */
-export type UsableGscRow = GscSearchAnalyticsRow & { keys: string[] };
+export type UsableGscRow = GscSearchAnalyticsRow & {
+  keys: string[];
+  position: number;
+};
 
 export function usableRow(
   row: GscSearchAnalyticsRow,
   pageIndex: number,
 ): row is UsableGscRow {
   if (
+    row.position === undefined ||
     ![row.clicks, row.impressions, row.ctr, row.position].every(
       (value) => Number.isFinite(value) && value >= 0,
     ) ||
@@ -116,7 +120,9 @@ export function usableRow(
   }
 }
 
-export function metrics(row: GscSearchAnalyticsRow): OpportunityMetrics {
+export function metrics(
+  row: GscSearchAnalyticsRow & { position: number },
+): OpportunityMetrics {
   return {
     clicks: row.clicks,
     impressions: row.impressions,

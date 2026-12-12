@@ -30,6 +30,7 @@ import { Route as AppPortfolioRouteImport } from './routes/_app/portfolio'
 import { Route as AppProjectsRouteImport } from './routes/_app/projects'
 import { Route as AppSettingsRouteImport } from './routes/_app/settings'
 import { Route as AppSupportRouteImport } from './routes/_app/support'
+import { Route as AppWrappedRouteImport } from './routes/_app/wrapped'
 import { Route as AuthSignInRouteImport } from './routes/_auth.sign-in'
 import { Route as AuthSignUpRouteImport } from './routes/_auth.sign-up'
 import { Route as AuthenticatedOauthConsentRouteImport } from './routes/_authenticated.oauth-consent'
@@ -79,6 +80,7 @@ import { Route as AppPProjectIdSavedRouteImport } from './routes/_app/p/$project
 import { Route as AppPProjectIdSearchPerformanceRouteImport } from './routes/_app/p/$projectId/search-performance'
 import { Route as AppPProjectIdSettingsRouteImport } from './routes/_app/p/$projectId/settings'
 import { Route as AppPProjectIdWorkRouteImport } from './routes/_app/p/$projectId/work'
+import { Route as AppPProjectIdWrappedRouteImport } from './routes/_app/p/$projectId/wrapped'
 import { Route as ApiCiV1ChecksRouteImport } from './routes/api/ci/v1/checks'
 import { Route as ApiGa4OauthCallbackRouteImport } from './routes/api/ga4/oauth/callback'
 import { Route as ApiGithubAppSetupRouteImport } from './routes/api/github/app/setup'
@@ -223,6 +225,11 @@ const AppSettingsRoute = AppSettingsRouteImport.update({
 const AppSupportRoute = AppSupportRouteImport.update({
   id: '/support',
   path: '/support',
+  getParentRoute: () => AppRouteRoute,
+} as any)
+const AppWrappedRoute = AppWrappedRouteImport.update({
+  id: '/wrapped',
+  path: '/wrapped',
   getParentRoute: () => AppRouteRoute,
 } as any)
 const AuthSignInRoute = AuthSignInRouteImport.update({
@@ -475,6 +482,11 @@ const AppPProjectIdSettingsRoute = AppPProjectIdSettingsRouteImport.update({
 const AppPProjectIdWorkRoute = AppPProjectIdWorkRouteImport.update({
   id: '/work',
   path: '/work',
+  getParentRoute: () => AppPProjectIdRouteRoute,
+} as any)
+const AppPProjectIdWrappedRoute = AppPProjectIdWrappedRouteImport.update({
+  id: '/wrapped',
+  path: '/wrapped',
   getParentRoute: () => AppPProjectIdRouteRoute,
 } as any)
 const ApiCiV1ChecksRoute = ApiCiV1ChecksRouteImport.update({
@@ -733,6 +745,7 @@ export interface FileRoutesByFullPath {
   '/projects': typeof AppProjectsRoute
   '/settings': typeof AppSettingsRouteWithChildren
   '/support': typeof AppSupportRoute
+  '/wrapped': typeof AppWrappedRoute
   '/sign-in': typeof AuthSignInRoute
   '/sign-up': typeof AuthSignUpRoute
   '/oauth-consent': typeof AuthenticatedOauthConsentRoute
@@ -781,6 +794,7 @@ export interface FileRoutesByFullPath {
   '/p/$projectId/search-performance': typeof AppPProjectIdSearchPerformanceRoute
   '/p/$projectId/settings': typeof AppPProjectIdSettingsRouteWithChildren
   '/p/$projectId/work': typeof AppPProjectIdWorkRoute
+  '/p/$projectId/wrapped': typeof AppPProjectIdWrappedRoute
   '/api/ci/v1/checks': typeof ApiCiV1ChecksRouteWithChildren
   '/api/ga4/oauth/callback': typeof ApiGa4OauthCallbackRoute
   '/api/github/app/setup': typeof ApiGithubAppSetupRoute
@@ -842,6 +856,7 @@ export interface FileRoutesByTo {
   '/portfolio': typeof AppPortfolioRoute
   '/projects': typeof AppProjectsRoute
   '/support': typeof AppSupportRoute
+  '/wrapped': typeof AppWrappedRoute
   '/sign-in': typeof AuthSignInRoute
   '/sign-up': typeof AuthSignUpRoute
   '/oauth-consent': typeof AuthenticatedOauthConsentRoute
@@ -885,6 +900,7 @@ export interface FileRoutesByTo {
   '/p/$projectId/saved': typeof AppPProjectIdSavedRoute
   '/p/$projectId/search-performance': typeof AppPProjectIdSearchPerformanceRoute
   '/p/$projectId/work': typeof AppPProjectIdWorkRoute
+  '/p/$projectId/wrapped': typeof AppPProjectIdWrappedRoute
   '/api/ci/v1/checks': typeof ApiCiV1ChecksRouteWithChildren
   '/api/ga4/oauth/callback': typeof ApiGa4OauthCallbackRoute
   '/api/github/app/setup': typeof ApiGithubAppSetupRoute
@@ -951,6 +967,7 @@ export interface FileRoutesById {
   '/_app/projects': typeof AppProjectsRoute
   '/_app/settings': typeof AppSettingsRouteWithChildren
   '/_app/support': typeof AppSupportRoute
+  '/_app/wrapped': typeof AppWrappedRoute
   '/_auth/sign-in': typeof AuthSignInRoute
   '/_auth/sign-up': typeof AuthSignUpRoute
   '/_authenticated/oauth-consent': typeof AuthenticatedOauthConsentRoute
@@ -999,6 +1016,7 @@ export interface FileRoutesById {
   '/_app/p/$projectId/search-performance': typeof AppPProjectIdSearchPerformanceRoute
   '/_app/p/$projectId/settings': typeof AppPProjectIdSettingsRouteWithChildren
   '/_app/p/$projectId/work': typeof AppPProjectIdWorkRoute
+  '/_app/p/$projectId/wrapped': typeof AppPProjectIdWrappedRoute
   '/api/ci/v1/checks': typeof ApiCiV1ChecksRouteWithChildren
   '/api/ga4/oauth/callback': typeof ApiGa4OauthCallbackRoute
   '/api/github/app/setup': typeof ApiGithubAppSetupRoute
@@ -1063,6 +1081,7 @@ export interface FileRouteTypes {
     | '/projects'
     | '/settings'
     | '/support'
+    | '/wrapped'
     | '/sign-in'
     | '/sign-up'
     | '/oauth-consent'
@@ -1111,6 +1130,7 @@ export interface FileRouteTypes {
     | '/p/$projectId/search-performance'
     | '/p/$projectId/settings'
     | '/p/$projectId/work'
+    | '/p/$projectId/wrapped'
     | '/api/ci/v1/checks'
     | '/api/ga4/oauth/callback'
     | '/api/github/app/setup'
@@ -1172,6 +1192,7 @@ export interface FileRouteTypes {
     | '/portfolio'
     | '/projects'
     | '/support'
+    | '/wrapped'
     | '/sign-in'
     | '/sign-up'
     | '/oauth-consent'
@@ -1215,6 +1236,7 @@ export interface FileRouteTypes {
     | '/p/$projectId/saved'
     | '/p/$projectId/search-performance'
     | '/p/$projectId/work'
+    | '/p/$projectId/wrapped'
     | '/api/ci/v1/checks'
     | '/api/ga4/oauth/callback'
     | '/api/github/app/setup'
@@ -1280,6 +1302,7 @@ export interface FileRouteTypes {
     | '/_app/projects'
     | '/_app/settings'
     | '/_app/support'
+    | '/_app/wrapped'
     | '/_auth/sign-in'
     | '/_auth/sign-up'
     | '/_authenticated/oauth-consent'
@@ -1328,6 +1351,7 @@ export interface FileRouteTypes {
     | '/_app/p/$projectId/search-performance'
     | '/_app/p/$projectId/settings'
     | '/_app/p/$projectId/work'
+    | '/_app/p/$projectId/wrapped'
     | '/api/ci/v1/checks'
     | '/api/ga4/oauth/callback'
     | '/api/github/app/setup'
@@ -1573,6 +1597,13 @@ declare module '@tanstack/react-router' {
       path: '/support'
       fullPath: '/support'
       preLoaderRoute: typeof AppSupportRouteImport
+      parentRoute: typeof AppRouteRoute
+    }
+    '/_app/wrapped': {
+      id: '/_app/wrapped'
+      path: '/wrapped'
+      fullPath: '/wrapped'
+      preLoaderRoute: typeof AppWrappedRouteImport
       parentRoute: typeof AppRouteRoute
     }
     '/_auth/sign-in': {
@@ -1916,6 +1947,13 @@ declare module '@tanstack/react-router' {
       path: '/work'
       fullPath: '/p/$projectId/work'
       preLoaderRoute: typeof AppPProjectIdWorkRouteImport
+      parentRoute: typeof AppPProjectIdRouteRoute
+    }
+    '/_app/p/$projectId/wrapped': {
+      id: '/_app/p/$projectId/wrapped'
+      path: '/wrapped'
+      fullPath: '/p/$projectId/wrapped'
+      preLoaderRoute: typeof AppPProjectIdWrappedRouteImport
       parentRoute: typeof AppPProjectIdRouteRoute
     }
     '/api/ci/v1/checks': {
@@ -2319,6 +2357,7 @@ interface AppPProjectIdRouteRouteChildren {
   AppPProjectIdSearchPerformanceRoute: typeof AppPProjectIdSearchPerformanceRoute
   AppPProjectIdSettingsRoute: typeof AppPProjectIdSettingsRouteWithChildren
   AppPProjectIdWorkRoute: typeof AppPProjectIdWorkRoute
+  AppPProjectIdWrappedRoute: typeof AppPProjectIdWrappedRoute
   AppPProjectIdIndexRoute: typeof AppPProjectIdIndexRoute
   AppPProjectIdExperimentsExperimentIdRoute: typeof AppPProjectIdExperimentsExperimentIdRoute
   AppPProjectIdOpportunitiesOpportunityIdRoute: typeof AppPProjectIdOpportunitiesOpportunityIdRoute
@@ -2347,6 +2386,7 @@ const AppPProjectIdRouteRouteChildren: AppPProjectIdRouteRouteChildren = {
   AppPProjectIdSearchPerformanceRoute: AppPProjectIdSearchPerformanceRoute,
   AppPProjectIdSettingsRoute: AppPProjectIdSettingsRouteWithChildren,
   AppPProjectIdWorkRoute: AppPProjectIdWorkRoute,
+  AppPProjectIdWrappedRoute: AppPProjectIdWrappedRoute,
   AppPProjectIdIndexRoute: AppPProjectIdIndexRoute,
   AppPProjectIdExperimentsExperimentIdRoute:
     AppPProjectIdExperimentsExperimentIdRoute,
@@ -2374,6 +2414,7 @@ interface AppRouteRouteChildren {
   AppProjectsRoute: typeof AppProjectsRoute
   AppSettingsRoute: typeof AppSettingsRouteWithChildren
   AppSupportRoute: typeof AppSupportRoute
+  AppWrappedRoute: typeof AppWrappedRoute
   AppPProjectIdRouteRoute: typeof AppPProjectIdRouteRouteWithChildren
   AppBillingFixPaymentRoute: typeof AppBillingFixPaymentRoute
   AppHelpDataforseoApiKeyRoute: typeof AppHelpDataforseoApiKeyRoute
@@ -2388,6 +2429,7 @@ const AppRouteRouteChildren: AppRouteRouteChildren = {
   AppProjectsRoute: AppProjectsRoute,
   AppSettingsRoute: AppSettingsRouteWithChildren,
   AppSupportRoute: AppSupportRoute,
+  AppWrappedRoute: AppWrappedRoute,
   AppPProjectIdRouteRoute: AppPProjectIdRouteRouteWithChildren,
   AppBillingFixPaymentRoute: AppBillingFixPaymentRoute,
   AppHelpDataforseoApiKeyRoute: AppHelpDataforseoApiKeyRoute,

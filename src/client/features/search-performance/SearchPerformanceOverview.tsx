@@ -15,7 +15,8 @@ export function SearchPerformanceOverview({
   projectId,
   report,
   filterInput,
-  isWeb,
+  hasQueries,
+  showPosition,
   isPlaceholderData,
   onSelect,
 }: {
@@ -23,7 +24,8 @@ export function SearchPerformanceOverview({
   report: Report;
   filterInput: FilterInput;
   /** Discover and Google News report pages only, with no position. */
-  isWeb: boolean;
+  hasQueries: boolean;
+  showPosition: boolean;
   /** The previous filters' report is still on screen while the next loads. */
   isPlaceholderData: boolean;
   onSelect: (selection: DetailSelection) => void;
@@ -37,19 +39,20 @@ export function SearchPerformanceOverview({
         <CardContent>
           <SearchPerformanceChart
             // A search type without position drops that metric.
-            key={isWeb ? "web" : "pages"}
+            key={String(showPosition)}
             totals={report.totals}
             prevTotals={report.prevTotals}
             trend={report.trend}
             prevTrend={report.prevTrend}
-            showPosition={isWeb}
+            showPosition={showPosition}
           />
         </CardContent>
       </Card>
       <BiggestChangesCard
         projectId={projectId}
         filterInput={filterInput}
-        isWeb={isWeb}
+        hasQueries={hasQueries}
+        showPosition={showPosition}
         comparedWith={`Compared with ${report.range.prevStartDate} to ${report.range.prevEndDate}`}
         onSelect={onSelect}
       />

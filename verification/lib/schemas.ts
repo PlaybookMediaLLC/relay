@@ -58,6 +58,7 @@ export const invariantEnforcementLayerSchema = z.enum([
   "database_constraint",
   "transaction_boundary",
   "static_analysis",
+  "ui",
   "formal_spec",
 ]);
 

@@ -1,4 +1,6 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { maxCpcInUsd, minCpcInUsd, type Money } from "@/client/lib/money";
+import { useMoney } from "@/client/lib/useMoney";
 import { getDomainKeywordsPage } from "@/serverFunctions/domain";
 import type { ResearchScope } from "@/shared/researchScope";
 import type {
@@ -27,9 +29,16 @@ function toNumberOrUndefined(value: string): number | undefined {
   return Number.isFinite(parsed) ? parsed : undefined;
 }
 
+/** The filters as the server takes them: CPC bounds entered in the user's
+ *  currency go in US dollars, the currency DataForSEO compares CPC in. */
 function toFiltersPayload(
   filters: DomainFilterValues,
+  money: Money,
 ): Record<string, unknown> {
+  const cpcInUsd = (value: string, toUsd: typeof minCpcInUsd) => {
+    const amount = toNumberOrUndefined(value);
+    return amount == null ? undefined : toUsd(amount, money);
+  };
   return {
     include: filters.include || undefined,
     exclude: filters.exclude || undefined,
@@ -37,8 +46,8 @@ function toFiltersPayload(
     maxTraffic: toNumberOrUndefined(filters.maxTraffic),
     minVol: toNumberOrUndefined(filters.minVol),
     maxVol: toNumberOrUndefined(filters.maxVol),
-    minCpc: toNumberOrUndefined(filters.minCpc),
-    maxCpc: toNumberOrUndefined(filters.maxCpc),
+    minCpc: cpcInUsd(filters.minCpc, minCpcInUsd),
+    maxCpc: cpcInUsd(filters.maxCpc, maxCpcInUsd),
     minKd: toNumberOrUndefined(filters.minKd),
     maxKd: toNumberOrUndefined(filters.maxKd),
     minRank: toNumberOrUndefined(filters.minRank),
@@ -47,7 +56,8 @@ function toFiltersPayload(
 }
 
 export function useDomainKeywordsQuery(input: DomainKeywordsQueryInput) {
-  const filtersPayload = toFiltersPayload(input.appliedFilters);
+  const money = useMoney();
+  const filtersPayload = toFiltersPayload(input.appliedFilters, money);
   return useQuery({
     enabled: input.enabled && Boolean(input.domain),
     queryKey: [

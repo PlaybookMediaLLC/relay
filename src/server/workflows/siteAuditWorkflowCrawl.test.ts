@@ -182,7 +182,9 @@ describe("crawl pacing and cooldowns", () => {
     expect(peak).toBe(2);
   });
 
-  it("slows down after a 429 and speeds back up once the site keeps serving", async () => {
+  // Hostinger served every page at the slowed pace and refused pages again
+  // once the crawl sped back up, so the pace holds for the rest of the audit.
+  it("slows down after a 429 and stays slow while the site keeps serving", async () => {
     const starts: number[] = [];
     vi.spyOn(globalThis, "fetch").mockImplementation(async () => {
       starts.push(Date.now());
@@ -197,7 +199,8 @@ describe("crawl pacing and cooldowns", () => {
     expect(starts[1]).toBe(30_000);
     const gaps = starts.slice(1).map((at, i) => at - starts[i]);
     expect(gaps.slice(1, 15).every((gap) => gap >= 500)).toBe(true);
-    expect(gaps.slice(-20).every((gap) => gap < 500)).toBe(true);
+    expect(gaps.slice(-20).every((gap) => gap >= 500)).toBe(true);
+    expect(gaps.slice(1).every((gap) => gap >= 500)).toBe(true);
     expect(saved.every((page) => page.fetchClass === "ok")).toBe(true);
     expect(mocks.claimChunk.mock.calls.length).toBeGreaterThan(1);
   });

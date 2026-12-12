@@ -31,7 +31,7 @@ export function tableQueryOptions(
       page,
       pageSize,
       filterInput,
-    ],
+    ] as const,
     queryFn: () =>
       getSearchPerformanceTable({
         data: { projectId, dimension, page, pageSize, ...filterInput },

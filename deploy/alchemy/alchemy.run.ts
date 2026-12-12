@@ -402,6 +402,7 @@ const dataEnv = {
   STRIPE_PROJECTS_SIGNING_SECRET: optionalSecret(
     "STRIPE_PROJECTS_SIGNING_SECRET",
   ),
+  STRIPE_PROJECTS_API_KEY: optionalSecret("STRIPE_PROJECTS_API_KEY"),
   META_PIXEL_ID: optionalVar("META_PIXEL_ID"),
   META_CONVERSIONS_API_TOKEN: optionalSecret("META_CONVERSIONS_API_TOKEN"),
   LOOPS_API_KEY: optionalSecret("LOOPS_API_KEY"),
@@ -418,6 +419,8 @@ const dataEnv = {
   LOOPS_TRANSACTIONAL_ACCOUNT_DELETION_ID: optionalVar(
     "LOOPS_TRANSACTIONAL_ACCOUNT_DELETION_ID",
   ),
+  LOOPS_WEEKLY_REPORT_EVENT_NAME: optionalVar("LOOPS_WEEKLY_REPORT_EVENT_NAME"),
+  LOOPS_WEBHOOK_SECRET: optionalSecret("LOOPS_WEBHOOK_SECRET"),
   POSTHOG_PUBLIC_KEY: optionalVar("POSTHOG_PUBLIC_KEY"),
   ...relayDataEnv, // playbook-seam: fork settings (deploy/alchemy/relay-env.ts)
   POSTHOG_HOST: optionalVar("POSTHOG_HOST"),

@@ -23,7 +23,7 @@ import {
 const GRACE_MS = 5 * 60_000;
 const MAX_ATTEMPTS = 10;
 const BATCH = 100;
-const DATAFORSEO_FEATURES = [
+const METERED_FEATURES = [
   "keyword_research",
   "domain_overview",
   "backlinks",
@@ -32,11 +32,12 @@ const DATAFORSEO_FEATURES = [
   "ai_citations",
   "ai_prompt_responses",
   "local_seo",
+  "web_research",
 ] as const satisfies readonly CreditFeature[];
 const creditFeatureOf = (feature: string | null): CreditFeature =>
   feature === AI_TRACKING_LEDGER_FEATURE
     ? "ai_prompt_responses"
-    : (DATAFORSEO_FEATURES.find((known) => known === feature) ?? "agent");
+    : (METERED_FEATURES.find((known) => known === feature) ?? "agent");
 
 type Row = typeof spendLedger.$inferSelect;
 // A rendering lock lives for the whole audit, and a queued AI visibility

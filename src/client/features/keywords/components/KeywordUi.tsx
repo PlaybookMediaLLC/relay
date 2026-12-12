@@ -1,3 +1,5 @@
+import { formatUsd } from "@/client/lib/money";
+import { useMoney } from "@/client/lib/useMoney";
 import type { ReactNode } from "react";
 import type { KeywordResearchRow } from "@/types/keywords";
 import { Card, CardContent } from "@/client/components/ui/card";
@@ -36,6 +38,7 @@ export function KeywordOverviewCard({
 }: {
   keyword: KeywordResearchRow;
 }) {
+  const money = useMoney();
   return (
     <Card size="sm" className="shrink-0">
       <CardContent className="space-y-3">
@@ -48,9 +51,7 @@ export function KeywordOverviewCard({
           <Stat label="Difficulty">
             <ScoreBadge value={keyword.keywordDifficulty} />
           </Stat>
-          <Stat label="CPC">
-            {keyword.cpc == null ? "-" : `$${keyword.cpc.toFixed(2)}`}
-          </Stat>
+          <Stat label="CPC">{formatUsd(keyword.cpc, money)}</Stat>
           <Stat label="Competition">
             {keyword.competition == null ? "-" : keyword.competition.toFixed(2)}
           </Stat>

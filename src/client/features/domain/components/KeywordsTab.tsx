@@ -1,3 +1,4 @@
+import { useMoney } from "@/client/lib/useMoney";
 import {
   useCallback,
   useEffect,
@@ -65,13 +66,19 @@ const KEYWORD_TEXT_FILTERS = [
     placeholder: "jobs, salary, course",
   },
 ] as const;
-const KEYWORD_RANGE_FILTERS = [
-  { title: "Traffic", minKey: "minTraffic", maxKey: "maxTraffic" },
-  { title: "Volume", minKey: "minVol", maxKey: "maxVol" },
-  { title: "CPC (USD)", minKey: "minCpc", maxKey: "maxCpc", step: "0.01" },
-  { title: "Score (KD)", minKey: "minKd", maxKey: "maxKd" },
-  { title: "Rank", minKey: "minRank", maxKey: "maxRank" },
-] as const;
+const keywordRangeFilters = (currency: string) =>
+  [
+    { title: "Traffic", minKey: "minTraffic", maxKey: "maxTraffic" },
+    { title: "Volume", minKey: "minVol", maxKey: "maxVol" },
+    {
+      title: `CPC (${currency})`,
+      minKey: "minCpc",
+      maxKey: "maxCpc",
+      step: "0.01",
+    },
+    { title: "Score (KD)", minKey: "minKd", maxKey: "maxKd" },
+    { title: "Rank", minKey: "minRank", maxKey: "maxRank" },
+  ] as const;
 
 type Props = {
   projectId: string;
@@ -103,6 +110,7 @@ export function KeywordsTab({
   onPageChange,
   onPageSizeChange,
 }: Props) {
+  const money = useMoney();
   const queryClient = useQueryClient();
   const [selectedKeywords, setSelectedKeywords] = useState<Set<string>>(
     new Set(),
@@ -208,11 +216,18 @@ export function KeywordsTab({
     [restoredFilters],
   );
 
-  const exportTable = useMemo(() => keywordsToTable(rows), [rows]);
+  const exportTable = useMemo(
+    () => keywordsToTable(rows, money),
+    [rows, money],
+  );
   const fileNamePrefix = target.replaceAll("/", "-");
   const selectedExportTable = useMemo(
-    () => keywordsToTable(rows.filter((r) => selectedKeywords.has(r.keyword))),
-    [rows, selectedKeywords],
+    () =>
+      keywordsToTable(
+        rows.filter((r) => selectedKeywords.has(r.keyword)),
+        money,
+      ),
+    [rows, selectedKeywords, money],
   );
 
   const exportAll = (format: ExportFormat) =>
@@ -265,6 +280,7 @@ export function KeywordsTab({
       />
 
       <DomainKeywordsTable
+        money={money}
         domain={hostname}
         rows={rows}
         selectedKeywords={selectedKeywords}
@@ -304,7 +320,9 @@ export function KeywordsTab({
                   appliedFilters={restoredFilters}
                   fields={KEYWORD_FILTER_FIELDS}
                   textFields={KEYWORD_TEXT_FILTERS}
-                  rangeFields={KEYWORD_RANGE_FILTERS}
+                  rangeFields={keywordRangeFilters(
+                    money.currency.toUpperCase(),
+                  )}
                   countConditions={countKeywordFilterConditions}
                   maxConditions={maxConditions}
                   onApply={applyFilters}

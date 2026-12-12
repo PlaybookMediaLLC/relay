@@ -1,3 +1,4 @@
+import { useMoney } from "@/client/lib/useMoney";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import {
@@ -10,14 +11,12 @@ import {
   getRankPositionMatrix,
   estimateRankCheckCost,
 } from "@/serverFunctions/rank-tracking";
-import { WarningIcon as AlertTriangle } from "@phosphor-icons/react";
-import { Alert, AlertDescription } from "@/client/components/ui/alert";
 import { QueryState } from "@/client/components/QueryState";
 import { SkeletonCard } from "@/client/components/SkeletonPresets";
 import { useHostedPlanGate } from "@/client/features/billing/HostedPlanGate";
 import { captureClientEvent } from "@/client/lib/posthog";
 import { FreePlanAlert } from "./FreePlanAlert";
-import { RankRunAlerts } from "./RankRunAlerts";
+import { RankRunAlerts, RankSkipAlert } from "./RankRunAlerts";
 import { ScheduledChecksPausedAlert } from "./ScheduledChecksPausedAlert";
 import { RankTrackingDetailHeader } from "./RankTrackingDetailHeader";
 import { RankTrackingOverview } from "./RankTrackingOverview";
@@ -83,17 +82,22 @@ function defaultComparePeriod(
 
 export function RankTrackingDomainDetail({
   config,
+  activeConfigs,
+  onAddLocation,
   projectId,
   search,
   onSearchChange,
   onEdit,
 }: {
   config: RankTrackingConfig;
+  activeConfigs: RankTrackingConfig[];
+  onAddLocation: (count: number) => void;
   projectId: string;
   search: RankTrackingDetailSearch;
   onSearchChange: (update: Partial<RankTrackingDetailSearch>) => void;
   onEdit: () => void;
 }) {
+  const money = useMoney();
   const planStatus = useHostedPlanGate();
   const queryClient = useQueryClient();
   const [showAddKeywords, setShowAddKeywords] = useState(false);
@@ -221,8 +225,8 @@ export function RankTrackingDomainDetail({
     activeDevice,
   );
   const filtered = useMemo(
-    () => applyFilters(rows ?? [], filters),
-    [rows, filters],
+    () => applyFilters(rows ?? [], filters, money),
+    [rows, filters, money],
   );
   const activeFilterCount = countActiveFilters(filters);
   const defaultSortId = showDesktop ? "desktopPosition" : "mobilePosition";
@@ -236,6 +240,7 @@ export function RankTrackingDomainDetail({
   const effectiveViewMode = historyAvailable ? viewMode : "table";
   const exportFiltered = (format: "csv" | "sheets") =>
     exportRankTracking({
+      money,
       format,
       rows: filtered,
       showDesktop,
@@ -246,26 +251,7 @@ export function RankTrackingDomainDetail({
 
   return (
     <div className="space-y-3">
-      {config.lastSkipReason === "insufficient_credits" && (
-        <Alert variant="warning">
-          <AlertTriangle />
-          <AlertDescription className="text-foreground">
-            Last scheduled check was skipped due to insufficient credits. Top up
-            your balance to resume automatic tracking.
-          </AlertDescription>
-        </Alert>
-      )}
-      {/* playbook-seam: RFC-0009 monthly spending limit */}
-      {config.lastSkipReason === "spend_limit" && (
-        <Alert variant="warning">
-          <AlertTriangle />
-          <AlertDescription className="text-foreground">
-            Last scheduled check was skipped: the project reached its monthly
-            credit limit. An owner can change it in Billing.
-          </AlertDescription>
-        </Alert>
-      )}
-
+      <RankSkipAlert reason={config.lastSkipReason} />
       <RankRunAlerts run={latestRun} />
 
       <FreePlanAlert visible={planStatus === "free"} />
@@ -280,6 +266,10 @@ export function RankTrackingDomainDetail({
       <div className="flex min-w-0 flex-1 flex-col overflow-hidden rounded-xl border border-border bg-card shadow-sm">
         {/* Domain header */}
         <RankTrackingDetailHeader
+          activeConfigs={activeConfigs}
+          projectId={projectId}
+          search={search}
+          onAddLocation={onAddLocation}
           config={config}
           run={run}
           costEstimate={costEstimate}

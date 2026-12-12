@@ -1,3 +1,4 @@
+import { OrganizationNameSection } from "@/client/features/team/OrganizationNameSection";
 import { createFileRoute, notFound } from "@tanstack/react-router";
 import { AgencyLinksSettings } from "@/client/features/portfolio/AgencyLinksSettings"; // playbook-seam
 import { ReportBrandingSettings } from "@/client/features/reports/ReportBrandingSettings"; // playbook-seam
@@ -22,6 +23,7 @@ function OrganizationSettings() {
   const isLimitedToPickedProjects = useIsLimitedToPickedProjects();
   return (
     <div className="space-y-10">
+      <OrganizationNameSection />
       <TeamSettings />
       <ReportBrandingSettings />
       {!isLimitedToPickedProjects ? <AgencyLinksSettings /> : null}

@@ -13,6 +13,8 @@ minimumReleaseAgeExclude:
 # To prune once a parent catches up: delete the line, run `pnpm install`, and
 # keep it deleted if `pnpm audit` stays clean.
 overrides:
+  # GHSA-qmhq-mh7j-xr7c and GHSA-77w5-j825-v4qm in the optional Better Auth adapter.
+  "mongodb@7": "^7.8.0"
   # Keep all MCP v1 consumers above the patched SDK floor.
   "@modelcontextprotocol/sdk@1": "^1.32.0"
   # GHSA-37g9-w4hg-h9qr (high) — memory exhaustion DoS via unbounded automatic pong responses

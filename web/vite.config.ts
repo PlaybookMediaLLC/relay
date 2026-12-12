@@ -53,6 +53,8 @@ export default defineConfig(async ({ mode }) => {
     env.VITE_TURNSTILE_SITE_KEY ?? process.env.VITE_TURNSTILE_SITE_KEY;
 
   return {
+    // Shared agent icons live outside web and use the website’s React runtime.
+    resolve: { dedupe: ["react", "react-dom"] },
     server: {
       port: process.env.PORT ? Number(process.env.PORT) : 4322,
       fs: {

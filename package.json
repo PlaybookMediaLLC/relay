@@ -4,7 +4,7 @@
   "sideEffects": [
     "./src/standalone-server.ts"
   ],
-  "version": "0.1.33",
+  "version": "0.1.35",
   "type": "module",
   "packageManager": "pnpm@10.34.8",
   "scripts": {
@@ -41,7 +41,7 @@
     "db:generate:pg": "drizzle-kit generate --config drizzle/pg.config.ts",
     "db:migrate:local": "wrangler d1 migrations apply DB --local",
     "db:migrate:prod": "wrangler d1 migrations apply DB --remote",
-    "db:migrate:pg": "drizzle-kit migrate --config drizzle/pg.config.ts",
+    "db:migrate:pg": "drizzle-kit migrate --config drizzle/pg.config.ts && tsx scripts/session-index.ts",
     "knip": "knip",
     "release:notes": "node scripts/release-notes.mjs",
     "release:publish": "node scripts/publish-release.mjs",
@@ -90,7 +90,9 @@
     "security:install": "bash security/install.sh",
     "security:scan": "bash security/scan.sh fast",
     "security:full": "bash security/scan.sh full",
-    "security:dast": "bash security/scan.sh dast"
+    "security:dast": "bash security/scan.sh dast",
+    "openclaw:publish": "node scripts/publish-openclaw-plugin.mjs",
+    "chatgpt:zip": "node scripts/build-chatgpt-plugin-zip.mjs"
   },
   "cloudflare": {
     "bindings": {
@@ -158,6 +160,7 @@
     "mdast-util-mdx": "3.0.0",
     "mdast-util-to-string": "4.0.0",
     "micromark-extension-mdxjs": "3.0.0",
+    "modern-screenshot": "^4.7.0",
     "papaparse": "^5.5.3",
     "postgres": "^3.4.9",
     "posthog-js": "^1.395.0",
@@ -211,6 +214,7 @@
     "effect": "4.0.0-beta.93",
     "everyapp": "0.4.2",
     "fast-check": "^4.11.0",
+    "fflate": "^0.8.3",
     "jsonc-parser": "^3.3.1",
     "knip": "^6.47.0",
     "oxlint": "^1.50.0",

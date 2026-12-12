@@ -95,6 +95,12 @@ export function ResultsView({
 
   return (
     <>
+      {audit.config.pathPrefix && (
+        <p className="text-sm text-muted-foreground break-all">
+          This audit covered <code>{audit.config.pathPrefix}</code> and its
+          subpages.
+        </p>
+      )}
       {excludePaths.length > 0 && (
         <p className="text-sm text-muted-foreground">
           This audit skipped pages matching{" "}

@@ -1,3 +1,8 @@
+import {
+  estimateRankCheckCredits,
+  RANK_CHECK_DURATION_COPY,
+} from "@/shared/rank-tracking";
+import type { SaveConfigInput } from "./useSaveConfigMutations";
 import { useId, useState } from "react";
 import { InfoIcon as Info } from "@phosphor-icons/react";
 import { Button } from "@/client/components/ui/button";
@@ -148,5 +153,59 @@ export function ScheduleField({
         </p>
       )}
     </Field>
+  );
+}
+
+export function CostEstimate({
+  devices,
+  serpDepth,
+  schedule,
+  keywordCount,
+}: Pick<SaveConfigInput, "devices" | "serpDepth" | "schedule"> & {
+  keywordCount?: number;
+}) {
+  const { costUsd: costPerCheck } = estimateRankCheckCredits(
+    Array<string>(keywordCount ?? 1).fill("plain keyword"),
+    devices,
+    serpDepth,
+  );
+  const checksPerMonth =
+    schedule === "daily" ? 30 : schedule === "weekly" ? 4 : 1;
+  return (
+    <div className="space-y-0.5 rounded-lg bg-muted px-3 py-2.5 text-xs text-muted-foreground">
+      <div>
+        <span className="font-mono font-semibold text-foreground">
+          Estimated ${costPerCheck.toFixed(4)}
+        </span>{" "}
+        {keywordCount
+          ? `per check for ${keywordCount} copied keyword${keywordCount === 1 ? "" : "s"}`
+          : "per keyword per check"}
+      </div>
+      <p>
+        Estimates assume standard keywords. Advanced search operators can cost
+        5× as much.
+      </p>
+      {keywordCount && (
+        <p>
+          Copying keywords refreshes their metrics and starts a rank check
+          unless a scheduled check is due within the hour.
+        </p>
+      )}
+      <div>{RANK_CHECK_DURATION_COPY}</div>
+      {schedule !== "manual" && (
+        <div>
+          {keywordCount
+            ? "Estimated cost for scheduled checks"
+            : "Estimated cost for 50 keywords"}{" "}
+          <span className="font-mono font-semibold text-foreground">
+            $
+            {(costPerCheck * (keywordCount ? 1 : 50) * checksPerMonth).toFixed(
+              2,
+            )}
+          </span>
+          /month
+        </div>
+      )}
+    </div>
   );
 }

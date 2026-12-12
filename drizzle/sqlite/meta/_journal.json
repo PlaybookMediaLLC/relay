@@ -806,6 +806,13 @@
       "when": 1796470790244,
       "tag": "0114_mature_mandroid",
       "breakpoints": true
+    },
+    {
+      "idx": 115,
+      "version": "6",
+      "when": 1797049906281,
+      "tag": "0115_nifty_jazinda",
+      "breakpoints": true
     }
   ]
 }

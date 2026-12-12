@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useMemo } from "react";
 import { ArrowClockwiseIcon as RotateCcw } from "@phosphor-icons/react";
 import type { z } from "zod";
 import { Badge } from "@/client/components/ui/badge";
@@ -26,6 +26,35 @@ export type TextFilters = Pick<
   "pageFilter" | "queryFilter"
 >;
 
+export function useTextFilters(
+  search: SearchPerformanceSearch,
+  hasQueries: boolean,
+) {
+  return useMemo<TextFilters>(
+    () => ({
+      pageFilter: search.pageText
+        ? {
+            operator: search.pageMatch ?? "contains",
+            expression: search.pageText,
+          }
+        : undefined,
+      queryFilter:
+        search.queryText && hasQueries
+          ? {
+              operator: search.queryMatch ?? "contains",
+              expression: search.queryText,
+            }
+          : undefined,
+    }),
+    [
+      search.pageText,
+      search.pageMatch,
+      search.queryText,
+      search.queryMatch,
+      hasQueries,
+    ],
+  );
+}
 /** The URL update for applied text filters. Google can't combine a query
  *  filter with the brand split, so a query filter clears the brand. */
 export function textFilterSearch(

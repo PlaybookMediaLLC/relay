@@ -254,7 +254,7 @@
       "criticality": "P0",
       "enforcementLayers": ["domain", "database_constraint"],
       "enforcingFiles": [
-        "src/server/billing/svix.ts",
+        "src/server/lib/svix.ts",
         "src/server/features/seo-checks/githubAppMode.ts",
         "src/server/features/growth/internalAuth.ts",
         "src/server/lib/dataforseo/pingback.ts",
@@ -262,7 +262,7 @@
       ],
       "applicableGoldenPaths": ["GP-06", "GP-09", "GP-10", "GP-12"],
       "positiveTests": [
-        "src/server/billing/svix.test.ts",
+        "src/server/lib/svix.test.ts",
         "verification/tests/adversarial-security.test.ts"
       ],
       "negativeTests": [
@@ -362,6 +362,18 @@
         "verification/tests/concurrency-resilience.test.ts"
       ],
       "adrs": ["ADR-006", "ADR-007", "ADR-008"]
+    },
+    {
+      "id": "INV-17",
+      "name": "Visible Primary Actions in Rank Tracking",
+      "statement": "The small primary buttons for adding domains and keywords must keep a visible label with a foreground distinct from the button background.",
+      "criticality": "P2",
+      "enforcementLayers": ["ui"],
+      "enforcingFiles": ["src/client/components/ui/button.tsx"],
+      "applicableGoldenPaths": ["GP-12"],
+      "positiveTests": ["tests/core-flows.e2e.ts"],
+      "negativeTests": ["tests/core-flows.e2e.ts"],
+      "adrs": ["ADR-001", "ADR-004", "ADR-011"]
     }
   ]
 }

@@ -9,6 +9,12 @@
  * thousands of pages in. The crawl stops only when the site refuses several
  * URLs in a row without serving any, or has kept the crawler waiting for hours
  * in total.
+ *
+ * A fresh URL's 429 also doubles the gap between requests, and the crawl keeps
+ * that pace for the rest of the audit. Returning to full speed after a run of
+ * served pages walked straight back into the limit: Hostinger, for one,
+ * served every page at one request every two seconds and refused pages again
+ * once the crawl sped back up to one a second.
  */
 
 /** Retries per URL after its first 429. Every 429 still pauses new URLs. */
@@ -19,8 +25,6 @@ const FIRST_DELAY_MS = 30_000;
 // playbook-seam: pace healthy origins at 250ms (4 req/s) while keeping instant 429 backoff
 const MIN_INTERVAL_MS = 250;
 const MAX_INTERVAL_MS = 10_000;
-/** Pages served in a row before pacing returns to normal. */
-const RECOVERY_PAGES = 20;
 /**
  * Waiting on 429s one audit may do in total. Cumulative, never reset: a site
  * that interleaves refusals with served pages must still end, and a rendered
@@ -46,8 +50,6 @@ export type CrawlThrottleState = {
   refusals: Record<string, number>;
   /** URLs given up on since the last served page. */
   givenUpRun: number;
-  /** Pages served since the last 429. */
-  served: number;
   /** Waiting accrued over the whole audit. */
   cooldownMs: number;
 };
@@ -88,7 +90,6 @@ export function createCrawlThrottle(
     nextRequestAt: 0,
     pausedUntil: 0,
     givenUpRun: 0,
-    served: 0,
     cooldownMs: 0,
     ...previous,
     // A checkpoint from before refusals were tracked per URL has none.
@@ -117,7 +118,6 @@ export function createCrawlThrottle(
     count: number,
     retryAfter: string | null,
   ) => {
-    state.served = 0;
     // A URL's second refusal is expected on Shopify and says nothing new
     // about the site's pace; only a fresh URL's 429 slows the crawl down.
     if (count === 1) {
@@ -165,12 +165,8 @@ export function createCrawlThrottle(
       await pause(url, MAX_429_RETRIES + 1, retryAfter);
     },
     async recovered(url) {
-      state.served += 1;
       delete state.refusals[url];
-      const normalPace =
-        state.served >= RECOVERY_PAGES && state.intervalMs > MIN_INTERVAL_MS;
-      if (normalPace) state.intervalMs = MIN_INTERVAL_MS;
-      if (state.givenUpRun === 0 && !normalPace) return;
+      if (state.givenUpRun === 0) return;
       state.givenUpRun = 0;
       await save();
     },

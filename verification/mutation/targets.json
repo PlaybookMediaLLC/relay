@@ -46,9 +46,9 @@
       "category": "reversed_condition",
       "goldenPath": "GP-12",
       "file": "src/server/lib/scrape.ts",
-      "description": "Re-introduce SSRF origin prefix-confusion (startsWith) in parseSitemapUrls",
-      "find": "parsed.origin === origin && // playbook-seam: exact origin match prevents prefix confusion (example.com.evil.com)",
-      "replace": "resolved.startsWith(origin) &&",
+      "description": "Re-introduce SSRF origin prefix-confusion (startsWith) in parseSitemapLocs",
+      "find": "resolved.origin === origin",
+      "replace": "resolved.toString().startsWith(origin)",
       "testFiles": ["verification/tests/adversarial-security.test.ts"]
     },
     {
@@ -104,13 +104,13 @@
       "id": "MUT-10",
       "category": "disabled_webhook_verification",
       "goldenPath": "GP-06",
-      "file": "src/server/billing/svix.ts",
+      "file": "src/server/lib/svix.ts",
       "description": "Bypass Svix timestamp tolerance check allowing old webhook replays",
       "find": "Math.abs(nowSeconds - timestampSeconds) > SIGNATURE_TOLERANCE_SECONDS",
       "replace": "false && Math.abs(nowSeconds - timestampSeconds) > SIGNATURE_TOLERANCE_SECONDS",
       "testFiles": [
         "verification/tests/adversarial-security.test.ts",
-        "src/server/billing/svix.test.ts"
+        "src/server/lib/svix.test.ts"
       ]
     },
     {

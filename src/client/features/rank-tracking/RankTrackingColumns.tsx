@@ -1,3 +1,4 @@
+import { cpcHelp, type Money } from "@/client/lib/money";
 import { useMemo, type MutableRefObject } from "react";
 import type { ColumnDef } from "@tanstack/react-table";
 import { StarIcon as Star } from "@phosphor-icons/react";
@@ -29,7 +30,6 @@ const HEADER_TOOLTIPS: Record<string, string> = {
   keyword: "The search term being tracked in Google",
   volume: "Estimated monthly search volume from Google",
   kd: "Keyword difficulty score (0-100) — higher means harder to rank",
-  cpc: "Average cost per click in Google Ads (USD)",
   desktopPosition:
     "Current Google ranking position, showing change from the comparison period",
   mobilePosition:
@@ -87,25 +87,27 @@ const kdColumn: ColumnDef<RankTrackingRow> = {
   meta: { headerClassName: "text-right", cellClassName: "text-right" },
 };
 
-const cpcColumn: ColumnDef<RankTrackingRow> = {
-  id: "cpc",
-  accessorFn: (row) => row.cpc ?? undefined,
-  header: ({ column }) => (
-    <SortableHeader
-      column={column}
-      label="CPC"
-      title={HEADER_TOOLTIPS.cpc}
-      className={RANK_TRACKING_HEADER_CLASS}
-      align="right"
-    />
-  ),
-  size: 80,
-  cell: ({ getValue }) => (
-    <CpcCell value={getValue<number | undefined>() ?? null} />
-  ),
-  sortUndefined: "last",
-  meta: RIGHT_ALIGNED,
-};
+function makeCpcColumn(money: Money): ColumnDef<RankTrackingRow> {
+  return {
+    id: "cpc",
+    accessorFn: (row) => row.cpc ?? undefined,
+    header: ({ column }) => (
+      <SortableHeader
+        column={column}
+        label="CPC"
+        title={cpcHelp(money)}
+        className={RANK_TRACKING_HEADER_CLASS}
+        align="right"
+      />
+    ),
+    size: 80,
+    cell: ({ getValue }) => (
+      <CpcCell money={money} value={getValue<number | undefined>() ?? null} />
+    ),
+    sortUndefined: "last",
+    meta: RIGHT_ALIGNED,
+  };
+}
 
 // Hidden column. The table always sorts by it first, so pinned keywords stay
 // on top and each group keeps the sort the user picked.
@@ -270,13 +272,15 @@ function makeSerpColumn(
 
 /** Without `actions` the table is read-only: no selection, pins or history. */
 export function useRankTrackingColumns(options: {
+  money: Money;
   showDesktop: boolean;
   showMobile: boolean;
   domain: string;
   actions?: RankTrackingActions;
   locationName?: string | null;
 }): ColumnDef<RankTrackingRow>[] {
-  const { showDesktop, showMobile, domain, actions, locationName } = options;
+  const { showDesktop, showMobile, domain, actions, locationName, money } =
+    options;
   const locationLabel = locationName
     ? formatLocationLabel(locationName, 2)
     : undefined;
@@ -294,7 +298,7 @@ export function useRankTrackingColumns(options: {
       cols.push(makeDeviceColumn("mobile"));
       cols.push(makeUrlColumn("mobile", domain));
     }
-    cols.push(makeVolumeColumn(locationLabel), kdColumn, cpcColumn);
+    cols.push(makeVolumeColumn(locationLabel), kdColumn, makeCpcColumn(money));
     if (showDesktop) {
       cols.push(makeSerpColumn("desktop"));
     }
@@ -302,5 +306,5 @@ export function useRankTrackingColumns(options: {
       cols.push(makeSerpColumn("mobile"));
     }
     return cols;
-  }, [showDesktop, showMobile, domain, actions, locationLabel]);
+  }, [showDesktop, showMobile, domain, actions, locationLabel, money]);
 }
