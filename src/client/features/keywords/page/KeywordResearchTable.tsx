@@ -1,3 +1,5 @@
+import { formatUsd, cpcHelp } from "@/client/lib/money";
+import { useMoney } from "@/client/lib/useMoney";
 import { useMemo } from "react";
 import {
   createColumnHelper,
@@ -57,6 +59,7 @@ export function KeywordResearchTable({
   toolbar,
   footer,
 }: Props) {
+  const money = useMoney();
   const selectAnchorRef = useSelectionAnchor();
   const rowSelection = useMemo<RowSelectionState>(
     () =>
@@ -131,14 +134,14 @@ export function KeywordResearchTable({
           <SortableHeader
             column={sortColumn("cpc")}
             label="CPC"
-            helpText="Cost per click in USD."
+            helpText={cpcHelp(money)}
             align="right"
           />
         ),
         cell: ({ row, getValue }) => {
           if (row.original.parentKeyword) return null;
           const value = getValue();
-          return value == null ? "-" : value.toFixed(2);
+          return formatUsd(value, money);
         },
         meta: {
           headerClassName: "text-right",
@@ -187,7 +190,14 @@ export function KeywordResearchTable({
         },
       }),
     ];
-  }, [selectAnchorRef, serpLoadingKeyword, sortDir, sortField, toggleSort]);
+  }, [
+    money,
+    selectAnchorRef,
+    serpLoadingKeyword,
+    sortDir,
+    sortField,
+    toggleSort,
+  ]);
   const table = useDataTable({
     data: filteredRows,
     columns,

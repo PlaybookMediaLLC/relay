@@ -20,6 +20,15 @@ const mocks = vi.hoisted(() => ({
   list: vi.fn(),
   replace: vi.fn(),
 }));
+vi.mock("@/server/features/ga4/services/Ga4Service", () => ({
+  Ga4Service: { getConnection: async () => null },
+}));
+vi.mock("@/server/features/gsc/services/GscService", () => ({
+  GscService: { getConnection: async () => null },
+}));
+vi.mock("@/server/features/reports/services/ReportService", () => ({
+  ReportService: { listReports: async () => ({ reports: [] }) },
+}));
 vi.mock("cloudflare:workers", () => ({ env: {} }));
 vi.mock("@/server/features/projects/services/ProjectService", () => ({
   ProjectService: {

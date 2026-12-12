@@ -2,7 +2,7 @@ import { buildStrikingDistanceRows } from "@/server/features/gsc/searchPerforman
 import type { GscSearchAnalyticsRow } from "@/server/lib/gscClient";
 import type { OpportunityCandidate } from "@/types/schemas/opportunities";
 import { scoreCandidate, type ScoringContext } from "./scoreCandidate";
-import { bounded, metrics } from "./shared";
+import { bounded, metrics, usableRow, type UsableGscRow } from "./shared";
 
 /** The best page for a query ranks from 5 to 20 with 100+ impressions. */
 export function strikingDistance(
@@ -10,12 +10,13 @@ export function strikingDistance(
   context: ScoringContext,
 ): OpportunityCandidate[] {
   // queryPages is sorted, so the first row per query and page is stable.
-  const sources = new Map<string, GscSearchAnalyticsRow>();
+  const sources = new Map<string, UsableGscRow>();
   for (const row of queryPages) {
+    if (!usableRow(row, 1)) continue;
     const key = JSON.stringify(row.keys);
     if (!sources.has(key)) sources.set(key, row);
   }
-  return buildStrikingDistanceRows(queryPages, queryPages.length)
+  return buildStrikingDistanceRows([...sources.values()], queryPages.length)
     .filter((row) => row.impressions >= 100)
     .map((row) => {
       // buildStrikingDistanceRows only returns query+page pairs from queryPages.

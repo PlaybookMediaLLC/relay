@@ -78,7 +78,7 @@ export function buildSamChatModel(
 ): LanguageModelV3 {
   const access = getOpenRouterAccess(env);
   if (!access) {
-    throw new Error("OPENROUTER_API_KEY is required for the SAM agent");
+    throw new Error("OPENROUTER_API_KEY is required for the Sam agent");
   }
   const modelId = options?.fast
     ? (getEnvValueSync(env, "OPENROUTER_FAST_MODEL") ??
@@ -103,7 +103,7 @@ export async function requireOpenRouterAccess(): Promise<OpenRouterAccess> {
   return access;
 }
 
-// OpenRouter model slug used for the SAM in-app chat agent. Override with
+// OpenRouter model slug used for the Sam in-app chat agent. Override with
 // OPENROUTER_MODEL to swap models without a code change.
 const DEFAULT_CHAT_AGENT_MODEL = "openai/gpt-5.6-luna";
 
@@ -120,7 +120,7 @@ const DEFAULT_CHAT_AGENT_MODEL = "openai/gpt-5.6-luna";
  * accounting above captures.
  *
  * Sync on purpose: Think's `getModel()` hook is sync and runs on every turn,
- * so the SAM agent reads its access/model from its DO env and builds here.
+ * so the Sam agent reads its access/model from its DO env and builds here.
  */
 export function buildChatAgentModel(
   access: OpenRouterAccess,

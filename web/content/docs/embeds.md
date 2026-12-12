@@ -11,10 +11,10 @@ An embed link shows a page of your project, live and read-only, on another site,
 2. In **Embed links**, turn on **Show this project in another dashboard**.
 3. Pick a view and copy its link.
 
-| View | What the link shows |
-| --- | --- |
-| Overview | Rankings and Search Console together |
-| Rank Tracking | The rank tracking table, with a tracker picker |
+| View           | What the link shows                                                                             |
+| -------------- | ----------------------------------------------------------------------------------------------- |
+| Overview       | Rankings and Search Console together                                                            |
+| Rank Tracking  | The rank tracking table, with a tracker picker                                                  |
 | Search Console | Search Console queries and pages, once [Search Console is connected](/docs/google-integrations) |
 
 Only workspace owners and admins can turn on embed links.

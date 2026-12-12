@@ -254,7 +254,7 @@
       "criticality": "P0",
       "enforcementLayers": ["domain", "database_constraint"],
       "enforcingFiles": [
-        "src/server/billing/svix.ts",
+        "src/server/lib/svix.ts",
         "src/server/features/seo-checks/githubAppMode.ts",
         "src/server/features/growth/internalAuth.ts",
         "src/server/lib/dataforseo/pingback.ts",
@@ -262,7 +262,7 @@
       ],
       "applicableGoldenPaths": ["GP-06", "GP-09", "GP-10", "GP-12"],
       "positiveTests": [
-        "src/server/billing/svix.test.ts",
+        "src/server/lib/svix.test.ts",
         "verification/tests/adversarial-security.test.ts"
       ],
       "negativeTests": [

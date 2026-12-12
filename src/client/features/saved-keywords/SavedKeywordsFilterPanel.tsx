@@ -1,3 +1,4 @@
+import { useMoney } from "@/client/lib/useMoney";
 import {
   MinusIcon as Minus,
   PlusIcon as Plus,
@@ -21,6 +22,7 @@ export function SavedKeywordsFilterPanel({
   activeFilterCount: number;
   onReset: () => void;
 }) {
+  const money = useMoney();
   return (
     <DataTableFilterPanel activeCount={activeFilterCount} onReset={onReset}>
       <div className="grid grid-cols-1 gap-2 lg:grid-cols-2">
@@ -50,7 +52,7 @@ export function SavedKeywordsFilterPanel({
         />
         <FilterRangeInputs
           form={form}
-          title="CPC (USD)"
+          title={`CPC (${money.currency.toUpperCase()})`}
           minName="minCpc"
           maxName="maxCpc"
           step="0.01"

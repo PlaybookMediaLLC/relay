@@ -27,7 +27,11 @@ const ACCOUNT_DDL = testDb.ddl;
 
 const mocks = vi.hoisted(() => {
   type GscClientOptions = { userId: string; gscAccountId?: string };
-  type GscSite = { siteUrl: string; permissionLevel: string };
+  type GscSite = {
+    siteUrl: string;
+    permissionLevel: string;
+    platformProperty?: { platform: string; handle?: string };
+  };
   const listSites = vi.fn<(opts: GscClientOptions) => Promise<GscSite[]>>();
   const getUserInfoEmail =
     vi.fn<(opts: GscClientOptions) => Promise<string | null>>();
@@ -130,6 +134,35 @@ describe("GscService.setSite", () => {
     await GscService.setSite({ ...baseInput, siteUrl: "https://x/" });
     expect(mocks.upsert).toHaveBeenLastCalledWith(
       expect.objectContaining({ connectedAccountEmail: null }),
+    );
+  });
+
+  it("stores platform and handle metadata for verified platform properties", async () => {
+    mocks.listSites.mockResolvedValue([
+      {
+        siteUrl: "sc-creator-profile:youtube.com/channel/UC123",
+        permissionLevel: "siteOwner",
+        platformProperty: { platform: "youtube", handle: "@openseo" },
+      },
+    ]);
+    mocks.getUserInfoEmail.mockResolvedValue("creator@example.com");
+    mocks.upsert.mockResolvedValue({
+      siteUrl: "sc-creator-profile:youtube.com/channel/UC123",
+      platform: "youtube",
+      platformHandle: "@openseo",
+    });
+
+    await GscService.setSite({
+      ...baseInput,
+      siteUrl: "sc-creator-profile:youtube.com/channel/UC123",
+    });
+
+    expect(mocks.upsert).toHaveBeenCalledWith(
+      expect.objectContaining({
+        siteUrl: "sc-creator-profile:youtube.com/channel/UC123",
+        platform: "youtube",
+        platformHandle: "@openseo",
+      }),
     );
   });
 

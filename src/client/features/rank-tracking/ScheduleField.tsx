@@ -1,3 +1,8 @@
+import {
+  estimateRankCheckCredits,
+  RANK_CHECK_DURATION_COPY,
+} from "@/shared/rank-tracking";
+import type { SaveConfigInput } from "./useSaveConfigMutations";
 import { useId, useState } from "react";
 import { InfoIcon as Info } from "@phosphor-icons/react";
 import { Button } from "@/client/components/ui/button";
@@ -148,5 +153,39 @@ export function ScheduleField({
         </p>
       )}
     </Field>
+  );
+}
+
+export function CostEstimate({
+  devices,
+  serpDepth,
+  schedule,
+}: Pick<SaveConfigInput, "devices" | "serpDepth" | "schedule">) {
+  const { costUsd: costPerKeyword } = estimateRankCheckCredits(
+    ["plain keyword"],
+    devices,
+    serpDepth,
+  );
+  const checksPerMonth =
+    schedule === "daily" ? 30 : schedule === "weekly" ? 4 : 1;
+  return (
+    <div className="space-y-0.5 rounded-lg bg-muted px-3 py-2.5 text-xs text-muted-foreground">
+      <div>
+        <span className="font-mono font-semibold text-foreground">
+          up to ${costPerKeyword.toFixed(4)}
+        </span>{" "}
+        per keyword per check
+      </div>
+      <div>{RANK_CHECK_DURATION_COPY}</div>
+      {schedule !== "manual" && (
+        <div>
+          50 keywords would cost up to{" "}
+          <span className="font-mono font-semibold text-foreground">
+            ${(costPerKeyword * 50 * checksPerMonth).toFixed(2)}
+          </span>
+          /month
+        </div>
+      )}
+    </div>
   );
 }

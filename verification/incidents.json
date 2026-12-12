@@ -208,6 +208,110 @@
       "regressionTestName": "INC-013: reconcileSpend alerts via captureServerError when a row dead-letters at max attempts",
       "goldenPaths": ["GP-07"],
       "invariants": ["INV-08"]
+    },
+    {
+      "id": "INC-014",
+      "title": "Hosted web research bypassed monthly spend limits",
+      "discoveredDate": "2026-12-11",
+      "severity": "P1",
+      "rootCause": "The upstream Context client reserved provider credits directly, bypassing spend admission.",
+      "whyMissed": "Tests covered the provider balance but did not exercise organization or project spend limits.",
+      "siblingAudit": "Checked both web research and web insights calls and the reconciliation provider mapping.",
+      "fixedFiles": [
+        "src/server/lib/context/metered-call.ts",
+        "src/server/billing/spendAdmission.ts",
+        "src/server/billing/spendReconcile.ts"
+      ],
+      "regressionTestFile": "src/server/mcp/tools/web-research-tools.test.ts",
+      "regressionTestName": "INC-014: refuses web research before contacting the provider when the spend limit is reached",
+      "goldenPaths": ["GP-07", "GP-14"],
+      "invariants": ["INV-06", "INV-07"]
+    },
+    {
+      "id": "INC-015",
+      "title": "Simultaneous Stripe JWT deliveries could both pass replay checks",
+      "discoveredDate": "2026-12-11",
+      "severity": "P1",
+      "rootCause": "A separate lookup and insert allowed both requests to see an unused identifier.",
+      "whyMissed": "A sequential replay missed the race.",
+      "siblingAudit": "Checked the signature expiry, signed method, target and body binding and legacy signature fallback.",
+      "fixedFiles": [
+        "src/server/stripe-projects/signature.ts",
+        "src/server/stripe-projects/repository.ts"
+      ],
+      "regressionTestFile": "src/server/stripe-projects/handler.test.ts",
+      "regressionTestName": "INC-015: accepts Stripe's JWT signature once, and only for the request it was signed for",
+      "goldenPaths": ["GP-06"],
+      "invariants": ["INV-12"]
+    },
+    {
+      "id": "INC-016",
+      "title": "Concurrent Stripe key rotation left a usable orphan key",
+      "discoveredDate": "2026-12-11",
+      "severity": "P1",
+      "rootCause": "Credential rotation replaced the key without checking which key it had read.",
+      "whyMissed": "Tests rotated one credential at a time.",
+      "siblingAudit": "Checked resource lookup, removal, key revocation and retry handling.",
+      "fixedFiles": [
+        "src/server/stripe-projects/service.ts",
+        "src/server/stripe-projects/repository.ts"
+      ],
+      "regressionTestFile": "src/server/stripe-projects/handler.test.ts",
+      "regressionTestName": "INC-016: concurrent credential rotations leave only the winning key",
+      "goldenPaths": ["GP-06", "GP-14"],
+      "invariants": ["INV-01"]
+    },
+    {
+      "id": "INC-017",
+      "title": "A weekly report could reach a former project member",
+      "discoveredDate": "2026-12-11",
+      "severity": "P2",
+      "rootCause": "Report delivery used membership and recipient details loaded before the provider request and delivery queue.",
+      "whyMissed": "Tests removed access only before candidate selection.",
+      "siblingAudit": "Checked the verified email, product opt-in, deletion status, membership and project access immediately before sending.",
+      "fixedFiles": [
+        "src/server/features/weekly-report/sendWeeklyReports.ts",
+        "src/server/features/weekly-report/WeeklyReportRepository.ts"
+      ],
+      "regressionTestFile": "src/server/features/weekly-report/sendWeeklyReports.test.ts",
+      "regressionTestName": "INC-017: skips reports when membership is revoked during the Search Console fetch",
+      "goldenPaths": ["GP-02", "GP-10"],
+      "invariants": ["INV-01", "INV-02"]
+    },
+    {
+      "id": "INC-018",
+      "title": "Stripe provisioning buffered an unbounded request before signature verification",
+      "discoveredDate": "2026-12-11",
+      "severity": "P2",
+      "rootCause": "The request body was read in full before verifying the signature.",
+      "whyMissed": "Signature fixtures only exercised small payloads.",
+      "siblingAudit": "Checked the shared body reader for audit responses and text webhook limits.",
+      "fixedFiles": [
+        "src/server/stripe-projects/handler.ts",
+        "src/server/lib/request-body.ts"
+      ],
+      "regressionTestFile": "src/server/stripe-projects/handler.test.ts",
+      "regressionTestName": "INC-018: rejects oversized Stripe payloads before checking signatures",
+      "goldenPaths": ["GP-06"],
+      "invariants": ["INV-12"]
+    },
+    {
+      "id": "INC-019",
+      "title": "Rank tracker repricing could undo a concurrent pause",
+      "discoveredDate": "2026-12-11",
+      "severity": "P2",
+      "rootCause": "Rollback restored the old interval regardless of updates after the schedule was saved.",
+      "whyMissed": "The cost change test had only one writer.",
+      "siblingAudit": "Checked the MCP pricing rollback and conditional schedule update against the rank tracker repository.",
+      "fixedFiles": [
+        "src/server/features/rank-tracking/repositories/RankTrackingRepository.ts",
+        "src/server/features/rank-tracking/services/RankTrackingService.ts",
+        "src/server/mcp/tools/set-rank-tracker-schedule.ts"
+      ],
+      "regressionTestFile": "src/server/features/rank-tracking/repositories/RankTrackingRepository.query.test.ts",
+      "regressionTestName": "INC-019: a failed reprice cannot undo a concurrent pause",
+      "goldenPaths": ["GP-07", "GP-12"],
+      "invariants": ["INV-15"]
     }
   ]
 }

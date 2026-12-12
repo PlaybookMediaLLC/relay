@@ -1,4 +1,4 @@
-/* eslint-disable max-lines -- the SAM Durable Object: per-turn gates, credit hold and metering, telemetry, and recovery hooks */
+/* eslint-disable max-lines -- the Sam Durable Object: per-turn gates, credit hold and metering, telemetry, and recovery hooks */
 import { Think } from "@cloudflare/think";
 import type {
   ChatErrorContext,
@@ -59,7 +59,7 @@ import { MCP_SCOPE } from "@/lib/oauth-resource";
 import { AuthRepository } from "@/server/auth/repositories/AuthRepository";
 import type { ToolAuthContext } from "@/server/mcp/context";
 
-// SAM's read-only view of the project's shared memory. The block has no `set`
+// Sam's read-only view of the project's shared memory. The block has no `set`
 // provider, so Think exposes no set_context tool for it; writes go through the
 // update_project_context tool, the same one MCP clients and the settings UI use.
 const PROJECT_CONTEXT_BLOCK = "project_context";
@@ -118,7 +118,7 @@ type SamContext = {
 };
 
 /**
- * Durable Object backing the SAM in-app agent, built on Think. One DO per chat
+ * Durable Object backing the Sam in-app agent, built on Think. One DO per chat
  * session (Think hosts one conversation per instance); the DO instance name IS
  * the session id, set by the client (`useAgent({ name: sessionId })`) and
  * authorized in the Worker (`onBeforeConnect`) before any connection reaches
@@ -133,7 +133,7 @@ type SamContext = {
  * writes through ProjectContextService.
  */
 export class SamChatAgent extends Think {
-  // SAM's toolset is the MCP tools from beforeTurn; it has no use for Think's
+  // Sam's toolset is the MCP tools from beforeTurn; it has no use for Think's
   // workspace bash tool, whose just-bash dependency is stubbed out of the
   // bundle anyway (see vite.config.ts) to keep ~30 MB of eagerly-evaluated
   // source out of every isolate's baseline heap.
@@ -315,7 +315,7 @@ export class SamChatAgent extends Think {
     return withPgClient(async () => {
       const ctx = await this.loadSamContext();
       if (!ctx) {
-        return "You are SAM, the SEO agent inside OpenSEO. This chat session no longer exists; tell the user to start a new chat.";
+        return "You are Sam, the SEO agent inside OpenSEO. This chat session no longer exists; tell the user to start a new chat.";
       }
       const context = await this.getProjectContextMemoized(ctx.project.id);
       return buildSamSystemPrompt(
@@ -326,7 +326,7 @@ export class SamChatAgent extends Think {
           locationCode: ctx.project.locationCode,
           languageCode: ctx.project.languageCode,
         },
-        // Nothing recorded about the business yet: SAM runs its intake flow.
+        // Nothing recorded about the business yet: Sam runs its intake flow.
         { intakeMode: context.missingSections.includes("business_overview") },
       );
     });
@@ -419,7 +419,7 @@ export class SamChatAgent extends Think {
         );
       }
 
-      // Gate every turn on credits in hosted mode: SAM is open to every plan
+      // Gate every turn on credits in hosted mode: Sam is open to every plan
       // (including free), and LLM tokens plus DataForSEO tool calls all draw
       // down the org's credit balance. Self-hosted brings its own provider
       // keys and has no Autumn balance, so it's ungated. Depletion is
@@ -437,7 +437,7 @@ export class SamChatAgent extends Think {
           turn.refusal = "credits";
           // A spent budget holds credits back; buying more would not help.
           return this.refusalTurn(
-            `${gate.budgetReached ? "You've hit your monthly auto-reload budget. Raise it" : "You're out of credits. Upgrade your plan or buy more credits"} on the Billing page to keep using SAM.`,
+            `${gate.budgetReached ? "You've hit your monthly auto-reload budget. Raise it" : "You're out of credits. Upgrade your plan or buy more credits"} on the Billing page to keep using Sam.`,
           );
         }
         const hold = await holdTaskCredits(customer, gate);

@@ -40,9 +40,10 @@ async function ask(
     ? await sha256Hex(`${path}:${JSON.stringify(payload)}`)
     : null;
   if (cacheKey) {
-    const hit = await readCached<unknown>("seo-report-research", cacheKey).catch(
-      () => null,
-    );
+    const hit = await readCached<unknown>(
+      "seo-report-research",
+      cacheKey,
+    ).catch(() => null);
     if (hit?.ok) return hit.data;
   }
   const task = await fetchDataforseoTask(path, payload, lookup.apiKey);
@@ -149,6 +150,7 @@ export async function domainKeywords(lookup: Lookup, domain: string) {
       target: domain,
       ...MARKET,
       limit: DOMAIN_KEYWORDS,
+      item_types: ["organic"],
       order_by: ["ranked_serp_element.serp_item.etv,desc"],
     },
   );

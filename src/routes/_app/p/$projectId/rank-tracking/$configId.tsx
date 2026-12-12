@@ -22,7 +22,7 @@ function RankTrackingConfigRoute() {
   const navigate = useNavigate();
   const search = Route.useSearch();
   const queryClient = useQueryClient();
-  const [showConfigModal, setShowConfigModal] = useState(false);
+  const [modal, setModal] = useState<"edit" | number | null>(null);
 
   const configsQuery = useQuery({
     queryKey: ["rankTrackingConfigs", projectId],
@@ -96,17 +96,28 @@ function RankTrackingConfigRoute() {
             replace: true,
           });
         }}
-        onEdit={() => setShowConfigModal(true)}
+        activeConfigs={configsQuery.data}
+        onAddLocation={setModal}
+        onEdit={() => setModal("edit")}
       />
 
-      {showConfigModal && (
+      {modal !== null && (
         <RankTrackingConfigModal
           projectId={projectId}
-          existingConfig={config}
-          onClose={() => setShowConfigModal(false)}
-          onSaved={() => {
-            setShowConfigModal(false);
+          existingConfig={modal === "edit" ? config : null}
+          addLocationFrom={
+            modal === "edit" ? undefined : { config, keywordCount: modal }
+          }
+          onConfigCreated={invalidateConfigs}
+          onClose={() => setModal(null)}
+          onSaved={(createdId) => {
+            setModal(null);
             invalidateConfigs();
+            if (createdId)
+              void navigate({
+                to: "/p/$projectId/rank-tracking/$configId",
+                params: { projectId, configId: createdId },
+              });
           }}
         />
       )}

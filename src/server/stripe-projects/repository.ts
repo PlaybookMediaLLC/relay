@@ -2,6 +2,7 @@ import { and, eq, gt, inArray } from "drizzle-orm";
 import { db } from "@/db";
 import {
   apikey,
+  verification,
   stripeProjectsGrants,
   stripeProjectsResources,
 } from "@/db/schema";
@@ -31,6 +32,17 @@ function resourceScope(scope: StripeProjectsScope) {
     eq(stripeProjectsResources.organizationId, scope.organizationId),
     eq(stripeProjectsResources.stripeAccountId, scope.stripeAccountId),
   );
+}
+
+// playbook-seam: claim a signed request once, even across concurrent workers.
+async function claimToken(jti: string, expiresAt: Date) {
+  const id = `stripe-projects-jti:${jti}`;
+  const [claimed] = await db
+    .insert(verification)
+    .values({ id, identifier: id, value: "seen", expiresAt })
+    .onConflictDoNothing()
+    .returning({ id: verification.id });
+  return Boolean(claimed);
 }
 
 async function insertGrant(grant: Grant) {
@@ -101,12 +113,19 @@ async function findResource(scope: StripeProjectsScope, id: string) {
 async function setResourceApiKey(
   scope: StripeProjectsScope,
   id: string,
+  previousKeyId: string,
   apiKeyId: string,
 ) {
   const rows = await db
     .update(stripeProjectsResources)
     .set({ apiKeyId })
-    .where(and(eq(stripeProjectsResources.id, id), resourceScope(scope)))
+    .where(
+      and(
+        eq(stripeProjectsResources.id, id),
+        resourceScope(scope),
+        eq(stripeProjectsResources.apiKeyId, previousKeyId),
+      ),
+    )
     .returning({ id: stripeProjectsResources.id });
   return rows.length > 0;
 }
@@ -136,6 +155,7 @@ async function deleteApiKeys(userId: string, apiKeyIds: string[]) {
 }
 
 export const StripeProjectsRepository = {
+  claimToken,
   insertGrant,
   findGrantByAccessToken,
   rotateGrantTokens,

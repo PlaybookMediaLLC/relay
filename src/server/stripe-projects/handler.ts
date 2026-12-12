@@ -1,7 +1,8 @@
+import { readBodyBytes } from "@/server/lib/request-body";
 import { z } from "zod";
 import { getOptionalEnvValue } from "@/server/lib/runtime-env";
 import { captureServerError } from "@/server/lib/posthog";
-import { verifyStripeSignature } from "./signature";
+import { verifyStripeRequest } from "./signature";
 import {
   API_SERVICE_ID,
   StripeProjectsError,
@@ -21,7 +22,7 @@ import {
 // The Stripe App manifest (deploy/stripe-app/stripe-app.json) points Stripe at
 // `<origin>/api/stripe-projects/`; Stripe appends `provisioning/<name>` and
 // calls the token endpoint at `oauth/token`. Hosted only, and off until the
-// signing secret is set.
+// signing secret or the Stripe API key is set.
 const STRIPE_PROJECTS_PATH_PREFIX = "/api/stripe-projects/";
 const API_VERSION = "0.1d";
 
@@ -44,7 +45,6 @@ const optional = <T extends z.ZodType>(schema: T) =>
   );
 
 const accountRequestSchema = z.object({
-  id: z.string().min(1),
   email: z.email(),
   name: optional(z.string()),
   expires_at: optional(z.string()),
@@ -52,8 +52,6 @@ const accountRequestSchema = z.object({
   orchestrator: z.object({
     stripe: z.object({ account: z.string().min(1) }),
   }),
-  code_challenge: optional(z.string().regex(/^[A-Za-z0-9_-]{43,128}$/)),
-  code_challenge_method: optional(z.literal("S256")),
 });
 
 const resourceCreateSchema = z.object({ service_id: z.string().min(1) });
@@ -67,31 +65,44 @@ const deepLinkSchema = z.object({
 type Envelope = "flat" | "typed" | "status" | "oauth";
 
 export async function handleStripeProjectsRequest(request: Request) {
-  const secret = await getOptionalEnvValue("STRIPE_PROJECTS_SIGNING_SECRET");
-  if (!secret) return new Response("Not found", { status: 404 });
+  const [signingSecret, apiKey, apiBaseUrl] = await Promise.all([
+    getOptionalEnvValue("STRIPE_PROJECTS_SIGNING_SECRET"),
+    getOptionalEnvValue("STRIPE_PROJECTS_API_KEY"),
+    getOptionalEnvValue("STRIPE_PROJECTS_API_BASE_URL"),
+  ]);
+  if (!signingSecret && !apiKey) {
+    return new Response("Not found", { status: 404 });
+  }
 
   const path = new URL(request.url).pathname.slice(
     STRIPE_PROJECTS_PATH_PREFIX.length,
   );
-  const body = request.method === "GET" ? "" : await request.text();
-  const signed = await verifyStripeSignature({
-    header: request.headers.get("stripe-signature"),
-    payload: body,
-    secret,
+  // The signatures cover the body's exact bytes.
+  const bytes = await readBodyBytes(request, 2 * 1024 * 1024); // playbook-seam: bound unsigned requests
+  if (!bytes) return new Response("Payload too large", { status: 413 });
+  const body = new TextDecoder().decode(bytes);
+  const signed = await verifyStripeRequest({
+    request,
+    body: bytes,
+    signingSecret,
+    apiKey,
+    apiBaseUrl: apiBaseUrl ?? "https://api.stripe.com",
   });
-  const resourceId = /^provisioning\/resources\/([^/]+)/.exec(path)?.[1] ?? "";
-  const route = `${request.method} ${resourceId ? path.replace(resourceId, ":id") : path}`;
-
-  // The token endpoint accepts a PKCE verifier in place of the signature.
-  if (route === "POST oauth/token") {
-    return respond("oauth", "", () => handleToken(body, signed));
-  }
+  // Stripe reads this code as "the signature was refused"; any other code on
+  // a 401 means the developer's bearer was.
   if (!signed) {
     return errorResponse("flat", "", {
-      code: "invalid_signature",
+      code: "signature_verification_failed",
       message: "Signature verification failed",
       status: 401,
     });
+  }
+  const resourceId = /^provisioning\/resources\/([^/]+)/.exec(path)?.[1] ?? "";
+  const route = `${request.method} ${resourceId ? path.replace(resourceId, ":id") : path}`;
+
+  // The token endpoint follows OAuth and carries no API-Version.
+  if (route === "POST oauth/token") {
+    return respond("oauth", "", () => handleToken(body));
   }
   if (request.headers.get("api-version") !== API_VERSION) {
     return errorResponse("flat", "", {
@@ -107,9 +118,7 @@ export async function handleStripeProjectsRequest(request: Request) {
     case "GET provisioning/services":
       return Response.json({ data: SERVICES });
     case "POST provisioning/account_requests":
-      return respond("typed", readRequestId(body), () =>
-        handleAccountRequest(body),
-      );
+      return respond("typed", "", () => handleAccountRequest(body));
   }
 
   return respond("status", resourceId, async () => {
@@ -128,12 +137,16 @@ export async function handleStripeProjectsRequest(request: Request) {
     switch (route) {
       case "POST provisioning/resources": {
         const input = parseJson(resourceCreateSchema, body);
-        const created = await provisionResource(scope, input.service_id);
+        const created = await provisionResource(
+          scope,
+          input.service_id,
+          request.headers.get("idempotency-key"),
+        );
         return completeResponse(created.id, created.apiKey);
       }
       case "GET provisioning/resources/:id":
-        // The key is only returned when it is minted (create and rotate);
-        // Stripe keeps it in its vault.
+        // The access configuration is only sent when it changes (create and
+        // rotate); Stripe keeps the last one it was given.
         await requireResource(scope, resourceId);
         return completeResponse(resourceId);
       case "POST provisioning/resources/:id/rotate_credentials": {
@@ -185,12 +198,11 @@ async function handleAccountRequest(body: string) {
     // there, or with no kyc block at all, the request is refused.
     emailVerified: input.kyc?.verified_fields?.includes("email") ?? false,
     stripeAccountId: input.orchestrator.stripe.account,
-    codeChallenge: input.code_challenge,
   });
-  return Response.json({ id: input.id, type: "oauth", oauth: { code } });
+  return Response.json({ type: "oauth", oauth: { code } });
 }
 
-async function handleToken(body: string, signed: boolean) {
+async function handleToken(body: string) {
   const form = new URLSearchParams(body);
   const grantType = form.get("grant_type");
   if (grantType === "authorization_code") {
@@ -198,13 +210,7 @@ async function handleToken(body: string, signed: boolean) {
     if (!code) {
       throw new StripeProjectsError("invalid_request", "code is required");
     }
-    return Response.json(
-      await exchangeCode({
-        code,
-        codeVerifier: form.get("code_verifier") ?? undefined,
-        signed,
-      }),
-    );
+    return Response.json(await exchangeCode(code));
   }
   if (grantType === "refresh_token") {
     const refreshToken = form.get("refresh_token");
@@ -226,10 +232,9 @@ function completeResponse(id: string, key?: string) {
   return Response.json({
     status: "complete",
     id,
-    service_id: API_SERVICE_ID,
-    complete: {
-      access_configuration: { ...(key ? { key } : {}), mcp_url: getMcpUrl() },
-    },
+    complete: key
+      ? { access_configuration: { key, mcp_url: getMcpUrl() } }
+      : {},
   });
 }
 
@@ -251,15 +256,6 @@ function parseJson<T>(schema: z.ZodType<T>, body: string): T {
     );
   }
   return parsed.data;
-}
-
-// Errors on an account request echo its id, even when the rest is invalid.
-function readRequestId(body: string) {
-  try {
-    return z.object({ id: z.string() }).parse(JSON.parse(body)).id;
-  } catch {
-    return "";
-  }
 }
 
 async function respond(
@@ -293,9 +289,9 @@ function errorResponse(
     envelope === "oauth"
       ? { error: code, error_description: message }
       : envelope === "typed"
-        ? { ...(id ? { id } : {}), type: "error", error }
+        ? { type: "error", error }
         : envelope === "status"
-          ? { status: "error", id, error }
+          ? { status: "error", ...(id ? { id } : {}), error }
           : { error };
   return Response.json(body, { status });
 }

@@ -121,6 +121,21 @@ beforeEach(async () => {
   `);
 });
 
+it("INC-019: a failed reprice cannot undo a concurrent pause", async () => {
+  await seedConfig({
+    id: "tracker",
+    scheduleInterval: "manual",
+    nextCheckAt: null,
+  });
+  await RankTrackingRepository.updateConfig(
+    "tracker",
+    "proj_1",
+    { scheduleInterval: "daily", nextCheckAt: NOW },
+    { scheduleInterval: "weekly", nextCheckAt: NOW },
+  );
+  expect(await getConfigRow("tracker")).toMatchObject({ nextCheckAt: null });
+});
+
 const NOW = "2026-08-01T12:00:00.000Z";
 
 async function seedProject(id: string, archivedAt: string | null = null) {

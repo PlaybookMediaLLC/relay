@@ -1,3 +1,4 @@
+import { OutdatedSkillsNote } from "@/client/features/reports/OutdatedSkillsNote";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -248,6 +249,7 @@ function ReportDetailPage() {
       />
       {reportQuery.isError ? <QueryError {...loadError} /> : null}
 
+      {report.skillsOutdated ? <OutdatedSkillsNote /> : null}
       <div className="relative min-h-0 flex-1">
         {/* View controls float over the top-right corner of the report frame.
             They belong to the viewer, not the document, so they overlay the

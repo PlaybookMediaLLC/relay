@@ -1,3 +1,4 @@
+import { type Money, formatUsd, cpcHelp } from "@/client/lib/money";
 import { useMemo } from "react";
 import {
   createColumnHelper,
@@ -26,6 +27,7 @@ import type {
 } from "@/client/features/domain/types";
 
 type Props = DataTableFrameProps & {
+  money: Money;
   domain: string;
   rows: KeywordRow[];
   selectedKeywords: Set<string>;
@@ -40,6 +42,7 @@ const keywordColumnHelper = createColumnHelper<KeywordRow>();
 
 export function DomainKeywordsTable({
   domain,
+  money,
   rows,
   selectedKeywords,
   visibleKeywords,
@@ -109,7 +112,7 @@ export function DomainKeywordsTable({
         header: () => (
           <SortableHeader
             label="CPC"
-            helpText="Cost per click in USD."
+            helpText={cpcHelp(money)}
             column={domainSortColumn(sortMode === "cpc", currentSortOrder, () =>
               onSortClick("cpc"),
             )}
@@ -117,7 +120,7 @@ export function DomainKeywordsTable({
         ),
         cell: ({ getValue }) => {
           const value = getValue();
-          return value == null ? "-" : `$${value.toFixed(2)}`;
+          return formatUsd(value, money);
         },
       }),
       keywordColumnHelper.display({
@@ -149,7 +152,7 @@ export function DomainKeywordsTable({
         cell: ({ getValue }) => <ScoreBadge value={getValue()} />,
       }),
     ],
-    [currentSortOrder, domain, onSortClick, selectAnchorRef, sortMode],
+    [money, currentSortOrder, domain, onSortClick, selectAnchorRef, sortMode],
   );
   const table = useDataTable({
     data: rows,

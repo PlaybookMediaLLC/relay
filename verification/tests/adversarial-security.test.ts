@@ -2,7 +2,7 @@ import { createHmac } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { hasOrgPermission } from "@/lib/org-permissions";
 import { requireOrgPermission } from "@/server/auth/org-gate";
-import { verifySvixSignature } from "@/server/billing/svix";
+import { verifySvixSignature } from "@/server/lib/svix";
 import { safeHttpUrl } from "@/shared/safe-url";
 import { reportDocumentResponse } from "@/shared/report-sandbox";
 import type * as UrlPolicyModule from "@/server/lib/audit/url-policy";

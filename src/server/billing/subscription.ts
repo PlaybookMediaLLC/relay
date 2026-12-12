@@ -391,15 +391,15 @@ export async function holdCredits(args: {
   return { hold, allowed: result.allowed, balance: result.balance };
 }
 
-// A research task or SAM turn holds up to this many credits while it runs, and
-// releases them, unspent, once its work is billed. About a typical SAM turn;
+// A research task or Sam turn holds up to this many credits while it runs, and
+// releases them, unspent, once its work is billed. About a typical Sam turn;
 // research model charges are smaller. Kept small because the task's own
 // DataForSEO calls hold their credits separately, and a larger hold would
 // leave them nothing on a nearly spent balance.
 const TASK_HOLD_CREDITS = 25;
 
 /**
- * Holds credits for one research task or SAM turn that
+ * Holds credits for one research task or Sam turn that
  * `checkUsageCreditsDepleted` admitted, so a burst of them can't all start on
  * the same balance: the reading that admitted each one is the same until
  * their spend is billed. The hold is at most the pool's balance, so any
@@ -468,7 +468,7 @@ export async function reserveUsageCredits(args: {
   customerId: string;
   callCredits: number[];
   creditFeature?: CreditFeature;
-  provider?: "dataforseo" | "openrouter"; // playbook-seam
+  provider?: "dataforseo" | "openrouter" | "context"; // playbook-seam
   /** How long an unsettled hold keeps its credits; see holdCredits. */
   ttlMs?: number;
 }): Promise<{ holds: UsageCreditHold[]; refusedCalls: number[] }> {
@@ -658,7 +658,7 @@ export async function settleUsageCredits(args: {
   creditFeature?: CreditFeature;
   /** Billed provider calls under this hold; empty when none was charged. */
   costs: Array<{ costUsd: number; path: string[] }>;
-  provider?: "dataforseo" | "openrouter"; // playbook-seam
+  provider?: "dataforseo" | "openrouter" | "context"; // playbook-seam
 }): Promise<void> {
   const { customer, hold, creditFeature, costs } = args;
   let actualCredits = 0;

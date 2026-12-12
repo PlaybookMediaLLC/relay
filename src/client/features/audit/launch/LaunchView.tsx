@@ -79,15 +79,16 @@ export function LaunchView({
           <div className="mt-4 space-y-4">
             <ProjectResearchTarget
               projectId={projectId}
-              onSelect={(domain) =>
-                controller.launchForm.setFieldValue(
-                  "url",
-                  domain ? `https://${domain}` : "",
-                )
-              }
+              onSelect={(domain) => {
+                const url = domain ? `https://${domain}` : "";
+                controller.launchForm.setFieldValue("url", url);
+                controller.syncScopeForUrl(url);
+              }}
             />
             <LaunchFormCard
               launchForm={controller.launchForm}
+              setScope={controller.setScope}
+              syncScopeForUrl={controller.syncScopeForUrl}
               commitMaxPagesInput={controller.commitMaxPagesInput}
               maxPagesLimit={controller.maxPagesLimit}
               canRenderJavaScript={controller.canRenderJavaScript}

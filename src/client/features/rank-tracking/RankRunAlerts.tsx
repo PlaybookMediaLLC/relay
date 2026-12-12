@@ -6,6 +6,7 @@ import { Alert, AlertDescription } from "@/client/components/ui/alert";
 import { InsufficientCreditsError } from "@/client/features/billing/InsufficientCreditsError";
 import {
   isOutOfCreditsRunError,
+  isUnsupportedLocationRunError,
   RANK_CHECK_DELAYED_ERROR,
 } from "@/shared/rank-tracking";
 import type { useRankRunPolling } from "./useRankRunPolling";
@@ -96,6 +97,17 @@ export function RankRunAlerts({
     );
   }
 
+  if (
+    run.status === "failed" &&
+    isUnsupportedLocationRunError(run.errorMessage)
+  ) {
+    return (
+      <Alert variant="warning">
+        <AlertTriangle />
+        <AlertDescription>{run.errorMessage}</AlertDescription>
+      </Alert>
+    );
+  }
   if (run.status === "failed") {
     return (
       <Alert variant="warning">

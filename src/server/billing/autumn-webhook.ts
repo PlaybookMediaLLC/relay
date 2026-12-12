@@ -7,7 +7,7 @@ import {
   handleAutoReloadWebhook,
 } from "./auto-reload";
 import { syncAutumnCustomerStatus } from "./customer-status-sync";
-import { verifySvixSignature } from "./svix";
+import { verifySvixSignature } from "@/server/lib/svix";
 import { readRequestText } from "@/server/lib/request-body";
 
 const autumnWebhookPayloadSchema = z

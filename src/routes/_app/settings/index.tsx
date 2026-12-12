@@ -1,3 +1,4 @@
+import { CurrencySetting } from "@/client/features/settings/CurrencySetting";
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { ApiKeySettings } from "@/client/features/settings/ApiKeySettings";
@@ -36,6 +37,7 @@ function PersonalSettings() {
           <ThemePreferenceRadio />
         </div>
         <DistanceUnitSetting />
+        <CurrencySetting />
       </section>
 
       {isEveryAppClientAuthMode() ? <EveryAppSettings /> : null}

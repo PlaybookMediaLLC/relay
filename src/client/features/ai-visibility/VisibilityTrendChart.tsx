@@ -31,24 +31,33 @@ const shortDate = (value: string | number) =>
   });
 
 /**
- * One point per calendar day, using the latest run in the selected period.
+ * One point per calendar day, using the most complete run, latest on a tie.
  * A run without eligible answers
  * leaves a gap, not a zero.
  */
-export function VisibilityTrendChart({ trend }: { trend: AiTrend }) {
+export function trendPoints(
+  trend: Pick<AiTrend, "runs"> & { current: Pick<AiTrend["current"], "start"> },
+) {
   const start = Date.parse(trend.current.start);
-  const latestByDay = new Map<string, AiTrend["runs"][number]>();
-  // Runs arrive oldest first; a later run replaces that day's earlier point.
+  const bestByDay = new Map<string, AiTrend["runs"][number]>();
+
   for (const run of trend.runs) {
     if (Date.parse(run.createdAt) <= start) continue;
-    latestByDay.set(new Date(run.createdAt).toDateString(), run);
+    const day = new Date(run.createdAt).toDateString();
+    const best = bestByDay.get(day);
+    if (!best || run.coverage.answered >= best.coverage.answered)
+      bestByDay.set(day, run);
   }
-  const data = [...latestByDay.values()].map((run) => ({
+  return [...bestByDay.values()].map((run) => ({
     time: Date.parse(run.createdAt),
     mentionRate: run.mentionRate,
     citationRate: run.citationRate,
     collected: `${run.coverage.answered} of ${run.coverage.expected} answers collected`,
   }));
+}
+
+export function VisibilityTrendChart({ trend }: { trend: AiTrend }) {
+  const data = trendPoints(trend);
   return (
     <ChartContainer
       config={chartConfig}

@@ -124,7 +124,7 @@ async function getKeywords(projectId: string, organizationId: string) {
                   query,
                   clicks: row.clicks,
                   impressions: row.impressions,
-                  position: row.position,
+                  position: row.position ?? 0,
                 },
               ]
             : [];
@@ -254,7 +254,7 @@ async function getEmergingQueries(projectId: string, organizationId: string) {
                   query,
                   clicks: row.clicks,
                   impressions: row.impressions,
-                  position: row.position,
+                  position: row.position ?? 0,
                 },
               ]
             : [];

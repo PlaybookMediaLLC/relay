@@ -87,6 +87,7 @@ export function foreignProjectCalls(b: Tenant, seeded: SeededData): ToolCall[] {
       arguments: { projectId, opportunityId: INTRUDER },
     },
     { name: "get_experiment_results", arguments: { projectId } },
+    { name: "archive_project", arguments: { projectId } },
   ];
 }
 

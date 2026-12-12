@@ -2,8 +2,55 @@ import { Button } from "@/client/components/ui/button";
 import { QueryError } from "@/client/components/QueryState";
 import type { GooglePickerAccount } from "./GooglePropertyPicker";
 
+export function GoogleAccountAction({
+  manageAccountsUrl,
+  linking,
+  disabled,
+  onReconnect,
+  switchAccount = false,
+}: {
+  manageAccountsUrl: string | null;
+  linking: boolean;
+  disabled: boolean;
+  onReconnect: () => void;
+  switchAccount?: boolean;
+}) {
+  if (manageAccountsUrl)
+    return (
+      <Button
+        variant="ghost"
+        size="sm"
+        nativeButton={false}
+        render={
+          <a
+            href={manageAccountsUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+          />
+        }
+      >
+        Manage Google accounts
+      </Button>
+    );
+  return (
+    <Button
+      variant="ghost"
+      size="sm"
+      onClick={onReconnect}
+      disabled={disabled}
+      pending={linking}
+    >
+      {linking
+        ? "Opening Google…"
+        : switchAccount
+          ? "Use a different Google account"
+          : "Add Google account"}
+    </Button>
+  );
+}
 export function GscPropertySetupHelp({
   accounts,
+  manageAccountsUrl,
   emptyGsc,
   loading,
   error,
@@ -13,6 +60,7 @@ export function GscPropertySetupHelp({
   onReconnect,
 }: {
   accounts: GooglePickerAccount[];
+  manageAccountsUrl: string | null;
   emptyGsc: boolean;
   loading: boolean;
   error: boolean;
@@ -83,15 +131,13 @@ export function GscPropertySetupHelp({
             >
               {loading ? "Refreshing…" : "Refresh"}
             </Button>
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={onReconnect}
+            <GoogleAccountAction
+              manageAccountsUrl={manageAccountsUrl}
+              linking={linking}
               disabled={loading || busy}
-              pending={linking}
-            >
-              {linking ? "Opening Google…" : "Use a different Google account"}
-            </Button>
+              onReconnect={onReconnect}
+              switchAccount
+            />
           </div>
         ) : null}
       </div>

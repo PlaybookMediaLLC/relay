@@ -1,3 +1,4 @@
+import { useMoney } from "@/client/lib/useMoney";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import {
@@ -83,17 +84,22 @@ function defaultComparePeriod(
 
 export function RankTrackingDomainDetail({
   config,
+  activeConfigs,
+  onAddLocation,
   projectId,
   search,
   onSearchChange,
   onEdit,
 }: {
   config: RankTrackingConfig;
+  activeConfigs: RankTrackingConfig[];
+  onAddLocation: (count: number) => void;
   projectId: string;
   search: RankTrackingDetailSearch;
   onSearchChange: (update: Partial<RankTrackingDetailSearch>) => void;
   onEdit: () => void;
 }) {
+  const money = useMoney();
   const planStatus = useHostedPlanGate();
   const queryClient = useQueryClient();
   const [showAddKeywords, setShowAddKeywords] = useState(false);
@@ -221,8 +227,8 @@ export function RankTrackingDomainDetail({
     activeDevice,
   );
   const filtered = useMemo(
-    () => applyFilters(rows ?? [], filters),
-    [rows, filters],
+    () => applyFilters(rows ?? [], filters, money),
+    [rows, filters, money],
   );
   const activeFilterCount = countActiveFilters(filters);
   const defaultSortId = showDesktop ? "desktopPosition" : "mobilePosition";
@@ -236,6 +242,7 @@ export function RankTrackingDomainDetail({
   const effectiveViewMode = historyAvailable ? viewMode : "table";
   const exportFiltered = (format: "csv" | "sheets") =>
     exportRankTracking({
+      money,
       format,
       rows: filtered,
       showDesktop,
@@ -280,6 +287,10 @@ export function RankTrackingDomainDetail({
       <div className="flex min-w-0 flex-1 flex-col overflow-hidden rounded-xl border border-border bg-card shadow-sm">
         {/* Domain header */}
         <RankTrackingDetailHeader
+          activeConfigs={activeConfigs}
+          projectId={projectId}
+          search={search}
+          onAddLocation={onAddLocation}
           config={config}
           run={run}
           costEstimate={costEstimate}

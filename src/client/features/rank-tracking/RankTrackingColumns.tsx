@@ -29,7 +29,7 @@ const HEADER_TOOLTIPS: Record<string, string> = {
   keyword: "The search term being tracked in Google",
   volume: "Estimated monthly search volume from Google",
   kd: "Keyword difficulty score (0-100) — higher means harder to rank",
-  cpc: "Average cost per click in Google Ads (USD)",
+  cpc: "Average cost per click in Google Ads in your selected currency",
   desktopPosition:
     "Current Google ranking position, showing change from the comparison period",
   mobilePosition:

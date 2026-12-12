@@ -1,3 +1,4 @@
+import { useMoney } from "@/client/lib/useMoney";
 import { useId } from "react";
 import { ArrowClockwiseIcon as RotateCcw } from "@phosphor-icons/react";
 import { Badge } from "@/client/components/ui/badge";
@@ -35,6 +36,7 @@ export function FilterPanel({
   activeFilterCount: number;
   onReset: () => void;
 }) {
+  const money = useMoney();
   const id = useId();
   const update = (key: keyof Filters, value: string) =>
     setDraft({ ...draft, [key]: value });
@@ -114,7 +116,7 @@ export function FilterPanel({
           onMaxChange={(v) => update("maxKd", v)}
         />
         <RangeFilter
-          title="CPC"
+          title={`CPC (${money.currency.toUpperCase()})`}
           minValue={draft.minCpc}
           maxValue={draft.maxCpc}
           onMinChange={(v) => update("minCpc", v)}

@@ -1,3 +1,6 @@
+import { useMoney } from "@/client/lib/useMoney";
+import { currencyQueryOptions } from "@/client/features/settings/currencyQueries";
+import { queryClient as routeQueryClient } from "@/client/tanstack-db/queryClient";
 // oxlint-disable max-lines -- playbook-seam: the fork's saved-keyword seam pushes this upstream route past 400 lines
 import {
   createFileRoute,
@@ -81,6 +84,7 @@ export const Route = createFileRoute("/_app/p/$projectId/saved")({
       }),
     ],
   },
+  loader: () => routeQueryClient.ensureQueryData(currencyQueryOptions()),
   component: SavedKeywordsPage,
 });
 
@@ -161,13 +165,14 @@ function SavedKeywordsPage() {
     return () => window.clearTimeout(timer);
   }, [committedFilterKey, filters.values, navigate]);
 
+  const money = useMoney();
   const appliedFilters = useMemo(
-    () => compileSavedKeywordsFilters(committedFilterValues),
-    [committedFilterValues],
+    () => compileSavedKeywordsFilters(committedFilterValues, money),
+    [committedFilterValues, money],
   );
   const visibleFilters = useMemo(
-    () => compileSavedKeywordsFilters(filters.values),
-    [filters.values],
+    () => compileSavedKeywordsFilters(filters.values, money),
+    [filters.values, money],
   );
 
   const sortState = sorting[0];

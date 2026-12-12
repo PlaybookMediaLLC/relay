@@ -9,6 +9,11 @@ import {
 } from "@/client/layout/AppShellParts";
 import { Sidebar } from "@/client/components/Sidebar";
 // playbook-seam: lazy-load GscReEngagementModal so it stays out of non-GSC routes
+const WrappedPopup = React.lazy(() =>
+  import("@/client/features/wrapped/WrappedPopup").then((m) => ({
+    default: m.WrappedPopup,
+  })),
+);
 const GscReEngagementModal = React.lazy(() =>
   import("@/client/features/gsc/GscReEngagementModal").then((m) => ({
     default: m.GscReEngagementModal,
@@ -107,6 +112,16 @@ export function AuthenticatedAppLayout({
     shouldCheckSeoApiKeyStatus,
   ]);
 
+  // SEO Wrapped's one-time popup is about the project the app opened on, so
+  // moving to another project never brings it up mid-session.
+  const [openedProjectId, setOpenedProjectId] = React.useState(
+    projectId ?? null,
+  );
+  React.useEffect(() => {
+    if (projectId) setOpenedProjectId((current) => current ?? projectId);
+  }, [projectId]);
+  const [wrappedOpen, setWrappedOpen] = React.useState(false);
+
   const shouldShowSeoApiWarning =
     !seoApiKeyStatusError &&
     isSeoApiKeyConfigured === false &&
@@ -163,13 +178,26 @@ export function AuthenticatedAppLayout({
         />
       ) : null}
 
+      {ready && openedProjectId && projectId === openedProjectId ? (
+        <React.Suspense fallback={null}>
+          <WrappedPopup
+            projectId={openedProjectId}
+            suppressed={
+              showMissingSeoApiKeyModal ||
+              location.pathname === `/p/${openedProjectId}/wrapped`
+            }
+            onOpenChange={setWrappedOpen}
+          />
+        </React.Suspense>
+      ) : null}
+
       {ready &&
       !showMissingSeoApiKeyModal &&
       location.pathname.endsWith("/search-performance") ? (
         <React.Suspense fallback={null}>
           <GscReEngagementModal
             projectId={sidebarProjectId}
-            suppressed={false}
+            suppressed={wrappedOpen}
           />
         </React.Suspense>
       ) : null}

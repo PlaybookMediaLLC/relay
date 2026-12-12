@@ -18,10 +18,11 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@/client/components/ui/tooltip";
-import { LOCATIONS } from "@/client/features/keywords/locations";
+import { LocationSwitcher } from "./LocationSwitcher";
+import type { RankTrackingDetailSearch } from "@/types/schemas/rank-tracking-search";
 import { devicesLabel, scheduleLabel } from "@/shared/rank-tracking";
 import { formatNextCheck } from "./scheduleTime";
-import { formatLocationLabel } from "@/shared/keyword-locations";
+
 import type { RankTrackingConfig } from "@/types/schemas/rank-tracking";
 import {
   comparePeriodSchema,
@@ -38,6 +39,10 @@ const COMPARE_ITEMS: { value: ComparePeriod; label: string }[] = [
 
 export function RankTrackingDetailHeader({
   config,
+  activeConfigs,
+  projectId,
+  search,
+  onAddLocation,
   run,
   costEstimate,
   hasBothDevices,
@@ -49,6 +54,10 @@ export function RankTrackingDetailHeader({
   onToggleAddKeywords,
 }: {
   config: RankTrackingConfig;
+  activeConfigs: RankTrackingConfig[];
+  projectId: string;
+  search: RankTrackingDetailSearch;
+  onAddLocation: (count: number) => void;
   run: { lastCheckedAt: string | null } | null | undefined;
   costEstimate: { keywordCount: number; costUsd: number } | undefined;
   hasBothDevices: boolean;
@@ -61,13 +70,18 @@ export function RankTrackingDetailHeader({
 }) {
   return (
     <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-2 px-4 pt-4 pb-3">
-      <div>
-        <h2 className="text-lg font-semibold">{config.domain}</h2>
+      <div className="min-w-0">
+        <div className="flex flex-wrap items-center gap-2 mb-1">
+          <h2 className="text-lg font-semibold break-all">{config.domain}</h2>
+          <LocationSwitcher
+            config={config}
+            projectId={projectId}
+            search={search}
+            activeConfigs={activeConfigs}
+            onAddLocation={() => onAddLocation(costEstimate?.keywordCount ?? 0)}
+          />
+        </div>
         <p className="text-xs text-muted-foreground">
-          {config.locationName
-            ? formatLocationLabel(config.locationName, 2)
-            : (LOCATIONS[config.locationCode] ?? "US")}{" "}
-          &middot;{" "}
           {config.devices === "desktop" ? (
             devicesLabel(config.devices)
           ) : (

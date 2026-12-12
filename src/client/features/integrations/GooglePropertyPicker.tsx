@@ -1,5 +1,8 @@
+import { everyAppAccountQueryOptions } from "@/client/features/every-app/everyAppAccountQueries";
+import { useQuery } from "@tanstack/react-query";
 import {
   GscPropertySetupHelp,
+  GoogleAccountAction,
   hasNoGscWebsites,
   EmptyAccountMessage,
 } from "./GscPropertySetupHelp";
@@ -18,7 +21,6 @@ import {
 import {
   CheckIcon as Check,
   CaretDownIcon as ChevronDown,
-  PlusIcon as Plus,
   MagnifyingGlassIcon as Search,
 } from "@phosphor-icons/react";
 
@@ -48,6 +50,12 @@ function accountLabel(account: GooglePickerAccount) {
   return account.email ?? `Google account · ${account.accountId.slice(-6)}`;
 }
 
+function useManageAccountsUrl(accountCount: number) {
+  const gatewayUrl = useQuery(everyAppAccountQueryOptions()).data?.gatewayUrl;
+  return gatewayUrl && accountCount > 0
+    ? `${gatewayUrl}/connections/accounts`
+    : null;
+}
 export function GooglePropertyPicker({
   provider,
   readOnly = false,
@@ -84,6 +92,7 @@ export function GooglePropertyPicker({
   const [open, setOpen] = useState(false);
   const [removing, setRemoving] = useState<GooglePickerAccount | null>(null);
   const [search, setSearch] = useState("");
+  const manageAccountsUrl = useManageAccountsUrl(accounts.length);
   const panelId = useId();
   const trigger = useRef<HTMLButtonElement>(null);
   const selectedAccount = accounts.find(
@@ -144,6 +153,7 @@ export function GooglePropertyPicker({
         <GscPropertySetupHelp
           accounts={accounts}
           emptyGsc={emptyGsc}
+          manageAccountsUrl={manageAccountsUrl}
           loading={loading}
           error={error}
           busy={saving || linking}
@@ -226,16 +236,18 @@ export function GooglePropertyPicker({
                           <span className="min-w-0 break-all">
                             {accountLabel(account)}
                           </span>
-                          <Button
-                            variant="ghost"
-                            size="xs"
-                            className="shrink-0 text-destructive"
-                            disabled={saving}
-                            onClick={() => setRemoving(account)}
-                            aria-label={`Remove ${accountLabel(account)}`}
-                          >
-                            Remove account
-                          </Button>
+                          {!manageAccountsUrl && (
+                            <Button
+                              variant="ghost"
+                              size="xs"
+                              className="shrink-0 text-destructive"
+                              disabled={saving}
+                              onClick={() => setRemoving(account)}
+                              aria-label={`Remove ${accountLabel(account)}`}
+                            >
+                              Remove account
+                            </Button>
+                          )}
                         </div>
                         {account.requiresReconnect ? (
                           <div className="flex flex-wrap items-center justify-between gap-2 px-2 pb-2 text-sm">
@@ -245,7 +257,19 @@ export function GooglePropertyPicker({
                             <Button
                               variant="ghost"
                               size="xs"
-                              onClick={onReconnect}
+                              render={
+                                manageAccountsUrl ? (
+                                  <a
+                                    href={manageAccountsUrl}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                  />
+                                ) : undefined
+                              }
+                              nativeButton={!manageAccountsUrl}
+                              onClick={
+                                manageAccountsUrl ? undefined : onReconnect
+                              }
                               aria-label={`Reconnect ${accountLabel(account)}`}
                               disabled={linking}
                               aria-busy={linking}
@@ -332,16 +356,12 @@ export function GooglePropertyPicker({
                 )}
               </div>
               <div className="border-t border-border p-1.5">
-                <Button
-                  variant="ghost"
-                  className="h-auto w-full justify-start px-2 py-2.5"
-                  onClick={onReconnect}
+                <GoogleAccountAction
+                  manageAccountsUrl={manageAccountsUrl}
+                  linking={linking}
                   disabled={saving || linking}
-                  pending={linking}
-                >
-                  {linking ? null : <Plus className="size-4" />}
-                  {linking ? "Opening Google…" : "Add Google account"}
-                </Button>
+                  onReconnect={onReconnect}
+                />
               </div>
             </div>
           ) : null}

@@ -1,3 +1,4 @@
+import { useMoney } from "@/client/lib/useMoney";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import { formatCentsForCsv } from "@/client/features/keywords/state/keywordControllerActions";
@@ -19,6 +20,7 @@ export function useSavedKeywordsExport(params: {
   sort: ExportSavedKeywordsInput["sort"];
   order: ExportSavedKeywordsInput["order"];
 }) {
+  const money = useMoney();
   const [exporting, setExporting] = useState<"csv" | "sheets" | null>(null);
   const [exportingSelection, setExportingSelection] = useState(false);
 
@@ -45,7 +47,7 @@ export function useSavedKeywordsExport(params: {
     rows: SavedKeywordRow[],
     scope?: "selection",
   ) => {
-    const tableRows = rows.map(savedKeywordExportRow);
+    const tableRows = rows.map((row) => savedKeywordExportRow(row, money));
     await exportRows({
       format,
       feature: "saved_keywords",

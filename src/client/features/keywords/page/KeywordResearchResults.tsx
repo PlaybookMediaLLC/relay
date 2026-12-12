@@ -1,3 +1,4 @@
+import { useMoney } from "@/client/lib/useMoney";
 import {
   FileArrowDownIcon as FileDown,
   FloppyDiskIcon as Save,
@@ -201,6 +202,7 @@ function TableCard({ controller }: Props) {
 }
 
 function TableFilters({ controller }: Props) {
+  const money = useMoney();
   const { activeFilterCount, filtersForm } = controller;
 
   return (
@@ -232,7 +234,7 @@ function TableFilters({ controller }: Props) {
         />
         <FilterRangeInputs
           form={filtersForm}
-          title="CPC (USD)"
+          title={`CPC (${money.currency.toUpperCase()})`}
           minName="minCpc"
           maxName="maxCpc"
           step="0.01"
