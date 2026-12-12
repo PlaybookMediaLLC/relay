@@ -28,24 +28,15 @@ export const autumnWebhookInternalSchema = z.object({
   customerId: z.string().min(1).max(200),
 });
 
+// Only docs indexing can be retried. A paid action must not run both in a
+// background retry and inline when the enqueue acknowledgement is lost.
 export const ondemandJobInputSchema = z.object({
-  kind: z.enum([
-    "run_performance_lab",
-    "detect_opportunities",
-    "index_docs",
-    "process_support",
-    "find_content_gaps",
-  ]),
+  kind: z.literal("index_docs"),
   projectId: z.string().min(1).max(100),
   organizationId: z.string().min(1).max(100),
   userId: z.string().min(1).max(100),
-  userEmail: z.string().min(1).max(320),
   role: z.string().min(1).max(100),
-  opportunityId: z.string().min(1).max(100).optional(),
-  domains: z.array(z.string().min(1).max(255)).max(10).optional(),
-  confirmedCredits: z.number().int().min(0).max(1_000_000).optional(),
 });
-
 // RFC-0008 5.10: one row of the Automation tab.
 export const saveScheduleInputSchema = z.object({
   projectId: z.string().min(1),

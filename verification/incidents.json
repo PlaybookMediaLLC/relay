@@ -387,6 +387,75 @@
       "regressionTestName": "INC-024: rank tracking keeps primary action labels visible",
       "goldenPaths": ["GP-12"],
       "invariants": ["INV-17"]
+    },
+    {
+      "id": "INC-025",
+      "title": "Hosted audits lacked their paid action limiter",
+      "discoveredDate": "2026-12-12",
+      "severity": "P1",
+      "rootCause": "The audit worker called the same spend admission code as the app without a binding for its rate limiter. Hosted paid checks failed closed.",
+      "whyMissed": "Only the application worker's bindings were tested.",
+      "siblingAudit": "Checked deployment wiring for both workers and the existing missing-limiter denial test.",
+      "fixedFiles": [
+        "deploy/alchemy/alchemy.run.ts",
+        "deploy/alchemy/relay-env.ts"
+      ],
+      "regressionTestFile": "deploy/alchemy/relay-env.test.ts",
+      "regressionTestName": "INC-025: both deployed workers enforce the same paid action limit",
+      "goldenPaths": ["GP-07", "GP-11"],
+      "invariants": ["INV-07"]
+    },
+    {
+      "id": "INC-026",
+      "title": "A lost enqueue response could repeat paid work",
+      "discoveredDate": "2026-12-12",
+      "severity": "P1",
+      "rootCause": "A paid task could be accepted remotely before the request timed out. Inline fallback or a task retry could then repeat the charge.",
+      "whyMissed": "A request timeout was treated like a rejected enqueue.",
+      "siblingAudit": "Checked lab checks and support processing. Both now use the direct path and the background endpoint only accepts docs indexing.",
+      "fixedFiles": [
+        "src/serverFunctions/performance.ts",
+        "src/serverFunctions/support.ts",
+        "src/routes/api/internal/growth/ondemand.ts",
+        "src/types/schemas/growthJobs.ts",
+        "trigger/growthSchemas.ts"
+      ],
+      "regressionTestFile": "src/serverFunctions/paidActions.test.ts",
+      "regressionTestName": "INC-026: a lost queue acknowledgement cannot duplicate a paid lab check",
+      "goldenPaths": ["GP-07", "GP-10"],
+      "invariants": ["INV-15"]
+    },
+    {
+      "id": "INC-027",
+      "title": "Queued docs indexing trusted stale organization roles",
+      "discoveredDate": "2026-12-12",
+      "severity": "P2",
+      "rootCause": "The worker used the signed role from submission without checking that membership was still valid.",
+      "whyMissed": "The original request was authorized before queueing. Membership changes during the delay were untested.",
+      "siblingAudit": "Checked both membership removal and demotion before indexing. Other on-demand jobs are rejected.",
+      "fixedFiles": ["src/routes/api/internal/growth/ondemand.ts"],
+      "regressionTestFile": "src/routes/api/internal/growth/-ondemand.test.ts",
+      "regressionTestName": "INC-027: rejects a removed member even if the queued role was admin",
+      "goldenPaths": ["GP-02", "GP-10"],
+      "invariants": ["INV-01", "INV-02"]
+    },
+    {
+      "id": "INC-028",
+      "title": "Progress polling used an invalid scope or the wrong token issuer",
+      "discoveredDate": "2026-12-12",
+      "severity": "P2",
+      "rootCause": "The token endpoint expected a list of string scopes. The browser always polled the default host even when a custom issuer minted the token.",
+      "whyMissed": "Tests did not check the serialized scope or a custom API host.",
+      "siblingAudit": "Checked the remaining docs progress consumer. Polling stops after three failed responses and reports unavailable progress.",
+      "fixedFiles": [
+        "src/server/features/growth/triggerClient.ts",
+        "src/client/hooks/useTriggerRunProgress.ts",
+        "src/client/features/docs/DocsSettings.tsx"
+      ],
+      "regressionTestFile": "src/server/features/growth/triggerClient.test.ts",
+      "regressionTestName": "INC-028: requests read access to only the accepted docs run",
+      "goldenPaths": ["GP-10"],
+      "invariants": ["INV-01", "INV-12"]
     }
   ]
 }

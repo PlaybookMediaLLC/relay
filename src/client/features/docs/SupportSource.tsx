@@ -1,11 +1,6 @@
-import { useCallback, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/client/components/ui/button";
 import { dateLabel } from "@/client/features/opportunities/shared";
-import {
-  useTriggerRunProgress,
-  type TriggerRunRef,
-} from "@/client/hooks/useTriggerRunProgress";
 import {
   connectSupportSource,
   disconnectSupportSource,
@@ -27,27 +22,16 @@ export function SupportSource({
     queryKey,
     queryFn: () => getSupportSource({ data: { projectId } }),
   });
-  const [activeRun, setActiveRun] = useState<TriggerRunRef | null>(null);
-  const refresh = useCallback(
-    () =>
-      void client.invalidateQueries({
-        queryKey: ["support-source", projectId],
-      }),
-    [client, projectId],
-  );
-  const bgRun = useTriggerRunProgress(activeRun, refresh);
+  const refresh = () => client.invalidateQueries({ queryKey });
   const action = useMutation({
     meta: { errorToast: false },
     mutationFn: async (kind: "connect" | "disconnect" | "process") => {
       const data = { projectId };
       if (kind === "connect") await connectSupportSource({ data });
       else if (kind === "disconnect") await disconnectSupportSource({ data });
-      else {
-        const res = await processSupportNow({ data });
-        if (res.triggerRun) setActiveRun(res.triggerRun);
-      }
+      else await processSupportNow({ data });
     },
-    onSettled: refresh,
+    onSettled: () => void refresh(),
   });
   const data = query.data;
   if (!data) return null;
@@ -81,10 +65,7 @@ export function SupportSource({
               <Button
                 size="sm"
                 variant="outline"
-                pending={
-                  (action.isPending && action.variables === "process") ||
-                  bgRun.status === "running"
-                }
+                pending={action.isPending && action.variables === "process"}
                 onClick={() => action.mutate("process")}
               >
                 Read tickets now (uses credits)

@@ -1,8 +1,6 @@
-import { useCallback } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/client/components/ui/button";
 import { dateLabel } from "@/client/features/opportunities/shared";
-import { useTriggerRunProgress } from "@/client/hooks/useTriggerRunProgress";
 import {
   getPerformanceLab,
   runPerformanceLab,
@@ -36,19 +34,11 @@ export function PerformanceLabCheck(props: {
     queryKey,
     queryFn: () => getPerformanceLab({ data: scope }),
   });
-  const refresh = useCallback(
-    () =>
-      void client.invalidateQueries({
-        queryKey: ["performance-lab", props.projectId, props.opportunityId],
-      }),
-    [client, props.projectId, props.opportunityId],
-  );
   const run = useMutation({
     meta: { errorToast: false },
     mutationFn: () => runPerformanceLab({ data: scope }),
-    onSettled: refresh,
+    onSettled: () => client.invalidateQueries({ queryKey }),
   });
-  const bgRun = useTriggerRunProgress(run.data?.triggerRun, refresh);
   const lab = LAB_METRIC[props.metric];
   const show = (check: Check) => {
     const value = check[lab.key];
@@ -111,7 +101,7 @@ export function PerformanceLabCheck(props: {
         <Button
           size="sm"
           variant="outline"
-          pending={run.isPending || bgRun.status === "running"}
+          pending={run.isPending}
           onClick={() => run.mutate()}
         >
           Run a lab check (about ${state.estimateUsd.toFixed(2)})

@@ -553,6 +553,7 @@ export default Alchemy.Stack(
     // sets a secret for them.
     const operatorSecret = yield* optionalSecret("OPENSEO_OPERATOR_SECRET");
 
+    const bindings = relayBindings(); // playbook-seam: shared paid action limit
     const workerLimits = yield* resolveWorkerLimits(
       stage,
       authMode === "cloudflare_access" || authMode === "password",
@@ -604,6 +605,7 @@ export default Alchemy.Stack(
         // WEB_BOT_AUTH_JWK (request signing). No auth/OAuth/Loops/Turnstile
         // secrets.
         BROWSER: Cloudflare.Browser(),
+        ...bindings.audit, // playbook-seam: metered Lighthouse checks
         CRAWLER_ACCESS_SECRET: dataEnv.CRAWLER_ACCESS_SECRET,
         WEB_BOT_AUTH_JWK: dataEnv.WEB_BOT_AUTH_JWK,
         CONTEXT_API_KEY: dataEnv.CONTEXT_API_KEY,
@@ -710,7 +712,7 @@ export default Alchemy.Stack(
           namespaceId: 1001,
           simple: { limit: 5000, period: 60 },
         }),
-        ...relayBindings(), // playbook-seam: RFC-0009 paid action rate limit
+        ...bindings.app, // playbook-seam: RFC-0009 paid action rate limit
 
         // Throttle for password sign-in and the reset and verification
         // emails, per IP and per email address (see

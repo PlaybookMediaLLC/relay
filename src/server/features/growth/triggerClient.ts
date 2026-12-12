@@ -92,7 +92,7 @@ async function createRunPublicToken(
       "content-type": "application/json",
     },
     body: JSON.stringify({
-      scopes: { read: { runs: [runId] } },
+      scopes: [`read:runs:${runId}`],
       expirationTime,
     }),
     signal: AbortSignal.timeout(5_000),
@@ -120,6 +120,10 @@ export async function triggerRealtimeTask(
   if (!config) return null;
   const triggered = await triggerTask(taskId, payload, options);
   if (!triggered) return null;
-  const publicAccessToken = await createRunPublicToken(config, triggered.runId);
+  // The browser polls only the standard API. Never send another issuer's token there.
+  const publicAccessToken =
+    config.apiUrl === DEFAULT_TRIGGER_API_URL
+      ? await createRunPublicToken(config, triggered.runId)
+      : null;
   return { runId: triggered.runId, publicAccessToken };
 }

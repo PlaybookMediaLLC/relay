@@ -13,13 +13,13 @@ const runStateSchema = z.object({
     .optional(),
 });
 
-export type TriggerRunRef = {
+type TriggerRunRef = {
   runId: string;
   publicAccessToken: string | null;
 };
 
 type TriggerRunProgress = {
-  status: "idle" | "running" | "completed" | "failed";
+  status: "idle" | "running" | "completed" | "failed" | "unavailable";
   stage: string | null;
 };
 
@@ -31,6 +31,7 @@ const TERMINAL_FAILURE = new Set([
   "SYSTEM_FAILURE",
   "EXPIRED",
   "TIMED_OUT",
+  "INTERRUPTED",
 ]);
 
 async function fetchRunState(
@@ -41,7 +42,10 @@ async function fetchRunState(
   try {
     const response = await fetch(
       `${DEFAULT_TRIGGER_API_URL}/api/v3/runs/${encodeURIComponent(runId)}`,
-      { headers: { authorization: `Bearer ${token}` }, signal },
+      {
+        headers: { authorization: `Bearer ${token}` },
+        signal: AbortSignal.any([signal, AbortSignal.timeout(10000)]),
+      },
     );
     if (!response.ok) return null;
     const parsed = runStateSchema.safeParse(
@@ -68,7 +72,7 @@ export function useTriggerRunProgress(
 
   useEffect(() => {
     if (!run?.runId || !run.publicAccessToken) {
-      setState({ status: "idle", stage: null });
+      setState({ status: run?.runId ? "unavailable" : "idle", stage: null });
       return;
     }
     const token = run.publicAccessToken;
@@ -77,10 +81,12 @@ export function useTriggerRunProgress(
     setState({ status: "running", stage: "queued" });
 
     async function poll() {
+      let failures = 0;
       while (!controller.signal.aborted) {
         const data = await fetchRunState(runId, token, controller.signal);
         if (controller.signal.aborted) return;
         if (data) {
+          failures = 0;
           const stage = data.metadata?.stage ?? null;
           if (TERMINAL_SUCCESS.has(data.status)) {
             setState({ status: "completed", stage: stage ?? "completed" });
@@ -93,6 +99,10 @@ export function useTriggerRunProgress(
             return;
           }
           setState({ status: "running", stage: stage ?? "running" });
+        } else if (++failures >= 3) {
+          setState({ status: "unavailable", stage: null });
+          onSettled?.();
+          return;
         }
         await new Promise((resolve) => setTimeout(resolve, 2500));
       }

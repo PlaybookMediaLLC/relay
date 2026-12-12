@@ -43,7 +43,6 @@ export const indexDocsNow = createServerFn({ method: "POST" })
         projectId: context.projectId,
         organizationId: context.organizationId,
         userId: context.userId,
-        userEmail: context.userEmail,
         role: context.role,
       },
       {
@@ -53,8 +52,7 @@ export const indexDocsNow = createServerFn({ method: "POST" })
     );
     if (triggerRun) {
       return {
-        summary:
-          "Docs indexing started in background. This view will update when finished.",
+        summary: "Docs indexing started in the background.",
         triggerRun,
       };
     }

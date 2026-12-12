@@ -135,7 +135,17 @@ export function DocsSettings({ projectId }: { projectId: string }) {
           )}
         </div>
       )}
-      {index.data && <p role="status">{index.data.summary}</p>}
+      {index.data && (
+        <p role="status">
+          {bgRun.status === "unavailable"
+            ? "Live progress is unavailable. Refresh this page to check the latest index."
+            : bgRun.status === "failed"
+              ? "Indexing failed. Try again."
+              : bgRun.status === "completed"
+                ? "Docs indexing finished."
+                : index.data.summary}
+        </p>
+      )}
       {settings && (
         <SupportSource projectId={projectId} canManage={data.canManage} />
       )}

@@ -22,22 +22,14 @@ export const autumnWebhookPayloadSchema = z.object({
 });
 export type AutumnWebhookPayload = z.infer<typeof autumnWebhookPayloadSchema>;
 
+// Only docs indexing can be retried. A paid action must not run both in a
+// background retry and inline when the enqueue acknowledgement is lost.
 export const onDemandPayloadSchema = z.object({
-  kind: z.enum([
-    "run_performance_lab",
-    "detect_opportunities",
-    "index_docs",
-    "process_support",
-    "find_content_gaps",
-  ]),
-  projectId: z.string().min(1),
-  organizationId: z.string().min(1),
-  userId: z.string().min(1),
-  userEmail: z.string(),
-  role: z.string().min(1),
-  opportunityId: z.string().min(1).optional(),
-  domains: z.array(z.string().min(1)).optional(),
-  confirmedCredits: z.number().int().nonnegative().optional(),
+  kind: z.literal("index_docs"),
+  projectId: z.string().min(1).max(100),
+  organizationId: z.string().min(1).max(100),
+  userId: z.string().min(1).max(100),
+  role: z.string().min(1).max(100),
 });
 export type OnDemandPayload = z.infer<typeof onDemandPayloadSchema>;
 
