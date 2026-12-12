@@ -168,3 +168,20 @@ test("rank tracking names a duplicate domain", async ({ page }) => {
     0,
   );
 });
+
+test("INC-029: public docs include the article before and after hydration", async ({
+  page,
+}) => {
+  const response = await page.goto("/docs/getting-started");
+  expect(response?.status()).toBe(200);
+  expect(await response?.text()).toContain("Create a project");
+  await expect(
+    page.getByRole("heading", { name: "2. Create a project" }),
+  ).toBeVisible();
+  await page
+    .getByRole("link", { name: "Google Search Console", exact: true })
+    .click();
+  await expect(
+    page.getByRole("heading", { name: "Before you start" }),
+  ).toBeVisible();
+});

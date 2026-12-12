@@ -456,6 +456,20 @@
       "regressionTestName": "INC-028: requests read access to only the accepted docs run",
       "goldenPaths": ["GP-10"],
       "invariants": ["INV-01", "INV-12"]
+    },
+    {
+      "id": "INC-029",
+      "title": "Public docs could return a sidebar without an article",
+      "discoveredDate": "2026-12-12",
+      "severity": "P1",
+      "rootCause": "The split docs route relied on the loader assigning a module variable before render. A renderer without that assignment silently omitted the article.",
+      "whyMissed": "The route returned HTTP 200 and a complete sidebar. Only the post-deploy smoke test checked for article content.",
+      "siblingAudit": "Checked the shared docs splat route, the page metadata endpoint and other route renderers. The docs route was the only one reading an optional module-level component loader.",
+      "fixedFiles": ["src/routes/docs/$.tsx"],
+      "regressionTestFile": "tests/core-flows.e2e.ts",
+      "regressionTestName": "INC-029: public docs include the article before and after hydration",
+      "goldenPaths": ["GP-04"],
+      "invariants": ["INV-18"]
     }
   ]
 }
