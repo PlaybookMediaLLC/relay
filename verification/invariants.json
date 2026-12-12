@@ -374,6 +374,21 @@
       "positiveTests": ["tests/core-flows.e2e.ts"],
       "negativeTests": ["tests/core-flows.e2e.ts"],
       "adrs": ["ADR-001", "ADR-004", "ADR-011"]
+    },
+    {
+      "id": "INV-18",
+      "name": "Public onboarding articles render on direct visits",
+      "statement": "A public docs page includes the requested article in the server response and retains the correct article during browser navigation.",
+      "criticality": "P1",
+      "enforcementLayers": ["ui"],
+      "enforcingFiles": [
+        "src/routes/docs/$.tsx",
+        "src/client/features/docs/docsClientLoader.tsx"
+      ],
+      "applicableGoldenPaths": ["GP-04"],
+      "positiveTests": ["tests/core-flows.e2e.ts"],
+      "negativeTests": ["tests/core-flows.e2e.ts"],
+      "adrs": ["ADR-001", "ADR-004", "ADR-011"]
     }
   ]
 }

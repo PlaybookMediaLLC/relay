@@ -280,7 +280,8 @@
         "src/server/features/projects/services/deleteProject.ts",
         "src/server/features/projects/repositories/ProjectRepository.ts",
         "src/server/features/projects/services/ProjectWebsiteService.ts",
-        "src/server/auth/terms-acceptance.ts"
+        "src/server/auth/terms-acceptance.ts",
+        "src/routes/docs/$.tsx"
       ],
       "transitiveDependencies": [
         "src/lib/org-permissions.ts",
@@ -296,7 +297,7 @@
         "organization_activation_state",
         "project_activation_state"
       ],
-      "invariants": ["INV-01", "INV-02", "INV-04"],
+      "invariants": ["INV-01", "INV-02", "INV-04", "INV-18"],
       "specifications": ["verification/formal/TenantAuthz.tla"],
       "tests": {
         "unit": [
