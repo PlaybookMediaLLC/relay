@@ -1,4 +1,3 @@
-import { useMoney } from "@/client/lib/useMoney";
 import { SparkleIcon as Sparkles } from "@phosphor-icons/react";
 import { Badge } from "@/client/components/ui/badge";
 import {
@@ -172,8 +171,13 @@ export function VolumeCell({ value }: { value: number | null }) {
   );
 }
 
-export function CpcCell({ value }: { value: number | null }) {
-  const money = useMoney();
+export function CpcCell({
+  value,
+  money,
+}: {
+  value: number | null;
+  money: Money;
+}) {
   if (value == null) return <span className="text-muted-foreground">-</span>;
   return <span className="font-mono text-sm">{formatUsd(value, money)}</span>;
 }

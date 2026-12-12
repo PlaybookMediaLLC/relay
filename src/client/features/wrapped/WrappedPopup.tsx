@@ -52,6 +52,7 @@ export function WrappedPopup({
     enabled: !suppressed,
     // One check per app open; a failed check just skips the popup.
     staleTime: Infinity,
+    gcTime: 0,
     retry: false,
   });
   const { mutate: markSeen } = useMutation({

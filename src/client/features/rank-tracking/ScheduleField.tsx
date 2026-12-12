@@ -160,9 +160,12 @@ export function CostEstimate({
   devices,
   serpDepth,
   schedule,
-}: Pick<SaveConfigInput, "devices" | "serpDepth" | "schedule">) {
-  const { costUsd: costPerKeyword } = estimateRankCheckCredits(
-    ["plain keyword"],
+  keywordCount,
+}: Pick<SaveConfigInput, "devices" | "serpDepth" | "schedule"> & {
+  keywordCount?: number;
+}) {
+  const { costUsd: costPerCheck } = estimateRankCheckCredits(
+    Array<string>(keywordCount ?? 1).fill("plain keyword"),
     devices,
     serpDepth,
   );
@@ -172,16 +175,29 @@ export function CostEstimate({
     <div className="space-y-0.5 rounded-lg bg-muted px-3 py-2.5 text-xs text-muted-foreground">
       <div>
         <span className="font-mono font-semibold text-foreground">
-          up to ${costPerKeyword.toFixed(4)}
+          up to ${costPerCheck.toFixed(4)}
         </span>{" "}
-        per keyword per check
+        {keywordCount
+          ? `per check for ${keywordCount} copied keywords`
+          : "per keyword per check"}
       </div>
+      {keywordCount && (
+        <p>
+          Copying keywords refreshes their metrics and starts a rank check
+          unless a scheduled check is due within the hour.
+        </p>
+      )}
       <div>{RANK_CHECK_DURATION_COPY}</div>
       {schedule !== "manual" && (
         <div>
-          50 keywords would cost up to{" "}
+          {keywordCount
+            ? "Scheduled checks cost up to"
+            : "50 keywords would cost up to"}{" "}
           <span className="font-mono font-semibold text-foreground">
-            ${(costPerKeyword * 50 * checksPerMonth).toFixed(2)}
+            $
+            {(costPerCheck * (keywordCount ? 1 : 50) * checksPerMonth).toFixed(
+              2,
+            )}
           </span>
           /month
         </div>

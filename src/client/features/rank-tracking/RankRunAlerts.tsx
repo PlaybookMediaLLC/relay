@@ -24,6 +24,22 @@ function ReadWhatChangedLink() {
   );
 }
 
+// playbook-seam: distinguish the monthly spending limit from exhausted credits.
+export function RankSkipAlert({ reason }: { reason: string | null }) {
+  if (reason !== "insufficient_credits" && reason !== "spend_limit")
+    return null;
+  return (
+    <Alert variant="warning">
+      <AlertTriangle />
+      <AlertDescription className="text-foreground">
+        {reason === "spend_limit"
+          ? "The last scheduled check was skipped because the project reached its monthly credit limit. An owner can change it in Billing."
+          : "Last scheduled check was skipped due to insufficient credits. Top up your balance to resume automatic tracking."}
+      </AlertDescription>
+    </Alert>
+  );
+}
+
 /** The latest rank check's state: running, delayed, stale, failed, or incomplete. */
 export function RankRunAlerts({
   run,

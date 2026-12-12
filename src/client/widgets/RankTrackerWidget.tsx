@@ -1,3 +1,5 @@
+import { Currency } from "@/shared/currency";
+
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { SortingState } from "@tanstack/react-table";
 import { DataTable, useDataTable } from "@/client/components/table/DataTable";
@@ -35,6 +37,8 @@ const configLabel = (config: Config) =>
 const EMPTY_ARGUMENTS: Record<string, unknown> = {};
 
 /** A tracker's latest positions, read-only, in the app's own table. */
+// Published widgets have no signed-in currency preference and use the source USD amounts.
+const widgetMoney = { currency: Currency.Usd, perUsd: 1 };
 export function RankTrackerWidget({
   host,
   data,
@@ -101,6 +105,7 @@ function TrackerTable({
   const [sorting, setSorting] = useState<SortingState>([]);
   const [page, setPage] = useState(1);
   const columns = useRankTrackingColumns({
+    money: widgetMoney,
     showDesktop: device === "desktop",
     showMobile: device === "mobile",
     domain: config.domain,

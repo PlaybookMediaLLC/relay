@@ -6,6 +6,7 @@ import {
 } from "./growthSchemas";
 
 describe("Trigger.dev boundary validation", () => {
+  const testSecret = "a".repeat(32);
   it("fails fast instead of signing with an empty secret or fetching undefined URL", () => {
     expect(() => requireTriggerConfig({})).toThrow(
       /Invalid Trigger\.dev configuration/,
@@ -18,7 +19,7 @@ describe("Trigger.dev boundary validation", () => {
     ).toThrow(/GROWTH_JOBS_SECRET/);
     expect(() =>
       requireTriggerConfig({
-        GROWTH_JOBS_SECRET: "0123456789abcdef0123456789abcdef",
+        GROWTH_JOBS_SECRET: testSecret,
         RELAY_INTERNAL_URL: "not-a-url",
       }),
     ).toThrow(/RELAY_INTERNAL_URL/);
@@ -27,11 +28,11 @@ describe("Trigger.dev boundary validation", () => {
   it("returns normalized baseUrl and secret when valid", () => {
     expect(
       requireTriggerConfig({
-        GROWTH_JOBS_SECRET: "0123456789abcdef0123456789abcdef",
+        GROWTH_JOBS_SECRET: testSecret,
         RELAY_INTERNAL_URL: "https://relay.example.com/",
       }),
     ).toEqual({
-      secret: "0123456789abcdef0123456789abcdef",
+      secret: testSecret,
       baseUrl: "https://relay.example.com",
     });
   });

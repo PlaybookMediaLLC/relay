@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "611fac6f-ffed-4a1e-acc5-cf74b71e1a39",
+  "id": "940736a6-80e7-4844-b264-45d920cc3d18",
   "prevId": "523c0044-c460-4863-92f8-4d374f47316c",
   "tables": {
     "account_deletion_requests": {
@@ -4154,6 +4154,14 @@
         "session_userId_idx": {
           "name": "session_userId_idx",
           "columns": [
+            "user_id"
+          ],
+          "isUnique": false
+        },
+        "session_updatedAt_userId_idx": {
+          "name": "session_updatedAt_userId_idx",
+          "columns": [
+            "updated_at",
             "user_id"
           ],
           "isUnique": false

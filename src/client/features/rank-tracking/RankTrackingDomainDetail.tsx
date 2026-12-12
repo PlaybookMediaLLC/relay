@@ -11,14 +11,12 @@ import {
   getRankPositionMatrix,
   estimateRankCheckCost,
 } from "@/serverFunctions/rank-tracking";
-import { WarningIcon as AlertTriangle } from "@phosphor-icons/react";
-import { Alert, AlertDescription } from "@/client/components/ui/alert";
 import { QueryState } from "@/client/components/QueryState";
 import { SkeletonCard } from "@/client/components/SkeletonPresets";
 import { useHostedPlanGate } from "@/client/features/billing/HostedPlanGate";
 import { captureClientEvent } from "@/client/lib/posthog";
 import { FreePlanAlert } from "./FreePlanAlert";
-import { RankRunAlerts } from "./RankRunAlerts";
+import { RankRunAlerts, RankSkipAlert } from "./RankRunAlerts";
 import { ScheduledChecksPausedAlert } from "./ScheduledChecksPausedAlert";
 import { RankTrackingDetailHeader } from "./RankTrackingDetailHeader";
 import { RankTrackingOverview } from "./RankTrackingOverview";
@@ -253,26 +251,7 @@ export function RankTrackingDomainDetail({
 
   return (
     <div className="space-y-3">
-      {config.lastSkipReason === "insufficient_credits" && (
-        <Alert variant="warning">
-          <AlertTriangle />
-          <AlertDescription className="text-foreground">
-            Last scheduled check was skipped due to insufficient credits. Top up
-            your balance to resume automatic tracking.
-          </AlertDescription>
-        </Alert>
-      )}
-      {/* playbook-seam: RFC-0009 monthly spending limit */}
-      {config.lastSkipReason === "spend_limit" && (
-        <Alert variant="warning">
-          <AlertTriangle />
-          <AlertDescription className="text-foreground">
-            Last scheduled check was skipped: the project reached its monthly
-            credit limit. An owner can change it in Billing.
-          </AlertDescription>
-        </Alert>
-      )}
-
+      <RankSkipAlert reason={config.lastSkipReason} />
       <RankRunAlerts run={latestRun} />
 
       <FreePlanAlert visible={planStatus === "free"} />

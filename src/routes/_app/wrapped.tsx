@@ -26,13 +26,16 @@ function WrappedRedirect() {
   const projectId = lastProjectId ?? projectsQuery.data?.[0]?.id;
 
   useEffect(() => {
-    if (!projectId) return;
+    if (!projectId) {
+      if (projectsQuery.isSuccess) void navigate({ to: "/app", replace: true });
+      return;
+    }
     void navigate({
       to: "/p/$projectId/wrapped",
       params: { projectId },
       replace: true,
     });
-  }, [projectId, navigate]);
+  }, [projectId, navigate, projectsQuery.isSuccess]);
 
   if (projectsQuery.isError) {
     return (

@@ -98,7 +98,8 @@ export function AnalyticsOnboardingStep({
         <div>
           <p className="text-sm font-medium">Product updates</p>
           <p className="mt-1 text-sm text-muted-foreground">
-            Occasional emails about new features and tips. Unsubscribe anytime.
+            Get product news, tips, and weekly reports for projects connected to
+            Search Console. Unsubscribe anytime.
           </p>
         </div>
         <Switch

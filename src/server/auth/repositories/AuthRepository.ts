@@ -8,6 +8,8 @@ import {
   gt,
   inArray,
   lt,
+  isNull,
+  lte,
   ne,
   notExists,
   or,
@@ -363,26 +365,25 @@ async function optOutProductUpdatesByContact(input: {
   changedAt: Date;
 }) {
   const userId = input.userId?.trim();
-  if (userId) {
-    const updated = await db
-      .update(authUser)
-      .set({
-        productUpdatesOptIn: false,
-        productUpdatesChangedAt: input.changedAt,
-      })
-      .where(eq(authUser.id, userId))
-      .returning({ id: authUser.id });
-    if (updated.length > 0) return updated.length;
-  }
   const email = input.email?.trim().toLowerCase();
-  if (!email) return 0;
+  if (!userId && !email) return 0;
   const updated = await db
     .update(authUser)
     .set({
       productUpdatesOptIn: false,
       productUpdatesChangedAt: input.changedAt,
     })
-    .where(eq(sql`lower(${authUser.email})`, email))
+    .where(
+      and(
+        userId
+          ? eq(authUser.id, userId)
+          : eq(sql`lower(${authUser.email})`, email),
+        or(
+          isNull(authUser.productUpdatesChangedAt),
+          lte(authUser.productUpdatesChangedAt, input.changedAt),
+        ),
+      ),
+    )
     .returning({ id: authUser.id });
   return updated.length;
 }

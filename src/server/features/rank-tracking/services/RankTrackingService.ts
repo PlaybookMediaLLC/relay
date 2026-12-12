@@ -266,13 +266,15 @@ async function updateConfig(
     updates.nextCheckAt = resolveNextCheckAt(scheduleInterval, scheduleTime);
   }
 
+  if (!Object.keys(updates).length) return null;
   await RankTrackingRepository.updateConfig(configId, projectId, updates);
+  if (updates.nextCheckAt === undefined) return null;
   return {
-    scheduleInterval,
-    nextCheckAt:
-      updates.nextCheckAt === undefined
-        ? existing.nextCheckAt
-        : updates.nextCheckAt,
+    previous: {
+      scheduleInterval: existing.scheduleInterval,
+      nextCheckAt: existing.nextCheckAt,
+    },
+    saved: { scheduleInterval, nextCheckAt: updates.nextCheckAt },
   };
 }
 

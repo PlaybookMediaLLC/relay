@@ -63,11 +63,11 @@ export async function callContext(
     }),
     signal: AbortSignal.timeout(request.timeoutMs),
   });
-  const text = await readTextUpTo(response, MAX_RESPONSE_BYTES);
   let json: unknown;
   try {
-    json = JSON.parse(text);
+    json = JSON.parse(await readTextUpTo(response, MAX_RESPONSE_BYTES));
   } catch {
+    // A truncated or unreadable body is unusable, but the headers still carry the charge.
     json = undefined;
   }
   return {

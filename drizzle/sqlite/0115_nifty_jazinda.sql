@@ -13,4 +13,5 @@ ALTER TABLE `reports` ADD `skills_outdated` integer;--> statement-breakpoint
 ALTER TABLE `user` ADD `last_project_id` text;--> statement-breakpoint
 ALTER TABLE `user` ADD `currency` text;--> statement-breakpoint
 ALTER TABLE `gsc_connections` ADD `platform` text;--> statement-breakpoint
-ALTER TABLE `gsc_connections` ADD `platform_handle` text;
+ALTER TABLE `gsc_connections` ADD `platform_handle` text;--> statement-breakpoint
+CREATE INDEX `session_updatedAt_userId_idx` ON `session` (`updated_at`,`user_id`);

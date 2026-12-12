@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowsLeftRightIcon as ArrowLeftRight } from "@phosphor-icons/react";
@@ -27,7 +27,7 @@ import { SearchPerformanceFilterBar } from "@/client/features/search-performance
 import {
   SearchPerformanceTextFilters,
   textFilterSearch,
-  type TextFilters,
+  useTextFilters,
 } from "@/client/features/search-performance/SearchPerformanceTextFilters";
 import {
   exportDimensionRows,
@@ -96,30 +96,7 @@ export function SearchPerformancePage({
   const device = type === "discover" ? undefined : search.device;
   // Only web queries are split, and never under a query filter.
   const brand = hasQueries && !search.queryText ? search.brand : undefined;
-  const textFilters = useMemo<TextFilters>(
-    () => ({
-      pageFilter: search.pageText
-        ? {
-            operator: search.pageMatch ?? "contains",
-            expression: search.pageText,
-          }
-        : undefined,
-      queryFilter:
-        search.queryText && hasQueries
-          ? {
-              operator: search.queryMatch ?? "contains",
-              expression: search.queryText,
-            }
-          : undefined,
-    }),
-    [
-      search.pageText,
-      search.pageMatch,
-      search.queryText,
-      search.queryMatch,
-      hasQueries,
-    ],
-  );
+  const textFilters = useTextFilters(search, hasQueries);
   const [showFilters, setShowFilters] = useState(false);
   const [isExporting, setIsExporting] = useState(false);
   // The query or page whose details are open beside the table.

@@ -288,7 +288,10 @@ describe("rank tracking management MCP tools", () => {
       scheduleInterval: "daily",
       nextCheckAt: "2026-12-12T00:00:00.000Z",
     };
-    mocks.updateConfig.mockResolvedValueOnce(saved);
+    mocks.updateConfig.mockResolvedValueOnce({
+      previous: { scheduleInterval: "manual", nextCheckAt: null },
+      saved,
+    });
     mocks.estimateCost
       .mockResolvedValueOnce({
         costUsd: 0.012,

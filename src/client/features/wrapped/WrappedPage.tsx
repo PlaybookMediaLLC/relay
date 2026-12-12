@@ -78,7 +78,11 @@ export function WrappedPage({ projectId }: { projectId: string }) {
             }
           />
         ) : (
-          <WrappedContent projectId={projectId} deck={deckQuery.data} />
+          <WrappedContent
+            key={deckQuery.dataUpdatedAt}
+            projectId={projectId}
+            deck={deckQuery.data}
+          />
         )}
       </div>
     </div>

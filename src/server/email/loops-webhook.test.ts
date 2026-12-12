@@ -126,6 +126,27 @@ describe("handleLoopsWebhookRequest", () => {
     },
   );
 
+  it("INC-023: ignores delayed opt-outs after re-subscription or account replacement", async () => {
+    await testDb.client.execute(
+      "UPDATE user SET product_updates_changed_at=1900000000000 WHERE id='u-ann'",
+    );
+    for (const contactIdentity of [
+      { userId: "u-ann", email: "ann@example.com" },
+      { userId: "old-bob", email: "bob@example.com" },
+    ]) {
+      const response = await handleLoopsWebhookRequest(
+        await signedRequest({
+          eventName: "contact.unsubscribed",
+          eventTime: 1734425918,
+          webhookSchemaVersion: "1.0.0",
+          contactIdentity,
+        }),
+      );
+      expect(response.status).toBe(200);
+    }
+    expect(await optInOf("u-ann")).toBe(1);
+    expect(await optInOf("u-bob")).toBe(1);
+  });
   it("opts out on contact.mailingList.unsubscribed only for the Product Updates list", async () => {
     const otherList = await handleLoopsWebhookRequest(
       await signedRequest({

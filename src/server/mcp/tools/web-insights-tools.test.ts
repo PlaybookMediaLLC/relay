@@ -1,4 +1,10 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  mocks,
+  toolContext,
+  sentBody,
+  contextResponse,
+} from "./web-research-test-support";
+import { describe, expect, it } from "vitest";
 import { z } from "zod";
 import { enrichPersonTool, searchPeopleTool } from "./people-research-tools";
 import {
@@ -6,65 +12,7 @@ import {
   researchWebTool,
   searchCompaniesTool,
 } from "./web-insights-tools";
-import { makeToolContext, textContent } from "./tool-test-support";
-
-const mocks = vi.hoisted(() => ({
-  contextFetch: vi.fn<typeof fetch>(),
-  getContextFetch: vi.fn(),
-  isHosted: vi.fn(),
-  authMode: vi.fn(),
-  reserve: vi.fn(),
-  settle: vi.fn(),
-}));
-
-vi.mock("cloudflare:workers", () => ({ env: {}, waitUntil: vi.fn() }));
-
-vi.mock("@/server/features/projects/services/ProjectService", () => ({
-  ProjectService: { getAccessibleProject: async () => ({ id: "project_1" }) },
-}));
-
-vi.mock("@/server/lib/provider-access", () => ({
-  getContextFetch: mocks.getContextFetch,
-}));
-
-vi.mock("@/server/lib/runtime-env", () => ({
-  isHostedServerAuthMode: mocks.isHosted,
-  getOptionalEnvValue: mocks.authMode,
-}));
-
-vi.mock("@/server/billing/spendAdmission", () => ({
-  reserveWithinLimits: mocks.reserve,
-}));
-vi.mock("@/server/billing/subscription", () => ({
-  getOrCreateOrganizationCustomer: async () => ({ id: "org_123" }),
-
-  settleUsageCredits: mocks.settle,
-}));
-
-const toolContext = makeToolContext();
-const hold = { lockId: "lock_1" };
-
-function contextResponse(body: Record<string, unknown>, status = 200) {
-  return Response.json(
-    { key_metadata: { credits_consumed: 1 }, ...body },
-    { status },
-  );
-}
-
-function sentBody(): unknown {
-  const body = mocks.contextFetch.mock.calls[0]?.[1]?.body;
-  return typeof body === "string" ? JSON.parse(body) : body;
-}
-
-beforeEach(() => {
-  mocks.getContextFetch.mockResolvedValue(mocks.contextFetch);
-  mocks.isHosted.mockResolvedValue(true);
-  mocks.authMode.mockResolvedValue(undefined);
-  mocks.reserve.mockResolvedValue({ holds: [hold], refusedCalls: [] });
-  mocks.settle.mockResolvedValue(undefined);
-  vi.spyOn(console, "error").mockImplementation(() => {});
-  vi.spyOn(console, "warn").mockImplementation(() => {});
-});
+import { textContent } from "./tool-test-support";
 
 describe("company, people, styleguide, and web answer tools", () => {
   it("search_companies holds fast-mode credits and formats matching companies", async () => {

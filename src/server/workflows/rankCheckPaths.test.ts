@@ -153,6 +153,7 @@ describe("retryRankChecks", () => {
 
     expect(mocks.rankCheckTaskPost).toHaveBeenCalledTimes(1);
     expect(mocks.deleteNotFoundSnapshots).not.toHaveBeenCalled();
+    expect(mocks.upsertSnapshots).not.toHaveBeenCalled();
   });
 
   it("reads a device's miss again when the keyword ranks on the other device", async () => {
@@ -168,6 +169,7 @@ describe("retryRankChecks", () => {
         tasks: [expect.objectContaining({ device: "desktop" })],
       }),
     );
+    expect(mocks.deleteNotFoundSnapshots).not.toHaveBeenCalled();
   });
 
   it("starts no second read once the read window has passed, and drops the unconfirmed miss", async () => {

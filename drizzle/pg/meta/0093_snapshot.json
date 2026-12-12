@@ -1,5 +1,5 @@
 {
-  "id": "e92d4242-1da2-4580-a79b-14da129c5434",
+  "id": "0783faeb-75db-437f-98a2-396fef59d276",
   "prevId": "033c2834-7bbe-4aba-a6d3-a9466e1994a2",
   "version": "7",
   "dialect": "postgresql",
@@ -4657,6 +4657,27 @@
         "session_userId_idx": {
           "name": "session_userId_idx",
           "columns": [
+            {
+              "expression": "user_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "session_updatedAt_userId_idx": {
+          "name": "session_updatedAt_userId_idx",
+          "columns": [
+            {
+              "expression": "updated_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
             {
               "expression": "user_id",
               "isExpression": false,

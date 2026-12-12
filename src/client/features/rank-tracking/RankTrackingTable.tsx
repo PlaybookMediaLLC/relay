@@ -99,6 +99,7 @@ export function RankTrackingTable({
     [handleKeywordClick, setKeywordPinned],
   );
   const columns = useRankTrackingColumns({
+    money,
     showDesktop,
     showMobile,
     domain,

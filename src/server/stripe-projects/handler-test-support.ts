@@ -1,7 +1,8 @@
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { SignJWT, exportJWK, generateKeyPair } from "jose";
-import type { Client } from "@libsql/client";
+import { drizzle } from "drizzle-orm/libsql";
+import { createClient, type Client } from "@libsql/client";
 import { createHmac } from "node:crypto";
 import { expect, vi } from "vitest";
 
@@ -92,7 +93,7 @@ export function stripeCaller(
   return { call, accountRequest, codeFor, exchange, accessToken };
 }
 
-export async function setupStripeTables(client: Client) {
+async function setupStripeTables(client: Client) {
   // playbook-seam: the fork appends upstream's migrations as one file, so
   // keep only its Stripe Projects statements.
   const migration = readFileSync(
@@ -115,7 +116,9 @@ export async function setupStripeTables(client: Client) {
      ${migration.replaceAll("--> statement-breakpoint", "")}`,
   );
 }
-export async function stripeTestSigner() {
+export async function stripeTestSigner(
+  call: ReturnType<typeof stripeCaller>["call"],
+) {
   const { publicKey, privateKey } = await generateKeyPair("EdDSA");
   const fetchKeys = vi.fn(async () =>
     Response.json({
@@ -124,7 +127,7 @@ export async function stripeTestSigner() {
   );
   vi.stubGlobal("fetch", fetchKeys);
 
-  return (path: string, method = "GET", body = "") =>
+  const jwt = (path: string, method = "GET", body = "") =>
     new SignJWT({
       htu: `https://app.openseo.so/api/stripe-projects/${path}`,
       htm: method,
@@ -136,4 +139,64 @@ export async function stripeTestSigner() {
       .setIssuedAt()
       .setExpirationTime("5m")
       .sign(privateKey);
+
+  const health = (token: string) =>
+    call("provisioning/health", {
+      signature: null,
+      headers: { "stripe-signature-v2": token },
+    });
+
+  const tokenCall = async (signedBody: string) =>
+    call("oauth/token", {
+      body: "grant_type=none",
+      form: true,
+      signature: null,
+      headers: {
+        "stripe-signature-v2": await jwt("oauth/token", "POST", signedBody),
+      },
+    });
+  return { jwt, health, tokenCall };
+}
+
+export async function stripeDatabase() {
+  const client = createClient({ url: "file::memory:" });
+  const testDb = drizzle(client);
+  // testDb only exists at runtime, so the module under test must load after
+  // these mocks (the sanctioned doMock + dynamic import pattern).
+  vi.doMock("@/db", () => ({ db: testDb }));
+  vi.doMock("@/db/d1/client", () => ({ d1Db: testDb }));
+  vi.doMock("@/db/pg/client", () => ({ pgDb: null }));
+
+  await setupStripeTables(client);
+  return client;
+}
+
+export type MintKey = (args: {
+  body: { userId: string };
+}) => Promise<{ id: string; key: string }>;
+export async function raceRotations(
+  createApiKey: ReturnType<typeof vi.fn<MintKey>>,
+  rotate: () => Promise<Response>,
+) {
+  const mint = createApiKey.getMockImplementation();
+  if (!mint) throw new Error("Missing key factory");
+  let notify!: () => void;
+  let resume!: () => void;
+  const firstStarted = new Promise<void>((resolve) => {
+    notify = resolve;
+  });
+  const resumed = new Promise<void>((resolve) => {
+    resume = resolve;
+  });
+  createApiKey.mockImplementationOnce(async (args) => {
+    notify();
+    await resumed;
+    return mint(args);
+  });
+  const pending = rotate();
+  await firstStarted;
+  const winner = await rotate();
+  resume();
+  const stale = await pending;
+  return { winner, stale };
 }

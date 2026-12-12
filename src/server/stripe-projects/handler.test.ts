@@ -1,5 +1,4 @@
-import { createClient, type Client } from "@libsql/client";
-import { drizzle } from "drizzle-orm/libsql";
+import type { Client } from "@libsql/client";
 import {
   afterAll,
   beforeAll,
@@ -15,7 +14,9 @@ import {
   SECRET,
   sign,
   stripeCaller,
-  setupStripeTables,
+  stripeDatabase,
+  raceRotations,
+  type MintKey,
   stripeTestSigner,
 } from "./handler-test-support";
 
@@ -29,12 +30,7 @@ const mocks = vi.hoisted(() => ({
   env: {} as Record<string, string | undefined>,
   findUserByEmail: vi.fn(),
   createUser: vi.fn(),
-  createApiKey:
-    vi.fn<
-      (args: {
-        body: { userId: string };
-      }) => Promise<{ id: string; key: string }>
-    >(),
+  createApiKey: vi.fn<MintKey>(),
   getMembership: vi.fn(),
   verifications: new Map<string, { value: string; expiresAt: Date }>(),
 }));
@@ -94,15 +90,7 @@ let handleStripeProjectsRequest: typeof HandlerModule.handleStripeProjectsReques
 let McpConnectionsService: typeof ConnectionsModule.McpConnectionsService;
 
 beforeAll(async () => {
-  client = createClient({ url: "file::memory:" });
-  const testDb = drizzle(client);
-  // testDb only exists at runtime, so the module under test must load after
-  // these mocks (the sanctioned doMock + dynamic import pattern).
-  vi.doMock("@/db", () => ({ db: testDb }));
-  vi.doMock("@/db/d1/client", () => ({ d1Db: testDb }));
-  vi.doMock("@/db/pg/client", () => ({ pgDb: null }));
-
-  await setupStripeTables(client);
+  client = await stripeDatabase();
   ({ handleStripeProjectsRequest } = await import("./handler"));
   ({ McpConnectionsService } = await import("@/server/mcp/connections"));
 });
@@ -172,14 +160,8 @@ describe("handleStripeProjectsRequest", () => {
   });
 
   it("INC-015: accepts Stripe's JWT signature once, and only for the request it was signed for", async () => {
-    const jwt = await stripeTestSigner();
+    const { jwt, health, tokenCall } = await stripeTestSigner(call);
     mocks.env = { STRIPE_PROJECTS_API_KEY: "sk_test" };
-    const health = (token: string) =>
-      call("provisioning/health", {
-        signature: null,
-        headers: { "stripe-signature-v2": token },
-      });
-
     const simultaneous = await jwt("provisioning/health");
     const deliveries = await Promise.all([
       health(simultaneous),
@@ -193,15 +175,6 @@ describe("handleStripeProjectsRequest", () => {
     expect((await health(token)).status).toBe(401);
     expect((await health(await jwt("provisioning/services"))).status).toBe(401);
     // Bound to the body too; with the right bytes it fails on content.
-    const tokenCall = async (signedBody: string) =>
-      call("oauth/token", {
-        body: "grant_type=none",
-        form: true,
-        signature: null,
-        headers: {
-          "stripe-signature-v2": await jwt("oauth/token", "POST", signedBody),
-        },
-      });
     expect((await tokenCall("grant_type=other")).status).toBe(401);
     expect((await tokenCall("grant_type=none")).status).toBe(400);
 
@@ -250,6 +223,10 @@ describe("handleStripeProjectsRequest", () => {
       expect.objectContaining({ email: "dev@example.com" }),
       { method: "stripe-projects" },
     );
+    expect(
+      (await exchange({ grant_type: "authorization_code", code }, false))
+        .status,
+    ).toBe(401);
     const first = await exchange({ grant_type: "authorization_code", code });
     expect(first.status).toBe(200);
     expect(await first.json()).toMatchObject({
@@ -454,26 +431,7 @@ describe("handleStripeProjectsRequest", () => {
         bearer,
         body: "{}",
       });
-    const mint = mocks.createApiKey.getMockImplementation();
-    if (!mint) throw new Error("Missing key factory");
-    let notify!: () => void;
-    let resume!: () => void;
-    const firstStarted = new Promise<void>((resolve) => {
-      notify = resolve;
-    });
-    const resumed = new Promise<void>((resolve) => {
-      resume = resolve;
-    });
-    mocks.createApiKey.mockImplementationOnce(async (args) => {
-      notify();
-      await resumed;
-      return mint(args);
-    });
-    const pending = rotate();
-    await firstStarted;
-    const winner = await rotate();
-    resume();
-    const stale = await pending;
+    const { winner, stale } = await raceRotations(mocks.createApiKey, rotate);
     expect(winner.status).toBe(200);
     expect(stale.status).toBe(404);
     expect((await client.execute("SELECT id FROM apikey")).rows).toHaveLength(

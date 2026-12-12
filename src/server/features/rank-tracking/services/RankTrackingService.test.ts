@@ -261,6 +261,22 @@ describe("RankTrackingService.updateConfig schedule", () => {
     });
   });
 
+  it("INC-020: repeated schedule-only saves preserve manual and anchored trackers without writing", async () => {
+    for (const interval of ["weekly", "manual"] as const) {
+      const nextCheckAt =
+        interval === "manual" ? null : "2026-03-15T21:00:00.000Z";
+      mocks.getConfigById.mockResolvedValueOnce({
+        ...archivedConfig,
+        isActive: true,
+        scheduleInterval: interval,
+        nextCheckAt,
+      });
+      await RankTrackingService.updateConfig("config_archived", "project_1", {
+        scheduleInterval: interval,
+      });
+      expect(mocks.updateConfig).not.toHaveBeenCalled();
+    }
+  });
   it("keeps the run time when a save resends an unchanged interval", async () => {
     await RankTrackingService.updateConfig("config_archived", "project_1", {
       devices: "mobile",

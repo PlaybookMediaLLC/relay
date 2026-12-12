@@ -35,14 +35,8 @@ import {
   type SaveConfigInput,
 } from "./useSaveConfigMutations";
 import { ScheduleField, CostEstimate } from "./ScheduleField";
-import {
-  localScheduleTimeFrom,
-  randomScheduleDate,
-  withBrowserTimeZone,
-  type LocalScheduleTime,
-} from "./scheduleTime";
-import { parseDbTimestamp } from "@/client/lib/db-timestamp";
-
+import { withBrowserTimeZone } from "./scheduleTime";
+import { trackerFormDefaults, validateConfig } from "./trackerForm";
 type Props = {
   projectId: string;
   existingConfig?: RankTrackingConfig | null;
@@ -50,10 +44,6 @@ type Props = {
   onClose: () => void;
   onSaved: (createdConfigId?: string) => void;
   onConfigCreated?: () => void;
-};
-
-type ConfigFormValues = Omit<SaveConfigInput, "scheduleTime"> & {
-  scheduleTime: LocalScheduleTime;
 };
 
 const LANGUAGE_ITEMS = SERP_LANGUAGE_OPTIONS.map((language) => ({
@@ -73,19 +63,6 @@ const DEPTH_ITEMS = Array.from({ length: 10 }, (_, i) => i + 1).map(
     label: `${pages} ${pages === 1 ? "page" : "pages"} (top ${pages * 10} results)`,
   }),
 );
-
-function validateConfig(values: ConfigFormValues) {
-  const fields: Partial<Record<keyof ConfigFormValues, string>> = {};
-  if (!values.domain.trim()) {
-    fields.domain = "Enter a domain";
-  } else if (!domainField.safeParse(values.domain).success) {
-    fields.domain = "Enter a valid domain, like example.com";
-  }
-  if (values.targetingMode === "local" && !values.locationName) {
-    fields.locationName = "Select a city or region for local targeting";
-  }
-  return Object.keys(fields).length > 0 ? { fields } : undefined;
-}
 
 export function RankTrackingConfigModal({
   projectId,
@@ -184,23 +161,9 @@ function RankTrackingConfigModalContent({
 
   // Built once: the schedule default is random, and new default values would
   // reset the form on every render.
-  const [defaultValues] = useState<ConfigFormValues>(() => ({
-    domain: existingConfig?.domain ?? source?.domain ?? "",
-    locationCode: existingConfig?.locationCode ?? initialMarket.locationCode,
-    languageCode: existingConfig?.languageCode ?? initialMarket.languageCode,
-    targetingMode: existingConfig?.locationName ? "local" : "national",
-    locationName: existingConfig?.locationName ?? undefined,
-    devices: existingConfig?.devices ?? source?.devices ?? "mobile",
-    schedule: existingConfig?.scheduleInterval ?? "weekly",
-    // Shown and edited in the browser's timezone; the server converts it to UTC.
-    scheduleTime: localScheduleTimeFrom(
-      existingConfig?.nextCheckAt
-        ? parseDbTimestamp(existingConfig.nextCheckAt)
-        : randomScheduleDate(),
-    ),
-    serpDepth: existingConfig?.serpDepth ?? source?.serpDepth ?? 40,
-  }));
-
+  const [defaultValues] = useState(() =>
+    trackerFormDefaults(initialMarket, existingConfig, source),
+  );
   const form = useAppForm({
     defaultValues,
     validationLogic: revalidateLogic(),
@@ -402,6 +365,9 @@ function RankTrackingConfigModalContent({
               </form.AppField>
 
               <CostEstimate
+                keywordCount={
+                  copyKeywords ? addLocationFrom?.keywordCount : undefined
+                }
                 devices={values.devices}
                 serpDepth={values.serpDepth}
                 schedule={values.schedule}

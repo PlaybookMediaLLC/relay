@@ -114,7 +114,6 @@ export const setRankTrackerScheduleTool = {
     )
       ? args.scheduleInterval
       : null;
-    const previous = await getValidatedConfig(args.trackerId, args.projectId);
     let scheduledEstimate = scheduleInterval
       ? await scheduledEstimateFor(
           args,
@@ -123,7 +122,7 @@ export const setRankTrackerScheduleTool = {
         )
       : undefined;
 
-    const saved = await RankTrackingService.updateConfig(
+    const change = await RankTrackingService.updateConfig(
       args.trackerId,
       args.projectId,
       {
@@ -143,15 +142,14 @@ export const setRankTrackerScheduleTool = {
           scheduleInterval,
         );
       } catch (error) {
-        await RankTrackingRepository.updateConfig(
-          args.trackerId,
-          args.projectId,
-          {
-            scheduleInterval: previous.scheduleInterval,
-            nextCheckAt: previous.nextCheckAt,
-          },
-          saved, // playbook-seam: never undo a concurrent pause
-        );
+        // playbook-seam: only restore the schedule we actually replaced.
+        if (change)
+          await RankTrackingRepository.updateConfig(
+            args.trackerId,
+            args.projectId,
+            change.previous,
+            change.saved,
+          );
         throw error;
       }
     }

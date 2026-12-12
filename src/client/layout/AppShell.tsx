@@ -211,7 +211,7 @@ function TopBar() {
   const { isMobile } = useSidebar();
   if (!isMobile) return null;
   return (
-    <div className="flex h-11 shrink-0 items-center gap-2 border-b border-border/70 bg-background/80 px-2 backdrop-blur-md">
+    <div className="flex h-[calc(--spacing(11)+env(safe-area-inset-top))] pt-[env(safe-area-inset-top)] shrink-0 items-center gap-2 border-b border-border/70 bg-background/80 px-2 backdrop-blur-md">
       <SidebarTrigger
         aria-label="Toggle sidebar"
         className="text-muted-foreground hover:text-foreground"

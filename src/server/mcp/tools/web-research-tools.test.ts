@@ -1,69 +1,18 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  mocks,
+  hold,
+  toolContext,
+  sentBody,
+  contextResponse,
+} from "./web-research-test-support";
+import { describe, expect, it } from "vitest";
 import { AppError } from "@/server/lib/errors";
 import { getBrandProfileTool, searchNewsTool } from "./company-research-tools";
 import { scrapePageTool } from "./scrape-page-tool";
 import { searchWebTool } from "./web-research-tools";
-import { makeToolContext, textContent } from "./tool-test-support";
+import { textContent } from "./tool-test-support";
 
-const mocks = vi.hoisted(() => ({
-  contextFetch: vi.fn<typeof fetch>(),
-  getContextFetch: vi.fn(),
-  isHosted: vi.fn(),
-  authMode: vi.fn(),
-  reserve: vi.fn(),
-  settle: vi.fn(),
-}));
-
-vi.mock("cloudflare:workers", () => ({ env: {}, waitUntil: vi.fn() }));
-
-vi.mock("@/server/features/projects/services/ProjectService", () => ({
-  ProjectService: { getAccessibleProject: async () => ({ id: "project_1" }) },
-}));
-
-vi.mock("@/server/lib/provider-access", () => ({
-  getContextFetch: mocks.getContextFetch,
-}));
-
-vi.mock("@/server/lib/runtime-env", () => ({
-  isHostedServerAuthMode: mocks.isHosted,
-  getOptionalEnvValue: mocks.authMode,
-}));
-
-vi.mock("@/server/billing/subscription", () => ({
-  getOrCreateOrganizationCustomer: async () => ({ id: "org_123" }),
-  settleUsageCredits: mocks.settle,
-}));
-
-vi.mock("@/server/billing/spendAdmission", () => ({
-  reserveWithinLimits: mocks.reserve,
-}));
-
-const toolContext = makeToolContext();
-const hold = { lockId: "lock_1" };
 const html = `<html><head><title>Best CRM</title><meta name="description" content="Compare CRMs"><link rel="canonical" href="https://example.com/crm"></head><body><h1>Best CRM for startups</h1><p>Ten tools compared.</p><a href="/pricing">Pricing</a><a href="https://other.example/">Other</a></body></html>`;
-
-function contextResponse(body: Record<string, unknown>, status = 200) {
-  return Response.json(
-    { key_metadata: { credits_consumed: 1 }, ...body },
-    { status },
-  );
-}
-
-function sentBody(): unknown {
-  const body = mocks.contextFetch.mock.calls[0]?.[1]?.body;
-  return typeof body === "string" ? JSON.parse(body) : body;
-}
-
-beforeEach(() => {
-  mocks.getContextFetch.mockResolvedValue(mocks.contextFetch);
-  mocks.isHosted.mockResolvedValue(true);
-  mocks.authMode.mockResolvedValue(undefined);
-  mocks.reserve.mockResolvedValue({ holds: [hold], refusedCalls: [] });
-  mocks.settle.mockResolvedValue(undefined);
-  vi.spyOn(console, "error").mockImplementation(() => {});
-  vi.spyOn(console, "warn").mockImplementation(() => {});
-});
-
 describe("scrape_page", () => {
   it("INC-014: refuses web research before contacting the provider when the spend limit is reached", async () => {
     mocks.reserve.mockRejectedValueOnce(
@@ -78,6 +27,30 @@ describe("scrape_page", () => {
     expect(mocks.contextFetch).not.toHaveBeenCalled();
   });
 
+  it("INC-021: settles reported credits even when the response stream fails", async () => {
+    mocks.contextFetch.mockResolvedValueOnce(
+      new Response(
+        new ReadableStream({
+          start(controller) {
+            controller.error(new Error("connection lost"));
+          },
+        }),
+        { headers: { "x-credits-used": "1" } },
+      ),
+    );
+    await expect(
+      scrapePageTool.handler(
+        { projectId: "project_1", url: "https://example.com/crm" },
+        toolContext,
+      ),
+    ).rejects.toThrow();
+    expect(mocks.settle).toHaveBeenCalledWith(
+      expect.objectContaining({
+        hold,
+        costs: [{ costUsd: 0.0009, path: ["context", "web", "scrape"] }],
+      }),
+    );
+  });
   it("holds the page-read price, sends only server-set options, and settles on reported credits", async () => {
     mocks.contextFetch.mockResolvedValue(
       contextResponse({
@@ -140,7 +113,10 @@ describe("scrape_page", () => {
   it.each([
     "http://127.0.0.1/admin",
     "http://metadata.google.internal/",
-    "https://user:secret@example.com/",
+    Object.assign(new URL("https://example.com/"), {
+      username: "user",
+      password: "fixture",
+    }).href,
   ])("refuses %s before holding credits or calling out", async (url) => {
     await expect(
       scrapePageTool.handler({ projectId: "project_1", url }, toolContext),

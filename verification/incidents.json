@@ -312,6 +312,67 @@
       "regressionTestName": "INC-019: a failed reprice cannot undo a concurrent pause",
       "goldenPaths": ["GP-07", "GP-12"],
       "invariants": ["INV-15"]
+    },
+    {
+      "id": "INC-020",
+      "title": "Repeating an unchanged tracking schedule issued an empty update",
+      "discoveredDate": "2026-12-11",
+      "severity": "P2",
+      "rootCause": "The service sent an empty patch to Drizzle on a schedule-only retry.",
+      "whyMissed": "The existing same-interval test changed the device too.",
+      "siblingAudit": "Checked the schedule-only MCP call and conditional rollback for no-op updates.",
+      "fixedFiles": [
+        "src/server/features/rank-tracking/services/RankTrackingService.ts",
+        "src/server/mcp/tools/set-rank-tracker-schedule.ts"
+      ],
+      "regressionTestFile": "src/server/features/rank-tracking/services/RankTrackingService.test.ts",
+      "regressionTestName": "INC-020: repeated schedule-only saves preserve manual and anchored trackers without writing",
+      "goldenPaths": ["GP-12", "GP-14"],
+      "invariants": ["INV-15"]
+    },
+    {
+      "id": "INC-021",
+      "title": "Interrupted web research responses lost reported charges",
+      "discoveredDate": "2026-12-11",
+      "severity": "P1",
+      "rootCause": "An errored response stream discarded credit usage sent in the response headers.",
+      "whyMissed": "Fixtures covered invalid JSON but the body stream always completed.",
+      "siblingAudit": "Checked audit rendering and web research settlement through the shared Context client.",
+      "fixedFiles": ["src/server/lib/context/client.ts"],
+      "regressionTestFile": "src/server/mcp/tools/web-research-tools.test.ts",
+      "regressionTestName": "INC-021: settles reported credits even when the response stream fails",
+      "goldenPaths": ["GP-07"],
+      "invariants": ["INV-07", "INV-08"]
+    },
+    {
+      "id": "INC-022",
+      "title": "A manual tracker could acquire unapproved recurring spend during keyword insertion",
+      "discoveredDate": "2026-12-11",
+      "severity": "P1",
+      "rootCause": "The post-insert approval check used the schedule from before the insert.",
+      "whyMissed": "The concurrent addition test kept the schedule fixed.",
+      "siblingAudit": "Checked the inverse race during MCP schedule changes and the scope of keyword rollback.",
+      "fixedFiles": [
+        "src/server/features/rank-tracking/services/RankTrackingKeywordService.ts"
+      ],
+      "regressionTestFile": "src/server/features/rank-tracking/services/RankTrackingService.management.test.ts",
+      "regressionTestName": "INC-022: removes only new keywords when a manual tracker becomes scheduled during an MCP insert",
+      "goldenPaths": ["GP-07", "GP-12"],
+      "invariants": ["INV-06", "INV-15"]
+    },
+    {
+      "id": "INC-023",
+      "title": "Late email opt-outs could override a newer preference or target a replacement account",
+      "discoveredDate": "2026-12-11",
+      "severity": "P2",
+      "rootCause": "A signed event unconditionally updated the preference and retried missing user IDs by email.",
+      "whyMissed": "Tests covered current contacts and legacy email-only contacts.",
+      "siblingAudit": "Checked legacy email matching, new opt-ins, and signed webhook handling.",
+      "fixedFiles": ["src/server/auth/repositories/AuthRepository.ts"],
+      "regressionTestFile": "src/server/email/loops-webhook.test.ts",
+      "regressionTestName": "INC-023: ignores delayed opt-outs after re-subscription or account replacement",
+      "goldenPaths": ["GP-01", "GP-10"],
+      "invariants": ["INV-01", "INV-12"]
     }
   ]
 }

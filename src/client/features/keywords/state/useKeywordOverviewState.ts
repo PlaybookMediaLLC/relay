@@ -21,10 +21,10 @@ export function useKeywordOverviewState({
   lastSearchError: boolean;
   keywordMode: KeywordMode;
 }) {
-  const hasExactMatchInResults = useMemo(() => {
+  const exactMatch = useMemo(() => {
     const normalizedSeed = normalizeKeyword(searchedKeyword);
-    if (!normalizedSeed || rows.length === 0) return false;
-    return rows.some((row) => normalizeKeyword(row.keyword) === normalizedSeed);
+    if (!normalizedSeed || rows.length === 0) return undefined;
+    return rows.find((row) => normalizeKeyword(row.keyword) === normalizedSeed);
   }, [rows, searchedKeyword]);
 
   const showApproximateMatchNotice =
@@ -33,20 +33,10 @@ export function useKeywordOverviewState({
     !lastSearchError &&
     rows.length > 0 &&
     searchedKeyword.trim() !== "" &&
-    !hasExactMatchInResults &&
+    !exactMatch &&
     !hasKeywordWildcard(searchedKeyword) &&
     keywordMode !== "auto";
 
-  const overviewKeyword: KeywordResearchRow | null = useMemo(() => {
-    if (selectedKeyword) return selectedKeyword;
-    if (searchedKeyword && rows.length > 0) {
-      const seed = rows.find(
-        (row) => row.keyword.toLowerCase() === searchedKeyword.toLowerCase(),
-      );
-      if (seed) return seed;
-    }
-    return rows.length > 0 ? rows[0] : null;
-  }, [selectedKeyword, searchedKeyword, rows]);
-
+  const overviewKeyword = selectedKeyword ?? exactMatch ?? rows[0] ?? null;
   return { showApproximateMatchNotice, overviewKeyword };
 }

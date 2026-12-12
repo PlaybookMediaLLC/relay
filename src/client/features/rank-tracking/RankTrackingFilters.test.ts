@@ -7,7 +7,7 @@ import {
   EMPTY_DOMAIN_LIST_FILTERS,
   EMPTY_FILTERS,
   type Filters,
-} from "./RankTrackingFilters";
+} from "./RankTrackingFilters.logic";
 
 function makeRow(
   keyword: string,

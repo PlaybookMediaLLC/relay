@@ -126,26 +126,33 @@ async function addKeywords(
       ? await RankTrackingRepository.addKeywordsToConfig(rows)
       : [];
 
-  if (
-    scheduledEstimate &&
-    scheduleInterval &&
-    addedIds.length > 0 &&
-    approval.kind === "credit_ceiling"
-  ) {
-    const persisted =
-      await RankTrackingRepository.getKeywordsForConfig(configId);
-    scheduledEstimate = estimateScheduledRankCheckCredits(
-      persisted.map((kw) => kw.keyword),
-      config.devices,
-      config.serpDepth,
-      scheduleInterval,
-    );
-    if (
-      approval.maxEstimatedScheduledCheckCredits == null ||
-      scheduledEstimate.costCredits > approval.maxEstimatedScheduledCheckCredits
-    ) {
+  if (addedIds.length && approval.kind === "credit_ceiling") {
+    // Another request can put a manual tracker on a paid schedule during insertion.
+    try {
+      const current = await getValidatedConfig(configId, projectId);
+      scheduledEstimate = undefined;
+      if (isScheduledRankTrackingInterval(current.scheduleInterval)) {
+        const persisted =
+          await RankTrackingRepository.getKeywordsForConfig(configId);
+        scheduledEstimate = estimateScheduledRankCheckCredits(
+          persisted.map((kw) => kw.keyword),
+          current.devices,
+          current.serpDepth,
+          current.scheduleInterval,
+        );
+        if (
+          approval.maxEstimatedScheduledCheckCredits == null ||
+          scheduledEstimate.costCredits >
+            approval.maxEstimatedScheduledCheckCredits
+        )
+          throw scheduledApprovalError(
+            current.scheduleInterval,
+            scheduledEstimate,
+          );
+      }
+    } catch (error) {
       await RankTrackingRepository.removeKeywordsFromConfig(addedIds, configId);
-      throw scheduledApprovalError(scheduleInterval, scheduledEstimate);
+      throw error;
     }
   }
 
