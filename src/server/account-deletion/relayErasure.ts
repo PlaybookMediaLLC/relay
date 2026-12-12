@@ -1,4 +1,13 @@
-import { and, eq, inArray, isNull, notExists, type Column } from "drizzle-orm";
+import {
+  and,
+  eq,
+  inArray,
+  isNull,
+  notExists,
+  or,
+  sql,
+  type Column,
+} from "drizzle-orm";
 import type { runBatch } from "@/db/runBatch";
 import {
   accessibilityFixChecks,
@@ -91,16 +100,18 @@ export function relayErasureStatements(
       .where(eq(accessibilityFixChecks.checkedBy, userId)),
     tx
       .update(agencyClientLinks)
-      .set({ requestedByUserId: to })
-      .where(eq(agencyClientLinks.requestedByUserId, userId)),
-    tx
-      .update(agencyClientLinks)
-      .set({ acceptedByUserId: to })
-      .where(eq(agencyClientLinks.acceptedByUserId, userId)),
-    tx
-      .update(agencyClientLinks)
-      .set({ endedByUserId: to })
-      .where(eq(agencyClientLinks.endedByUserId, userId)),
+      .set({
+        requestedByUserId: sql`case when ${agencyClientLinks.requestedByUserId} = ${userId} then ${to} else ${agencyClientLinks.requestedByUserId} end`,
+        acceptedByUserId: sql`case when ${agencyClientLinks.acceptedByUserId} = ${userId} then ${to} else ${agencyClientLinks.acceptedByUserId} end`,
+        endedByUserId: sql`case when ${agencyClientLinks.endedByUserId} = ${userId} then ${to} else ${agencyClientLinks.endedByUserId} end`,
+      })
+      .where(
+        or(
+          eq(agencyClientLinks.requestedByUserId, userId),
+          eq(agencyClientLinks.acceptedByUserId, userId),
+          eq(agencyClientLinks.endedByUserId, userId),
+        ),
+      ),
     tx
       .update(auditEvents)
       .set({ actorId: to })
@@ -139,32 +150,44 @@ export function relayErasureStatements(
       .where(eq(githubAppInstallations.createdBy, userId)),
     tx
       .update(growthExperiments)
-      .set({ createdBy: to })
-      .where(eq(growthExperiments.createdBy, userId)),
-    tx
-      .update(growthExperiments)
-      .set({ deploymentConfirmedBy: to })
-      .where(eq(growthExperiments.deploymentConfirmedBy, userId)),
+      .set({
+        createdBy: sql`case when ${growthExperiments.createdBy} = ${userId} then ${to} else ${growthExperiments.createdBy} end`,
+        deploymentConfirmedBy: sql`case when ${growthExperiments.deploymentConfirmedBy} = ${userId} then ${to} else ${growthExperiments.deploymentConfirmedBy} end`,
+      })
+      .where(
+        or(
+          eq(growthExperiments.createdBy, userId),
+          eq(growthExperiments.deploymentConfirmedBy, userId),
+        ),
+      ),
     tx
       .update(growthSchedules)
-      .set({ ownerUserId: to })
-      .where(eq(growthSchedules.ownerUserId, userId)),
-    tx
-      .update(growthSchedules)
-      .set({ updatedBy: to })
-      .where(eq(growthSchedules.updatedBy, userId)),
+      .set({
+        ownerUserId: sql`case when ${growthSchedules.ownerUserId} = ${userId} then ${to} else ${growthSchedules.ownerUserId} end`,
+        updatedBy: sql`case when ${growthSchedules.updatedBy} = ${userId} then ${to} else ${growthSchedules.updatedBy} end`,
+      })
+      .where(
+        or(
+          eq(growthSchedules.ownerUserId, userId),
+          eq(growthSchedules.updatedBy, userId),
+        ),
+      ),
     tx
       .update(measurementRuns)
       .set({ requestedBy: to })
       .where(eq(measurementRuns.requestedBy, userId)),
     tx
       .update(monitoredPages)
-      .set({ addedBy: to })
-      .where(eq(monitoredPages.addedBy, userId)),
-    tx
-      .update(monitoredPages)
-      .set({ removedBy: to })
-      .where(eq(monitoredPages.removedBy, userId)),
+      .set({
+        addedBy: sql`case when ${monitoredPages.addedBy} = ${userId} then ${to} else ${monitoredPages.addedBy} end`,
+        removedBy: sql`case when ${monitoredPages.removedBy} = ${userId} then ${to} else ${monitoredPages.removedBy} end`,
+      })
+      .where(
+        or(
+          eq(monitoredPages.addedBy, userId),
+          eq(monitoredPages.removedBy, userId),
+        ),
+      ),
     tx
       .update(opportunities)
       .set({ ownerUserId: to })
@@ -211,16 +234,18 @@ export function relayErasureStatements(
       .where(eq(proposalDrafts.createdBy, userId)),
     tx
       .update(protectionEnrollments)
-      .set({ reviewerUserId: to })
-      .where(eq(protectionEnrollments.reviewerUserId, userId)),
-    tx
-      .update(protectionEnrollments)
-      .set({ createdBy: to })
-      .where(eq(protectionEnrollments.createdBy, userId)),
-    tx
-      .update(protectionEnrollments)
-      .set({ updatedBy: to })
-      .where(eq(protectionEnrollments.updatedBy, userId)),
+      .set({
+        reviewerUserId: sql`case when ${protectionEnrollments.reviewerUserId} = ${userId} then ${to} else ${protectionEnrollments.reviewerUserId} end`,
+        createdBy: sql`case when ${protectionEnrollments.createdBy} = ${userId} then ${to} else ${protectionEnrollments.createdBy} end`,
+        updatedBy: sql`case when ${protectionEnrollments.updatedBy} = ${userId} then ${to} else ${protectionEnrollments.updatedBy} end`,
+      })
+      .where(
+        or(
+          eq(protectionEnrollments.reviewerUserId, userId),
+          eq(protectionEnrollments.createdBy, userId),
+          eq(protectionEnrollments.updatedBy, userId),
+        ),
+      ),
     tx
       .update(protectionScopeChanges)
       .set({ changedBy: to })

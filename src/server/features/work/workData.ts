@@ -210,12 +210,14 @@ export async function loadCycleInput(
         )
       ).flat()
     : [];
-  const latest = (id: string) =>
-    runs
-      .filter((run) => run.experimentId === id)
-      .reduce<
-        (typeof runs)[number] | null
-      >((best, run) => (!best || run.startedAt > best.startedAt ? run : best), null);
+  const latestRunByExperiment = new Map<string, (typeof runs)[number]>();
+  for (const run of runs) {
+    const current = latestRunByExperiment.get(run.experimentId);
+    if (!current || run.startedAt > current.startedAt) {
+      latestRunByExperiment.set(run.experimentId, run);
+    }
+  }
+  const openTitleById = new Map(open.map((item) => [item.id, item.title]));
   const approvedIds = open
     .filter((item) => item.status === "approved")
     .map((item) => item.id);
@@ -265,20 +267,21 @@ export async function loadCycleInput(
     githubConnected: Boolean(connection),
     latestDetectionAt: latestRun?.startedAt ?? null,
     opportunities: open,
-    experiments: experiments.map((item) => ({
-      ...item,
-      windowComplete: latest(item.id)?.windowComplete ?? false,
-      outcome: latest(item.id)?.windowComplete
-        ? (latest(item.id)?.outcome ?? null)
-        : null,
-    })),
+    experiments: experiments.map((item) => {
+      const expRun = latestRunByExperiment.get(item.id);
+      return {
+        ...item,
+        windowComplete: expRun?.windowComplete ?? false,
+        outcome: expRun?.windowComplete ? (expRun.outcome ?? null) : null,
+      };
+    }),
     splitTests: tests,
     proposals: [...newest.values()]
       .filter((row) => !row.executionId)
       .map((row) => ({
         id: row.id,
         opportunityId: row.opportunityId,
-        title: open.find((item) => item.id === row.opportunityId)?.title ?? "",
+        title: openTitleById.get(row.opportunityId) ?? "",
         createdAt: row.createdAt,
         approved: Boolean(row.approvalId),
       })),
@@ -334,6 +337,8 @@ export async function writeCycle(
         lt(workCycles.weekStart, week.startDate),
       ),
     );
+  // Load project data once and reuse across all earlier open cycles + current week.
+  const baseInput = await loadCycleInput(projectId, week, now, settings);
   for (const cycle of earlier) {
     const window = {
       weekStart: zonedMidnight(cycle.weekStart, settings.timeZone),
@@ -342,9 +347,9 @@ export async function writeCycle(
         settings.timeZone,
       ),
     };
-    const completed = buildCycle(
-      await loadCycleInput(projectId, window, now, settings),
-    ).entries.filter((entry) => entry.section === "completed");
+    const completed = buildCycle({ ...baseInput, ...window }).entries.filter(
+      (entry) => entry.section === "completed",
+    );
     await runBatch((tx) => [
       tx
         .delete(workCycleEntries)
@@ -367,9 +372,7 @@ export async function writeCycle(
         .where(eq(workCycles.id, cycle.id)),
     ]);
   }
-  const built = buildCycle(
-    await loadCycleInput(projectId, week, now, settings),
-  );
+  const built = buildCycle(baseInput);
   const id = crypto.randomUUID();
   try {
     await runBatch((tx) => [

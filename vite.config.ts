@@ -41,6 +41,8 @@ export default defineConfig(
             "src/**/*.test.ts",
             "scripts/**/*.test.ts",
             "deploy/**/*.test.ts", // playbook-seam: fork deploy settings
+            "trigger/**/*.test.ts", // playbook-seam: Trigger.dev boundary tests
+            "verification/**/*.test.ts", // playbook-seam: golden path, formal, security & integrity suites
           ],
           restoreMocks: true,
           clearMocks: true,
@@ -56,13 +58,49 @@ export default defineConfig(
       };
     }
 
+    // playbook-seam: discover shared UI dependencies before lazy routes load.
+    // Repeated optimizer reloads exhaust workerd's heap on a cold dev start.
+    const optimizeUi = {
+      include: [
+        "@base-ui/react",
+        ...[
+          "accordion",
+          "alert-dialog",
+          "button",
+          "checkbox",
+          "collapsible",
+          "dialog",
+          "input",
+          "menu",
+          "merge-props",
+          "popover",
+          "progress",
+          "radio",
+          "radio-group",
+          "select",
+          "separator",
+          "switch",
+          "tabs",
+          "toggle",
+          "toggle-group",
+          "tooltip",
+          "use-render",
+        ].map((component) => `@base-ui/react/${component}`),
+        "@tanstack/react-form",
+        "@tanstack/react-query",
+        "@tanstack/react-table",
+        "recharts",
+      ],
+    };
     const env = loadEnv(mode, process.cwd(), "");
     const port = process.env.PORT
       ? Number(process.env.PORT)
       : env.PORT
         ? Number(env.PORT)
         : 3001;
-    const showDevtools = env.VITE_SHOW_DEVTOOLS !== "false";
+    // Opt-in only: consolePiping SSE consumes Chrome's 6 HTTP/1.1 connections
+    // per host when >3 tabs are open in local agent/browser sessions.
+    const showDevtools = env.VITE_SHOW_DEVTOOLS === "true";
     const allowedHosts = [
       env.ALLOWED_HOST,
       env.BETTER_AUTH_URL ? new URL(env.BETTER_AUTH_URL).hostname : undefined,
@@ -137,21 +175,50 @@ export default defineConfig(
       },
       // celld's no_bundle deployment accepts a single JS module plus sibling
       // WASM files, so the standalone server build inlines its dynamic imports.
-      environments: standalone
-        ? {
-            ssr: {
-              build: {
-                rolldownOptions: { output: { codeSplitting: false } },
+      // playbook-seam: coalesce high-fanout client vendor micro-chunks into stable cacheable chunks
+      environments: {
+        ...(command === "serve" ? { ssr: { optimizeDeps: optimizeUi } } : {}),
+        client: {
+          ...(command === "serve" ? { optimizeDeps: optimizeUi } : {}),
+          build: {
+            rolldownOptions: {
+              output: {
+                codeSplitting: {
+                  groups: [
+                    {
+                      name: "vendor-icons",
+                      test: /node_modules\/@phosphor-icons\/react/,
+                    },
+                    {
+                      name: "vendor-base-ui",
+                      test: /node_modules\/@base-ui\/react/,
+                    },
+                    {
+                      name: "vendor-tanstack",
+                      test: /node_modules\/@tanstack\//,
+                    },
+                  ],
+                },
               },
             },
-          }
-        : undefined,
+          },
+        },
+        ...(standalone
+          ? {
+              ssr: {
+                build: {
+                  rolldownOptions: { output: { codeSplitting: false } },
+                },
+              },
+            }
+          : {}),
+      },
       plugins: [
         relayBrand(), // playbook-seam
         relayDocs(), // playbook-seam
         mcpWidgets(),
         leanWorkerBundle(),
-        showDevtools
+        command === "serve" && showDevtools
           ? devtools({
               consolePiping: {
                 enabled: true,

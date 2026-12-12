@@ -3,7 +3,7 @@ import { sql } from "drizzle-orm";
 import { user } from "./better-auth-schema";
 import { projects } from "./app.schema";
 
-// One row per SAM chat session. The conversation history itself lives in the
+// One row per Sam chat session. The conversation history itself lives in the
 // SamChatAgent Durable Object's SQLite (keyed by this id); this table is the
 // listable registry the session side-panel reads from, and the project/user
 // scoping the Worker authorizes a connection against before it reaches the DO.
@@ -36,5 +36,12 @@ export const samSessions = sqliteTable(
       table.projectId,
       table.updatedAt,
     ),
+    // playbook-seam: user-scoped session lists and user-deletion cascade/erasure
+    index("sam_sessions_project_user_updated_idx").on(
+      table.projectId,
+      table.userId,
+      table.updatedAt,
+    ),
+    index("sam_sessions_user_idx").on(table.userId),
   ],
 );

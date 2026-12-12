@@ -17,7 +17,7 @@ services:
     # community images were delisted from Docker Hub and Quay in September
     # 2026; RustFS passes `celld diagnose` (conditional create and overwrite),
     # which Garage does not.
-    image: rustfs/rustfs:1.0.3@sha256:9ca9559533b537d10482fe923288b676ad08f92a7069d9a17327fbae3cab688b
+    image: rustfs/rustfs:1.0.7@sha256:69bd3c4d8d79b74723bfd68c9fbd9085155d4d4b44a5a136d87502f3075cc68c
     environment:
       RUSTFS_ACCESS_KEY: ${STORAGE_ACCESS_KEY}
       RUSTFS_SECRET_KEY: ${STORAGE_SECRET_KEY}
@@ -82,7 +82,9 @@ services:
       init: { condition: service_completed_successfully }
     restart: unless-stopped
   web:
-    image: nginx:1.28-alpine@sha256:a8b39bd9cf0f83869a2162827a0caf6137ddf759d50a171451b335cecc87d236
+    # Stay on a stable (even-numbered) nginx line. Old stable lines stop being
+    # rebuilt and collect unpatched CVEs; Dependabot refreshes the digest.
+    image: nginx:1.31-alpine@sha256:7fc0fb4af7bf006aeb31aea88069976060f8f0a0a86b667126742cc17f4e31ae
     ports: ["127.0.0.1:${PORT:-3001}:80"]
     # Written by init from deploy/standalone/nginx.conf in the image. nocopy
     # keeps nginx's own default.conf (root-owned) out of the shared volume.

@@ -19,7 +19,7 @@ Is there a significant way to abuse billing, like getting credits, paid features
 
 Beyond that, review it however you think best. Work out which parts could do the most damage if they're wrong and spend your time there. `docs/maintainers/review-guidelines.md` lists the repo's invariants and the things that look wrong but are intentional.
 
-Fix what's real. Commit as you go. Get `pnpm ci:check` and `pnpm test` passing locally, then push. Those local runs stand in for CI, so don't wait for GitHub CI to finish.
+Fix what's real. Commit as you go. Get `pnpm ci:check` and `pnpm test` passing locally (and run `pnpm build`, `pnpm build:standalone`, or `pnpm --dir web run build` when you touch Worker, standalone, or website code). Note that local runs do not cover CI's Postgres parity shards, Playwright E2E suites, or security scans — inspect GitHub CI results before requesting merge.
 
 Before marking a pull request ready for review, execute the `pr-video-evidence` skill (`.agents/skills/pr-video-evidence/SKILL.md`): complete independent engineering review, generate and inspect the narrated video demonstration (or documented non-demonstrable evidence), validate it with `pnpm devx:verify-video-evidence`, and keep the pull request in draft if any verification gate is incomplete.
 

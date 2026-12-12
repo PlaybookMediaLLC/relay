@@ -3,7 +3,7 @@ import { openToken } from "./tokenKeys";
 import { hasOrgPermission } from "@/lib/org-permissions";
 import { requireOrgPermission } from "@/server/auth/org-gate";
 import { DataRefreshClaimRepository } from "@/server/features/dashboard/repositories/DataRefreshClaimRepository";
-import { ProjectRepository } from "@/server/features/projects/repositories/ProjectRepository";
+import { getAccessibleProject } from "@/server/features/projects/services/projects";
 import { AppError } from "@/server/lib/errors";
 import { getOptionalEnvValue } from "@/server/lib/runtime-env";
 import type { ErrorCode } from "@/shared/error-codes";
@@ -22,7 +22,7 @@ import { PublishingRepository } from "./repositories/PublishingRepository";
 
 export type PublishingContext = Pick<
   EnsuredUserContext,
-  "organizationId" | "userId" | "role"
+  "organizationId" | "userId" | "role" | "project"
 >;
 
 export async function authorizePublishing(
@@ -30,12 +30,10 @@ export async function authorizePublishing(
   projectId: string,
   manage = false,
 ) {
-  const project = await ProjectRepository.getProjectForOrganization(
-    projectId,
-    context.organizationId,
-  );
-  if (!project) throw new AppError("NOT_FOUND", "Project not found.");
   if (manage) requireOrgPermission(context, { integration: ["manage"] });
+  if (context.project?.id === projectId) return;
+  const project = await getAccessibleProject(context, projectId);
+  if (!project) throw new AppError("NOT_FOUND", "Project not found.");
 }
 
 /**

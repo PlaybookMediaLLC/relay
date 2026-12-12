@@ -1,0 +1,99 @@
+{
+  "schemaVersion": 1,
+  "mappings": [
+    {
+      "id": "SpendLedger",
+      "tlaSpec": "verification/formal/SpendLedger.tla",
+      "validConfig": "verification/formal/SpendLedger.cfg",
+      "defectiveConfig": "verification/formal/SpendLedger_BuggyOvercommit.cfg",
+      "expectedDefectiveInvariant": "WithinMonthlyLimit",
+      "protectedImplementationFiles": [
+        "src/server/billing/spendAdmission.ts",
+        "src/server/billing/spendLedger.ts",
+        "src/server/billing/spendReconcile.ts",
+        "src/server/billing/spendQueries.ts",
+        "src/server/billing/subscription.ts",
+        "src/shared/billing.ts"
+      ],
+      "conformanceTests": [
+        "verification/tests/formal-conformance.test.ts",
+        "src/server/billing/spendAdmission.test.ts",
+        "src/server/billing/spendReconcile.test.ts"
+      ],
+      "goldenPaths": ["GP-07"],
+      "invariants": ["INV-05", "INV-06", "INV-08"],
+      "assumptionsDoc": "verification/formal/ASSUMPTIONS.md"
+    },
+    {
+      "id": "OpportunityLifecycle",
+      "tlaSpec": "verification/formal/OpportunityLifecycle.tla",
+      "validConfig": "verification/formal/OpportunityLifecycle.cfg",
+      "defectiveConfig": "verification/formal/OpportunityLifecycle_BuggySkipReview.cfg",
+      "expectedDefectiveInvariant": "ApprovalRequiresReviewAndFreshness",
+      "protectedImplementationFiles": [
+        "src/server/features/opportunities/services/opportunityDecisions.ts",
+        "src/server/features/opportunities/repositories/opportunityReview.ts",
+        "src/server/features/publishing/repositories/beginExecution.ts",
+        "src/server/features/publishing/repositories/checkpoint.ts",
+        "src/server/features/publishing/repositories/publishingProposals.ts",
+        "src/server/features/publishing/repositories/markReverted.ts",
+        "src/server/features/experiments/RevertService.ts"
+      ],
+      "conformanceTests": [
+        "verification/tests/formal-conformance.test.ts",
+        "src/server/features/publishing/repositories/publishingExecution.test.ts",
+        "src/server/features/experiments/RevertService.test.ts"
+      ],
+      "goldenPaths": ["GP-08"],
+      "invariants": ["INV-09", "INV-10"],
+      "assumptionsDoc": "verification/formal/ASSUMPTIONS.md"
+    },
+    {
+      "id": "TenantAuthz",
+      "tlaSpec": "verification/formal/TenantAuthz.tla",
+      "validConfig": "verification/formal/TenantAuthz.cfg",
+      "defectiveConfig": "verification/formal/TenantAuthz_BuggyCrossTenant.cfg",
+      "expectedDefectiveInvariant": "NoCrossTenantAccess",
+      "protectedImplementationFiles": [
+        "src/lib/org-permissions.ts",
+        "src/server/features/projects/services/projects.ts",
+        "src/server/features/projects/repositories/ProjectRepository.ts",
+        "src/server/auth/repositories/TeamAccessRepository.ts",
+        "src/server/mcp/project-auth.ts",
+        "src/server/mcp/transport.ts"
+      ],
+      "conformanceTests": [
+        "verification/tests/formal-conformance.test.ts",
+        "src/server/features/projects/services/projectAccess.test.ts",
+        "src/server/mcp/project-auth.test.ts"
+      ],
+      "goldenPaths": ["GP-02", "GP-03", "GP-04", "GP-14"],
+      "invariants": ["INV-01", "INV-02", "INV-03", "INV-04", "INV-16"],
+      "assumptionsDoc": "verification/formal/ASSUMPTIONS.md"
+    },
+    {
+      "id": "WorkflowExecution",
+      "tlaSpec": "verification/formal/WorkflowExecution.tla",
+      "validConfig": "verification/formal/WorkflowExecution.cfg",
+      "defectiveConfig": "verification/formal/WorkflowExecution_BuggyDuplicateActive.cfg",
+      "expectedDefectiveInvariant": "AtMostOneActiveRun",
+      "protectedImplementationFiles": [
+        "src/server/workflows/SiteAuditWorkflow.ts",
+        "src/server/workflows/RankCheckWorkflow.ts",
+        "src/server/workflows/AiVisibilityWorkflow.ts",
+        "src/server/workflows/LocalRankWorkflow.ts",
+        "src/server/workflows/pgStep.ts",
+        "src/server/lib/startWorkflow.ts"
+      ],
+      "conformanceTests": [
+        "verification/tests/formal-conformance.test.ts",
+        "src/server/workflows/SiteAuditWorkflow.test.ts",
+        "src/server/workflows/RankCheckWorkflow.test.ts",
+        "src/server/workflows/AiVisibilityWorkflow.test.ts"
+      ],
+      "goldenPaths": ["GP-11", "GP-12"],
+      "invariants": ["INV-15"],
+      "assumptionsDoc": "verification/formal/ASSUMPTIONS.md"
+    }
+  ]
+}

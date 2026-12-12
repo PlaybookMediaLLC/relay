@@ -1,3 +1,4 @@
+import { useMoney } from "@/client/lib/useMoney";
 import { useCallback, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import {
@@ -71,6 +72,7 @@ export function RankTrackingTable({
   onAddKeywords: () => void;
   onClearFilters: () => void;
 }) {
+  const money = useMoney();
   const queryClient = useQueryClient();
   const [showConfirm, setShowConfirm] = useState(false);
   const [trendTarget, setTrendTarget] = useState<KeywordTrendTarget | null>(
@@ -88,13 +90,20 @@ export function RankTrackingTable({
   );
 
   const setKeywordPinned = useSetKeywordPinned(projectId, configId);
+  const actions = useMemo(
+    () => ({
+      selectAnchorRef,
+      onKeywordClick: handleKeywordClick,
+      onSetPinned: setKeywordPinned,
+    }),
+    [handleKeywordClick, setKeywordPinned],
+  );
   const columns = useRankTrackingColumns({
+    money,
     showDesktop,
     showMobile,
     domain,
-    selectAnchorRef,
-    onKeywordClick: handleKeywordClick,
-    onSetPinned: setKeywordPinned,
+    actions,
     locationName,
   });
 
@@ -147,6 +156,7 @@ export function RankTrackingTable({
 
   const exportSelection = (format: "csv" | "sheets") =>
     exportRankTracking({
+      money,
       format,
       rows: selectedRankRows,
       showDesktop,

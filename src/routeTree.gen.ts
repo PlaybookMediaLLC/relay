@@ -30,6 +30,7 @@ import { Route as AppPortfolioRouteImport } from './routes/_app/portfolio'
 import { Route as AppProjectsRouteImport } from './routes/_app/projects'
 import { Route as AppSettingsRouteImport } from './routes/_app/settings'
 import { Route as AppSupportRouteImport } from './routes/_app/support'
+import { Route as AppWrappedRouteImport } from './routes/_app/wrapped'
 import { Route as AuthSignInRouteImport } from './routes/_auth.sign-in'
 import { Route as AuthSignUpRouteImport } from './routes/_auth.sign-up'
 import { Route as AuthenticatedOauthConsentRouteImport } from './routes/_authenticated.oauth-consent'
@@ -56,6 +57,10 @@ import { Route as AuthenticatedOnboardingIndexRouteImport } from './routes/_auth
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
 import { Route as ApiAutumnSplatRouteImport } from './routes/api/autumn/$'
 import { Route as ApiDocsSplatRouteImport } from './routes/api/docs/$'
+import { Route as ApiWebhooksDataforseoRouteImport } from './routes/api/webhooks/dataforseo'
+import { Route as ETokenIndexRouteImport } from './routes/e/$token/index'
+import { Route as ETokenWidgetRouteImport } from './routes/e/$token/$widget'
+import { Route as ETokenDataRouteImport } from './routes/e/$token/data'
 import { Route as ReportMapGrantCopyrightRouteImport } from './routes/report-map/$grant/copyright'
 import { Route as STokenIndexRouteImport } from './routes/s/$token/index'
 import { Route as STokenOgDotpngRouteImport } from './routes/s/$token/og[.]png'
@@ -75,15 +80,20 @@ import { Route as AppPProjectIdSavedRouteImport } from './routes/_app/p/$project
 import { Route as AppPProjectIdSearchPerformanceRouteImport } from './routes/_app/p/$projectId/search-performance'
 import { Route as AppPProjectIdSettingsRouteImport } from './routes/_app/p/$projectId/settings'
 import { Route as AppPProjectIdWorkRouteImport } from './routes/_app/p/$projectId/work'
+import { Route as AppPProjectIdWrappedRouteImport } from './routes/_app/p/$projectId/wrapped'
 import { Route as ApiCiV1ChecksRouteImport } from './routes/api/ci/v1/checks'
 import { Route as ApiGa4OauthCallbackRouteImport } from './routes/api/ga4/oauth/callback'
 import { Route as ApiGithubAppSetupRouteImport } from './routes/api/github/app/setup'
 import { Route as ApiGithubAppWebhookRouteImport } from './routes/api/github/app/webhook'
 import { Route as ApiGscOauthCallbackRouteImport } from './routes/api/gsc/oauth/callback'
 import { Route as ApiInternalBillingReconcileRouteImport } from './routes/api/internal/billing/reconcile'
+import { Route as ApiInternalGrowthDigestsRouteImport } from './routes/api/internal/growth/digests'
 import { Route as ApiInternalGrowthDueRouteImport } from './routes/api/internal/growth/due'
+import { Route as ApiInternalGrowthOndemandRouteImport } from './routes/api/internal/growth/ondemand'
 import { Route as ApiInternalGrowthRetentionRouteImport } from './routes/api/internal/growth/retention'
 import { Route as ApiInternalGrowthRunRouteImport } from './routes/api/internal/growth/run'
+import { Route as ApiInternalWebhooksAutumnRouteImport } from './routes/api/internal/webhooks/autumn'
+import { Route as ApiInternalWebhooksGithubAppRouteImport } from './routes/api/internal/webhooks/github-app'
 import { Route as AppPProjectIdAiVisibilityIndexRouteImport } from './routes/_app/p/$projectId/ai-visibility/index'
 import { Route as AppPProjectIdAiVisibilityResearchRouteImport } from './routes/_app/p/$projectId/ai-visibility/research'
 import { Route as AppPProjectIdAuditIndexRouteImport } from './routes/_app/p/$projectId/audit/index'
@@ -215,6 +225,11 @@ const AppSettingsRoute = AppSettingsRouteImport.update({
 const AppSupportRoute = AppSupportRouteImport.update({
   id: '/support',
   path: '/support',
+  getParentRoute: () => AppRouteRoute,
+} as any)
+const AppWrappedRoute = AppWrappedRouteImport.update({
+  id: '/wrapped',
+  path: '/wrapped',
   getParentRoute: () => AppRouteRoute,
 } as any)
 const AuthSignInRoute = AuthSignInRouteImport.update({
@@ -349,6 +364,26 @@ const ApiDocsSplatRoute = ApiDocsSplatRouteImport.update({
   path: '/api/docs/$',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiWebhooksDataforseoRoute = ApiWebhooksDataforseoRouteImport.update({
+  id: '/api/webhooks/dataforseo',
+  path: '/api/webhooks/dataforseo',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ETokenIndexRoute = ETokenIndexRouteImport.update({
+  id: '/e/$token/',
+  path: '/e/$token/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ETokenWidgetRoute = ETokenWidgetRouteImport.update({
+  id: '/e/$token/$widget',
+  path: '/e/$token/$widget',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ETokenDataRoute = ETokenDataRouteImport.update({
+  id: '/e/$token/data',
+  path: '/e/$token/data',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ReportMapGrantCopyrightRoute = ReportMapGrantCopyrightRouteImport.update({
   id: '/report-map/$grant/copyright',
   path: '/report-map/$grant/copyright',
@@ -449,6 +484,11 @@ const AppPProjectIdWorkRoute = AppPProjectIdWorkRouteImport.update({
   path: '/work',
   getParentRoute: () => AppPProjectIdRouteRoute,
 } as any)
+const AppPProjectIdWrappedRoute = AppPProjectIdWrappedRouteImport.update({
+  id: '/wrapped',
+  path: '/wrapped',
+  getParentRoute: () => AppPProjectIdRouteRoute,
+} as any)
 const ApiCiV1ChecksRoute = ApiCiV1ChecksRouteImport.update({
   id: '/api/ci/v1/checks',
   path: '/api/ci/v1/checks',
@@ -480,11 +520,23 @@ const ApiInternalBillingReconcileRoute =
     path: '/api/internal/billing/reconcile',
     getParentRoute: () => rootRouteImport,
   } as any)
+const ApiInternalGrowthDigestsRoute =
+  ApiInternalGrowthDigestsRouteImport.update({
+    id: '/api/internal/growth/digests',
+    path: '/api/internal/growth/digests',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const ApiInternalGrowthDueRoute = ApiInternalGrowthDueRouteImport.update({
   id: '/api/internal/growth/due',
   path: '/api/internal/growth/due',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiInternalGrowthOndemandRoute =
+  ApiInternalGrowthOndemandRouteImport.update({
+    id: '/api/internal/growth/ondemand',
+    path: '/api/internal/growth/ondemand',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const ApiInternalGrowthRetentionRoute =
   ApiInternalGrowthRetentionRouteImport.update({
     id: '/api/internal/growth/retention',
@@ -496,6 +548,18 @@ const ApiInternalGrowthRunRoute = ApiInternalGrowthRunRouteImport.update({
   path: '/api/internal/growth/run',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiInternalWebhooksAutumnRoute =
+  ApiInternalWebhooksAutumnRouteImport.update({
+    id: '/api/internal/webhooks/autumn',
+    path: '/api/internal/webhooks/autumn',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const ApiInternalWebhooksGithubAppRoute =
+  ApiInternalWebhooksGithubAppRouteImport.update({
+    id: '/api/internal/webhooks/github-app',
+    path: '/api/internal/webhooks/github-app',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const AppPProjectIdAiVisibilityIndexRoute =
   AppPProjectIdAiVisibilityIndexRouteImport.update({
     id: '/',
@@ -681,6 +745,7 @@ export interface FileRoutesByFullPath {
   '/projects': typeof AppProjectsRoute
   '/settings': typeof AppSettingsRouteWithChildren
   '/support': typeof AppSupportRoute
+  '/wrapped': typeof AppWrappedRoute
   '/sign-in': typeof AuthSignInRoute
   '/sign-up': typeof AuthSignUpRoute
   '/oauth-consent': typeof AuthenticatedOauthConsentRoute
@@ -705,11 +770,15 @@ export interface FileRoutesByFullPath {
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/autumn/$': typeof ApiAutumnSplatRoute
   '/api/docs/$': typeof ApiDocsSplatRoute
+  '/api/webhooks/dataforseo': typeof ApiWebhooksDataforseoRoute
+  '/e/$token/$widget': typeof ETokenWidgetRoute
+  '/e/$token/data': typeof ETokenDataRoute
   '/report-map/$grant/copyright': typeof ReportMapGrantCopyrightRoute
   '/s/$token/og.png': typeof STokenOgDotpngRoute
   '/s/$token/raw': typeof STokenRawRoute
   '/settings/': typeof AppSettingsIndexRoute
   '/onboarding/': typeof AuthenticatedOnboardingIndexRoute
+  '/e/$token/': typeof ETokenIndexRoute
   '/s/$token/': typeof STokenIndexRoute
   '/p/$projectId/ai-visibility': typeof AppPProjectIdAiVisibilityRouteWithChildren
   '/p/$projectId/backlinks': typeof AppPProjectIdBacklinksRoute
@@ -725,15 +794,20 @@ export interface FileRoutesByFullPath {
   '/p/$projectId/search-performance': typeof AppPProjectIdSearchPerformanceRoute
   '/p/$projectId/settings': typeof AppPProjectIdSettingsRouteWithChildren
   '/p/$projectId/work': typeof AppPProjectIdWorkRoute
+  '/p/$projectId/wrapped': typeof AppPProjectIdWrappedRoute
   '/api/ci/v1/checks': typeof ApiCiV1ChecksRouteWithChildren
   '/api/ga4/oauth/callback': typeof ApiGa4OauthCallbackRoute
   '/api/github/app/setup': typeof ApiGithubAppSetupRoute
   '/api/github/app/webhook': typeof ApiGithubAppWebhookRoute
   '/api/gsc/oauth/callback': typeof ApiGscOauthCallbackRoute
   '/api/internal/billing/reconcile': typeof ApiInternalBillingReconcileRoute
+  '/api/internal/growth/digests': typeof ApiInternalGrowthDigestsRoute
   '/api/internal/growth/due': typeof ApiInternalGrowthDueRoute
+  '/api/internal/growth/ondemand': typeof ApiInternalGrowthOndemandRoute
   '/api/internal/growth/retention': typeof ApiInternalGrowthRetentionRoute
   '/api/internal/growth/run': typeof ApiInternalGrowthRunRoute
+  '/api/internal/webhooks/autumn': typeof ApiInternalWebhooksAutumnRoute
+  '/api/internal/webhooks/github-app': typeof ApiInternalWebhooksGithubAppRoute
   '/p/$projectId/': typeof AppPProjectIdIndexRoute
   '/p/$projectId/ai-visibility/research': typeof AppPProjectIdAiVisibilityResearchRoute
   '/p/$projectId/experiments/$experimentId': typeof AppPProjectIdExperimentsExperimentIdRoute
@@ -782,6 +856,7 @@ export interface FileRoutesByTo {
   '/portfolio': typeof AppPortfolioRoute
   '/projects': typeof AppProjectsRoute
   '/support': typeof AppSupportRoute
+  '/wrapped': typeof AppWrappedRoute
   '/sign-in': typeof AuthSignInRoute
   '/sign-up': typeof AuthSignUpRoute
   '/oauth-consent': typeof AuthenticatedOauthConsentRoute
@@ -805,11 +880,15 @@ export interface FileRoutesByTo {
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/autumn/$': typeof ApiAutumnSplatRoute
   '/api/docs/$': typeof ApiDocsSplatRoute
+  '/api/webhooks/dataforseo': typeof ApiWebhooksDataforseoRoute
+  '/e/$token/$widget': typeof ETokenWidgetRoute
+  '/e/$token/data': typeof ETokenDataRoute
   '/report-map/$grant/copyright': typeof ReportMapGrantCopyrightRoute
   '/s/$token/og.png': typeof STokenOgDotpngRoute
   '/s/$token/raw': typeof STokenRawRoute
   '/settings': typeof AppSettingsIndexRoute
   '/onboarding': typeof AuthenticatedOnboardingIndexRoute
+  '/e/$token': typeof ETokenIndexRoute
   '/s/$token': typeof STokenIndexRoute
   '/p/$projectId/backlinks': typeof AppPProjectIdBacklinksRoute
   '/p/$projectId/brand-lookup': typeof AppPProjectIdBrandLookupRoute
@@ -821,15 +900,20 @@ export interface FileRoutesByTo {
   '/p/$projectId/saved': typeof AppPProjectIdSavedRoute
   '/p/$projectId/search-performance': typeof AppPProjectIdSearchPerformanceRoute
   '/p/$projectId/work': typeof AppPProjectIdWorkRoute
+  '/p/$projectId/wrapped': typeof AppPProjectIdWrappedRoute
   '/api/ci/v1/checks': typeof ApiCiV1ChecksRouteWithChildren
   '/api/ga4/oauth/callback': typeof ApiGa4OauthCallbackRoute
   '/api/github/app/setup': typeof ApiGithubAppSetupRoute
   '/api/github/app/webhook': typeof ApiGithubAppWebhookRoute
   '/api/gsc/oauth/callback': typeof ApiGscOauthCallbackRoute
   '/api/internal/billing/reconcile': typeof ApiInternalBillingReconcileRoute
+  '/api/internal/growth/digests': typeof ApiInternalGrowthDigestsRoute
   '/api/internal/growth/due': typeof ApiInternalGrowthDueRoute
+  '/api/internal/growth/ondemand': typeof ApiInternalGrowthOndemandRoute
   '/api/internal/growth/retention': typeof ApiInternalGrowthRetentionRoute
   '/api/internal/growth/run': typeof ApiInternalGrowthRunRoute
+  '/api/internal/webhooks/autumn': typeof ApiInternalWebhooksAutumnRoute
+  '/api/internal/webhooks/github-app': typeof ApiInternalWebhooksGithubAppRoute
   '/p/$projectId': typeof AppPProjectIdIndexRoute
   '/p/$projectId/ai-visibility/research': typeof AppPProjectIdAiVisibilityResearchRoute
   '/p/$projectId/experiments/$experimentId': typeof AppPProjectIdExperimentsExperimentIdRoute
@@ -883,6 +967,7 @@ export interface FileRoutesById {
   '/_app/projects': typeof AppProjectsRoute
   '/_app/settings': typeof AppSettingsRouteWithChildren
   '/_app/support': typeof AppSupportRoute
+  '/_app/wrapped': typeof AppWrappedRoute
   '/_auth/sign-in': typeof AuthSignInRoute
   '/_auth/sign-up': typeof AuthSignUpRoute
   '/_authenticated/oauth-consent': typeof AuthenticatedOauthConsentRoute
@@ -907,11 +992,15 @@ export interface FileRoutesById {
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/autumn/$': typeof ApiAutumnSplatRoute
   '/api/docs/$': typeof ApiDocsSplatRoute
+  '/api/webhooks/dataforseo': typeof ApiWebhooksDataforseoRoute
+  '/e/$token/$widget': typeof ETokenWidgetRoute
+  '/e/$token/data': typeof ETokenDataRoute
   '/report-map/$grant/copyright': typeof ReportMapGrantCopyrightRoute
   '/s/$token/og.png': typeof STokenOgDotpngRoute
   '/s/$token/raw': typeof STokenRawRoute
   '/_app/settings/': typeof AppSettingsIndexRoute
   '/_authenticated/onboarding/': typeof AuthenticatedOnboardingIndexRoute
+  '/e/$token/': typeof ETokenIndexRoute
   '/s/$token/': typeof STokenIndexRoute
   '/_app/p/$projectId/ai-visibility': typeof AppPProjectIdAiVisibilityRouteWithChildren
   '/_app/p/$projectId/backlinks': typeof AppPProjectIdBacklinksRoute
@@ -927,15 +1016,20 @@ export interface FileRoutesById {
   '/_app/p/$projectId/search-performance': typeof AppPProjectIdSearchPerformanceRoute
   '/_app/p/$projectId/settings': typeof AppPProjectIdSettingsRouteWithChildren
   '/_app/p/$projectId/work': typeof AppPProjectIdWorkRoute
+  '/_app/p/$projectId/wrapped': typeof AppPProjectIdWrappedRoute
   '/api/ci/v1/checks': typeof ApiCiV1ChecksRouteWithChildren
   '/api/ga4/oauth/callback': typeof ApiGa4OauthCallbackRoute
   '/api/github/app/setup': typeof ApiGithubAppSetupRoute
   '/api/github/app/webhook': typeof ApiGithubAppWebhookRoute
   '/api/gsc/oauth/callback': typeof ApiGscOauthCallbackRoute
   '/api/internal/billing/reconcile': typeof ApiInternalBillingReconcileRoute
+  '/api/internal/growth/digests': typeof ApiInternalGrowthDigestsRoute
   '/api/internal/growth/due': typeof ApiInternalGrowthDueRoute
+  '/api/internal/growth/ondemand': typeof ApiInternalGrowthOndemandRoute
   '/api/internal/growth/retention': typeof ApiInternalGrowthRetentionRoute
   '/api/internal/growth/run': typeof ApiInternalGrowthRunRoute
+  '/api/internal/webhooks/autumn': typeof ApiInternalWebhooksAutumnRoute
+  '/api/internal/webhooks/github-app': typeof ApiInternalWebhooksGithubAppRoute
   '/_app/p/$projectId/': typeof AppPProjectIdIndexRoute
   '/_app/p/$projectId/ai-visibility/research': typeof AppPProjectIdAiVisibilityResearchRoute
   '/_app/p/$projectId/experiments/$experimentId': typeof AppPProjectIdExperimentsExperimentIdRoute
@@ -987,6 +1081,7 @@ export interface FileRouteTypes {
     | '/projects'
     | '/settings'
     | '/support'
+    | '/wrapped'
     | '/sign-in'
     | '/sign-up'
     | '/oauth-consent'
@@ -1011,11 +1106,15 @@ export interface FileRouteTypes {
     | '/api/auth/$'
     | '/api/autumn/$'
     | '/api/docs/$'
+    | '/api/webhooks/dataforseo'
+    | '/e/$token/$widget'
+    | '/e/$token/data'
     | '/report-map/$grant/copyright'
     | '/s/$token/og.png'
     | '/s/$token/raw'
     | '/settings/'
     | '/onboarding/'
+    | '/e/$token/'
     | '/s/$token/'
     | '/p/$projectId/ai-visibility'
     | '/p/$projectId/backlinks'
@@ -1031,15 +1130,20 @@ export interface FileRouteTypes {
     | '/p/$projectId/search-performance'
     | '/p/$projectId/settings'
     | '/p/$projectId/work'
+    | '/p/$projectId/wrapped'
     | '/api/ci/v1/checks'
     | '/api/ga4/oauth/callback'
     | '/api/github/app/setup'
     | '/api/github/app/webhook'
     | '/api/gsc/oauth/callback'
     | '/api/internal/billing/reconcile'
+    | '/api/internal/growth/digests'
     | '/api/internal/growth/due'
+    | '/api/internal/growth/ondemand'
     | '/api/internal/growth/retention'
     | '/api/internal/growth/run'
+    | '/api/internal/webhooks/autumn'
+    | '/api/internal/webhooks/github-app'
     | '/p/$projectId/'
     | '/p/$projectId/ai-visibility/research'
     | '/p/$projectId/experiments/$experimentId'
@@ -1088,6 +1192,7 @@ export interface FileRouteTypes {
     | '/portfolio'
     | '/projects'
     | '/support'
+    | '/wrapped'
     | '/sign-in'
     | '/sign-up'
     | '/oauth-consent'
@@ -1111,11 +1216,15 @@ export interface FileRouteTypes {
     | '/api/auth/$'
     | '/api/autumn/$'
     | '/api/docs/$'
+    | '/api/webhooks/dataforseo'
+    | '/e/$token/$widget'
+    | '/e/$token/data'
     | '/report-map/$grant/copyright'
     | '/s/$token/og.png'
     | '/s/$token/raw'
     | '/settings'
     | '/onboarding'
+    | '/e/$token'
     | '/s/$token'
     | '/p/$projectId/backlinks'
     | '/p/$projectId/brand-lookup'
@@ -1127,15 +1236,20 @@ export interface FileRouteTypes {
     | '/p/$projectId/saved'
     | '/p/$projectId/search-performance'
     | '/p/$projectId/work'
+    | '/p/$projectId/wrapped'
     | '/api/ci/v1/checks'
     | '/api/ga4/oauth/callback'
     | '/api/github/app/setup'
     | '/api/github/app/webhook'
     | '/api/gsc/oauth/callback'
     | '/api/internal/billing/reconcile'
+    | '/api/internal/growth/digests'
     | '/api/internal/growth/due'
+    | '/api/internal/growth/ondemand'
     | '/api/internal/growth/retention'
     | '/api/internal/growth/run'
+    | '/api/internal/webhooks/autumn'
+    | '/api/internal/webhooks/github-app'
     | '/p/$projectId'
     | '/p/$projectId/ai-visibility/research'
     | '/p/$projectId/experiments/$experimentId'
@@ -1188,6 +1302,7 @@ export interface FileRouteTypes {
     | '/_app/projects'
     | '/_app/settings'
     | '/_app/support'
+    | '/_app/wrapped'
     | '/_auth/sign-in'
     | '/_auth/sign-up'
     | '/_authenticated/oauth-consent'
@@ -1212,11 +1327,15 @@ export interface FileRouteTypes {
     | '/api/auth/$'
     | '/api/autumn/$'
     | '/api/docs/$'
+    | '/api/webhooks/dataforseo'
+    | '/e/$token/$widget'
+    | '/e/$token/data'
     | '/report-map/$grant/copyright'
     | '/s/$token/og.png'
     | '/s/$token/raw'
     | '/_app/settings/'
     | '/_authenticated/onboarding/'
+    | '/e/$token/'
     | '/s/$token/'
     | '/_app/p/$projectId/ai-visibility'
     | '/_app/p/$projectId/backlinks'
@@ -1232,15 +1351,20 @@ export interface FileRouteTypes {
     | '/_app/p/$projectId/search-performance'
     | '/_app/p/$projectId/settings'
     | '/_app/p/$projectId/work'
+    | '/_app/p/$projectId/wrapped'
     | '/api/ci/v1/checks'
     | '/api/ga4/oauth/callback'
     | '/api/github/app/setup'
     | '/api/github/app/webhook'
     | '/api/gsc/oauth/callback'
     | '/api/internal/billing/reconcile'
+    | '/api/internal/growth/digests'
     | '/api/internal/growth/due'
+    | '/api/internal/growth/ondemand'
     | '/api/internal/growth/retention'
     | '/api/internal/growth/run'
+    | '/api/internal/webhooks/autumn'
+    | '/api/internal/webhooks/github-app'
     | '/_app/p/$projectId/'
     | '/_app/p/$projectId/ai-visibility/research'
     | '/_app/p/$projectId/experiments/$experimentId'
@@ -1301,9 +1425,13 @@ export interface RootRouteChildren {
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
   ApiAutumnSplatRoute: typeof ApiAutumnSplatRoute
   ApiDocsSplatRoute: typeof ApiDocsSplatRoute
+  ApiWebhooksDataforseoRoute: typeof ApiWebhooksDataforseoRoute
+  ETokenWidgetRoute: typeof ETokenWidgetRoute
+  ETokenDataRoute: typeof ETokenDataRoute
   ReportMapGrantCopyrightRoute: typeof ReportMapGrantCopyrightRoute
   STokenOgDotpngRoute: typeof STokenOgDotpngRoute
   STokenRawRoute: typeof STokenRawRoute
+  ETokenIndexRoute: typeof ETokenIndexRoute
   STokenIndexRoute: typeof STokenIndexRoute
   ApiCiV1ChecksRoute: typeof ApiCiV1ChecksRouteWithChildren
   ApiGa4OauthCallbackRoute: typeof ApiGa4OauthCallbackRoute
@@ -1311,9 +1439,13 @@ export interface RootRouteChildren {
   ApiGithubAppWebhookRoute: typeof ApiGithubAppWebhookRoute
   ApiGscOauthCallbackRoute: typeof ApiGscOauthCallbackRoute
   ApiInternalBillingReconcileRoute: typeof ApiInternalBillingReconcileRoute
+  ApiInternalGrowthDigestsRoute: typeof ApiInternalGrowthDigestsRoute
   ApiInternalGrowthDueRoute: typeof ApiInternalGrowthDueRoute
+  ApiInternalGrowthOndemandRoute: typeof ApiInternalGrowthOndemandRoute
   ApiInternalGrowthRetentionRoute: typeof ApiInternalGrowthRetentionRoute
   ApiInternalGrowthRunRoute: typeof ApiInternalGrowthRunRoute
+  ApiInternalWebhooksAutumnRoute: typeof ApiInternalWebhooksAutumnRoute
+  ApiInternalWebhooksGithubAppRoute: typeof ApiInternalWebhooksGithubAppRoute
   ReportMapGrantZXYRoute: typeof ReportMapGrantZXYRoute
   ApiLocalSeoMapsProjectIdZXYRoute: typeof ApiLocalSeoMapsProjectIdZXYRoute
 }
@@ -1465,6 +1597,13 @@ declare module '@tanstack/react-router' {
       path: '/support'
       fullPath: '/support'
       preLoaderRoute: typeof AppSupportRouteImport
+      parentRoute: typeof AppRouteRoute
+    }
+    '/_app/wrapped': {
+      id: '/_app/wrapped'
+      path: '/wrapped'
+      fullPath: '/wrapped'
+      preLoaderRoute: typeof AppWrappedRouteImport
       parentRoute: typeof AppRouteRoute
     }
     '/_auth/sign-in': {
@@ -1649,6 +1788,34 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiDocsSplatRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/webhooks/dataforseo': {
+      id: '/api/webhooks/dataforseo'
+      path: '/api/webhooks/dataforseo'
+      fullPath: '/api/webhooks/dataforseo'
+      preLoaderRoute: typeof ApiWebhooksDataforseoRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/e/$token/': {
+      id: '/e/$token/'
+      path: '/e/$token'
+      fullPath: '/e/$token/'
+      preLoaderRoute: typeof ETokenIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/e/$token/$widget': {
+      id: '/e/$token/$widget'
+      path: '/e/$token/$widget'
+      fullPath: '/e/$token/$widget'
+      preLoaderRoute: typeof ETokenWidgetRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/e/$token/data': {
+      id: '/e/$token/data'
+      path: '/e/$token/data'
+      fullPath: '/e/$token/data'
+      preLoaderRoute: typeof ETokenDataRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/report-map/$grant/copyright': {
       id: '/report-map/$grant/copyright'
       path: '/report-map/$grant/copyright'
@@ -1782,6 +1949,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppPProjectIdWorkRouteImport
       parentRoute: typeof AppPProjectIdRouteRoute
     }
+    '/_app/p/$projectId/wrapped': {
+      id: '/_app/p/$projectId/wrapped'
+      path: '/wrapped'
+      fullPath: '/p/$projectId/wrapped'
+      preLoaderRoute: typeof AppPProjectIdWrappedRouteImport
+      parentRoute: typeof AppPProjectIdRouteRoute
+    }
     '/api/ci/v1/checks': {
       id: '/api/ci/v1/checks'
       path: '/api/ci/v1/checks'
@@ -1824,11 +1998,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiInternalBillingReconcileRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/internal/growth/digests': {
+      id: '/api/internal/growth/digests'
+      path: '/api/internal/growth/digests'
+      fullPath: '/api/internal/growth/digests'
+      preLoaderRoute: typeof ApiInternalGrowthDigestsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/internal/growth/due': {
       id: '/api/internal/growth/due'
       path: '/api/internal/growth/due'
       fullPath: '/api/internal/growth/due'
       preLoaderRoute: typeof ApiInternalGrowthDueRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/internal/growth/ondemand': {
+      id: '/api/internal/growth/ondemand'
+      path: '/api/internal/growth/ondemand'
+      fullPath: '/api/internal/growth/ondemand'
+      preLoaderRoute: typeof ApiInternalGrowthOndemandRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/internal/growth/retention': {
@@ -1843,6 +2031,20 @@ declare module '@tanstack/react-router' {
       path: '/api/internal/growth/run'
       fullPath: '/api/internal/growth/run'
       preLoaderRoute: typeof ApiInternalGrowthRunRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/internal/webhooks/autumn': {
+      id: '/api/internal/webhooks/autumn'
+      path: '/api/internal/webhooks/autumn'
+      fullPath: '/api/internal/webhooks/autumn'
+      preLoaderRoute: typeof ApiInternalWebhooksAutumnRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/internal/webhooks/github-app': {
+      id: '/api/internal/webhooks/github-app'
+      path: '/api/internal/webhooks/github-app'
+      fullPath: '/api/internal/webhooks/github-app'
+      preLoaderRoute: typeof ApiInternalWebhooksGithubAppRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/_app/p/$projectId/ai-visibility/': {
@@ -2155,6 +2357,7 @@ interface AppPProjectIdRouteRouteChildren {
   AppPProjectIdSearchPerformanceRoute: typeof AppPProjectIdSearchPerformanceRoute
   AppPProjectIdSettingsRoute: typeof AppPProjectIdSettingsRouteWithChildren
   AppPProjectIdWorkRoute: typeof AppPProjectIdWorkRoute
+  AppPProjectIdWrappedRoute: typeof AppPProjectIdWrappedRoute
   AppPProjectIdIndexRoute: typeof AppPProjectIdIndexRoute
   AppPProjectIdExperimentsExperimentIdRoute: typeof AppPProjectIdExperimentsExperimentIdRoute
   AppPProjectIdOpportunitiesOpportunityIdRoute: typeof AppPProjectIdOpportunitiesOpportunityIdRoute
@@ -2183,6 +2386,7 @@ const AppPProjectIdRouteRouteChildren: AppPProjectIdRouteRouteChildren = {
   AppPProjectIdSearchPerformanceRoute: AppPProjectIdSearchPerformanceRoute,
   AppPProjectIdSettingsRoute: AppPProjectIdSettingsRouteWithChildren,
   AppPProjectIdWorkRoute: AppPProjectIdWorkRoute,
+  AppPProjectIdWrappedRoute: AppPProjectIdWrappedRoute,
   AppPProjectIdIndexRoute: AppPProjectIdIndexRoute,
   AppPProjectIdExperimentsExperimentIdRoute:
     AppPProjectIdExperimentsExperimentIdRoute,
@@ -2210,6 +2414,7 @@ interface AppRouteRouteChildren {
   AppProjectsRoute: typeof AppProjectsRoute
   AppSettingsRoute: typeof AppSettingsRouteWithChildren
   AppSupportRoute: typeof AppSupportRoute
+  AppWrappedRoute: typeof AppWrappedRoute
   AppPProjectIdRouteRoute: typeof AppPProjectIdRouteRouteWithChildren
   AppBillingFixPaymentRoute: typeof AppBillingFixPaymentRoute
   AppHelpDataforseoApiKeyRoute: typeof AppHelpDataforseoApiKeyRoute
@@ -2224,6 +2429,7 @@ const AppRouteRouteChildren: AppRouteRouteChildren = {
   AppProjectsRoute: AppProjectsRoute,
   AppSettingsRoute: AppSettingsRouteWithChildren,
   AppSupportRoute: AppSupportRoute,
+  AppWrappedRoute: AppWrappedRoute,
   AppPProjectIdRouteRoute: AppPProjectIdRouteRouteWithChildren,
   AppBillingFixPaymentRoute: AppBillingFixPaymentRoute,
   AppHelpDataforseoApiKeyRoute: AppHelpDataforseoApiKeyRoute,
@@ -2305,9 +2511,13 @@ const rootRouteChildren: RootRouteChildren = {
   ApiAuthSplatRoute: ApiAuthSplatRoute,
   ApiAutumnSplatRoute: ApiAutumnSplatRoute,
   ApiDocsSplatRoute: ApiDocsSplatRoute,
+  ApiWebhooksDataforseoRoute: ApiWebhooksDataforseoRoute,
+  ETokenWidgetRoute: ETokenWidgetRoute,
+  ETokenDataRoute: ETokenDataRoute,
   ReportMapGrantCopyrightRoute: ReportMapGrantCopyrightRoute,
   STokenOgDotpngRoute: STokenOgDotpngRoute,
   STokenRawRoute: STokenRawRoute,
+  ETokenIndexRoute: ETokenIndexRoute,
   STokenIndexRoute: STokenIndexRoute,
   ApiCiV1ChecksRoute: ApiCiV1ChecksRouteWithChildren,
   ApiGa4OauthCallbackRoute: ApiGa4OauthCallbackRoute,
@@ -2315,9 +2525,13 @@ const rootRouteChildren: RootRouteChildren = {
   ApiGithubAppWebhookRoute: ApiGithubAppWebhookRoute,
   ApiGscOauthCallbackRoute: ApiGscOauthCallbackRoute,
   ApiInternalBillingReconcileRoute: ApiInternalBillingReconcileRoute,
+  ApiInternalGrowthDigestsRoute: ApiInternalGrowthDigestsRoute,
   ApiInternalGrowthDueRoute: ApiInternalGrowthDueRoute,
+  ApiInternalGrowthOndemandRoute: ApiInternalGrowthOndemandRoute,
   ApiInternalGrowthRetentionRoute: ApiInternalGrowthRetentionRoute,
   ApiInternalGrowthRunRoute: ApiInternalGrowthRunRoute,
+  ApiInternalWebhooksAutumnRoute: ApiInternalWebhooksAutumnRoute,
+  ApiInternalWebhooksGithubAppRoute: ApiInternalWebhooksGithubAppRoute,
   ReportMapGrantZXYRoute: ReportMapGrantZXYRoute,
   ApiLocalSeoMapsProjectIdZXYRoute: ApiLocalSeoMapsProjectIdZXYRoute,
 }

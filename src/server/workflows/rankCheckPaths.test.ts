@@ -146,19 +146,17 @@ describe("retryRankChecks", () => {
     ]);
   });
 
-  it("never saves a not found for a keyword that ranked before", async () => {
+  it("keeps the not found of a keyword that ranked before once its second read misses too", async () => {
     mocks.getSnapshotsForRun.mockResolvedValue([snapshot("kw_0", null)]);
 
     await retry(checkContext(["kw_0"]));
 
     expect(mocks.rankCheckTaskPost).toHaveBeenCalledTimes(1);
+    expect(mocks.deleteNotFoundSnapshots).not.toHaveBeenCalled();
     expect(mocks.upsertSnapshots).not.toHaveBeenCalled();
-    expect(mocks.deleteNotFoundSnapshots).toHaveBeenCalledExactlyOnceWith([
-      { runId: "run_1", trackingKeywordId: "kw_0", device: "desktop" },
-    ]);
   });
 
-  it("reads a device's miss again and drops it when the keyword ranks on the other device", async () => {
+  it("reads a device's miss again when the keyword ranks on the other device", async () => {
     mocks.getSnapshotsForRun.mockResolvedValue([
       snapshot("kw_never", null),
       { ...snapshot("kw_never", 3), device: "mobile" },
@@ -171,12 +169,10 @@ describe("retryRankChecks", () => {
         tasks: [expect.objectContaining({ device: "desktop" })],
       }),
     );
-    expect(mocks.deleteNotFoundSnapshots).toHaveBeenCalledExactlyOnceWith([
-      { runId: "run_1", trackingKeywordId: "kw_never", device: "desktop" },
-    ]);
+    expect(mocks.deleteNotFoundSnapshots).not.toHaveBeenCalled();
   });
 
-  it("starts no second read once the read window has passed, and still drops misses", async () => {
+  it("starts no second read once the read window has passed, and drops the unconfirmed miss", async () => {
     mocks.getSnapshotsForRun.mockResolvedValue([snapshot("kw_0", null)]);
 
     await retry(checkContext(["kw_0"]), Date.now() - 1);
@@ -205,7 +201,7 @@ describe("retryRankChecks", () => {
     expect(posted).toEqual([["kw_never"], ["kw_0"]]);
   });
 
-  it("polls every task of a large read in each round, 25 a second", async () => {
+  it("polls every task of a large read in each round, 6 every 250ms", async () => {
     // Every first read errored, so each pair gets a second.
     mocks.getSnapshotsForRun.mockResolvedValue([]);
     vi.useFakeTimers();
@@ -217,9 +213,9 @@ describe("retryRankChecks", () => {
     await vi.runAllTimersAsync();
     await done;
 
-    // 24 batches of 25, a second apart.
+    // 84 batches (500/6) + 17 batches (100/6) = 101 batches, 250ms apart.
     expect(mocks.fetchRankCheckTaskResult).toHaveBeenCalledTimes(600);
-    expect(Date.now() - startedAt).toBe(24_000);
+    expect(Date.now() - startedAt).toBe(25_250);
     expect(vi.mocked(step.sleep).mock.calls).toEqual([
       ["read-2-wait-0", "4 minutes"],
     ]);

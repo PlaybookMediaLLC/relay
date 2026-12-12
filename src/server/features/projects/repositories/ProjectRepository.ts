@@ -1,6 +1,15 @@
-import { and, count, desc, eq, isNotNull, isNull, sql } from "drizzle-orm";
+import {
+  and,
+  count,
+  desc,
+  eq,
+  getTableColumns,
+  isNotNull,
+  isNull,
+  sql,
+} from "drizzle-orm";
 import { db } from "@/db";
-import { projects, samSessions } from "@/db/schema";
+import { member, memberProjects, projects, samSessions } from "@/db/schema";
 import { AppError } from "@/server/lib/errors";
 
 async function listProjects(organizationId: string) {
@@ -11,6 +20,51 @@ async function listProjects(organizationId: string) {
     ),
     orderBy: [desc(projects.createdAt), desc(projects.id)],
   });
+}
+
+// The live projects picked for one member of the organization.
+function selectMemberProjects(organizationId: string, userId: string) {
+  return db
+    .select(getTableColumns(projects))
+    .from(projects)
+    .innerJoin(memberProjects, eq(memberProjects.projectId, projects.id))
+    .innerJoin(
+      member,
+      and(
+        eq(member.id, memberProjects.memberId),
+        eq(member.organizationId, organizationId),
+        eq(member.userId, userId),
+      ),
+    )
+    .$dynamic();
+}
+
+async function listProjectsForMember(organizationId: string, userId: string) {
+  return selectMemberProjects(organizationId, userId)
+    .where(
+      and(
+        eq(projects.organizationId, organizationId),
+        isNull(projects.archivedAt),
+      ),
+    )
+    .orderBy(desc(projects.createdAt), desc(projects.id));
+}
+
+async function getProjectForMember(
+  projectId: string,
+  organizationId: string,
+  userId: string,
+) {
+  const [project] = await selectMemberProjects(organizationId, userId)
+    .where(
+      and(
+        eq(projects.id, projectId),
+        eq(projects.organizationId, organizationId),
+        isNull(projects.archivedAt),
+      ),
+    )
+    .limit(1);
+  return project ?? null;
 }
 
 async function countProjects(organizationId: string) {
@@ -67,7 +121,7 @@ async function getArchivedProjectForOrganization(
 
 // Look up a project by id alone (no org scoping). Only for trusted server
 // contexts that have already authorized access another way — e.g. the
-// SAM chat Durable Object, whose connections are authorized in the Worker
+// Sam chat Durable Object, whose connections are authorized in the Worker
 // before they reach the DO, and which derives its org from the project.
 async function getProjectById(projectId: string) {
   const [project] = await db
@@ -218,6 +272,9 @@ async function restoreProject(projectId: string, organizationId: string) {
 }
 
 async function archiveProject(projectId: string, organizationId: string) {
+  // playbook-seam: enforce the "at least one active project" invariant
+  // atomically inside the UPDATE WHERE clause so concurrent archive requests
+  // on a 2-project org cannot both succeed (ADR-008 / INV-04).
   const [row] = await db
     .update(projects)
     .set({ archivedAt: sql`(current_timestamp)` })
@@ -226,11 +283,16 @@ async function archiveProject(projectId: string, organizationId: string) {
         eq(projects.id, projectId),
         eq(projects.organizationId, organizationId),
         isNull(projects.archivedAt),
+        sql`exists (select 1 from ${projects} other where other.organization_id = ${organizationId} and other.archived_at is null and other.id <> ${projectId})`,
       ),
     )
     .returning({ id: projects.id });
 
   if (!row) {
+    const existing = await getProjectForOrganization(projectId, organizationId);
+    if (existing) {
+      throw new AppError("CONFLICT", "You can't archive your only project.");
+    }
     throw new AppError("NOT_FOUND");
   }
 }
@@ -261,9 +323,11 @@ async function deleteArchivedProject(
 
 export const ProjectRepository = {
   listProjects,
+  listProjectsForMember,
   listArchivedProjects,
   countProjects,
   getProjectForOrganization,
+  getProjectForMember,
   getArchivedProjectForOrganization,
   getProjectById,
   createProject,

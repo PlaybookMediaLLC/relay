@@ -1,5 +1,5 @@
 import { type UIMessage } from "ai";
-import { useState } from "react";
+import { memo, useState } from "react";
 import {
   WarningIcon as AlertTriangle,
   CheckIcon as Check,
@@ -189,7 +189,8 @@ function ToolBadge({
  * then resend the edited text) when the chat passes the handlers — both need
  * server support, so chats opt in.
  */
-export function ChatMessage({
+// playbook-seam: memoize ChatMessage so settled turns never re-render at 20Hz during SAM streaming
+export const ChatMessage = memo(function ChatMessage({
   message,
   streaming,
   onUndo,
@@ -199,8 +200,8 @@ export function ChatMessage({
   /** True while this message is still being generated: reasoning spinners
    * stay live and the hover actions (copy) are held back until it settles. */
   streaming?: boolean;
-  onUndo?: () => void;
-  onEdit?: (newText: string) => void;
+  onUndo?: (messageId: string) => void;
+  onEdit?: (messageId: string, newText: string) => void;
 }) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState("");
@@ -210,7 +211,7 @@ export function ChatMessage({
       const submit = () => {
         const text = draft.trim();
         setEditing(false);
-        if (text && text !== messageText(message)) onEdit(text);
+        if (text && text !== messageText(message)) onEdit(message.id, text);
       };
       return (
         <div className="flex flex-col items-end gap-1.5 pl-8 sm:pl-16">
@@ -255,7 +256,7 @@ export function ChatMessage({
         </div>
         <MessageActions
           message={message}
-          onUndo={onUndo}
+          onUndo={onUndo ? () => onUndo(message.id) : undefined}
           onStartEdit={
             onEdit
               ? () => {
@@ -284,7 +285,9 @@ export function ChatMessage({
           }
           if (part.type === "text") {
             return part.text.trim() ? (
-              <Markdown key={index}>{part.text}</Markdown>
+              <Markdown key={index} streaming={Boolean(streaming)}>
+                {part.text}
+              </Markdown>
             ) : null;
           }
           if (part.type.startsWith("tool-")) {
@@ -298,4 +301,4 @@ export function ChatMessage({
       {streaming ? null : <MessageActions message={message} />}
     </div>
   );
-}
+});

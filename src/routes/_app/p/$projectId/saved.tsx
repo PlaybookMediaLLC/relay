@@ -1,3 +1,6 @@
+import { useMoney } from "@/client/lib/useMoney";
+import { currencyQueryOptions } from "@/client/features/settings/currencyQueries";
+import { queryClient as routeQueryClient } from "@/client/tanstack-db/queryClient";
 // oxlint-disable max-lines -- playbook-seam: the fork's saved-keyword seam pushes this upstream route past 400 lines
 import {
   createFileRoute,
@@ -81,6 +84,7 @@ export const Route = createFileRoute("/_app/p/$projectId/saved")({
       }),
     ],
   },
+  loader: () => routeQueryClient.ensureQueryData(currencyQueryOptions()),
   component: SavedKeywordsPage,
 });
 
@@ -161,13 +165,14 @@ function SavedKeywordsPage() {
     return () => window.clearTimeout(timer);
   }, [committedFilterKey, filters.values, navigate]);
 
+  const money = useMoney();
   const appliedFilters = useMemo(
-    () => compileSavedKeywordsFilters(committedFilterValues),
-    [committedFilterValues],
+    () => compileSavedKeywordsFilters(committedFilterValues, money),
+    [committedFilterValues, money],
   );
   const visibleFilters = useMemo(
-    () => compileSavedKeywordsFilters(filters.values),
-    [filters.values],
+    () => compileSavedKeywordsFilters(filters.values, money),
+    [filters.values, money],
   );
 
   const sortState = sorting[0];
@@ -230,10 +235,34 @@ function SavedKeywordsPage() {
   const removeMutation = useMutation({
     mutationFn: (savedKeywordIds: string[]) =>
       removeSavedKeywords({ data: { projectId, savedKeywordIds } }),
-    onSuccess: (result) => {
+    // playbook-seam: optimistic row removal with rollback on error
+    onMutate: async (savedKeywordIds) => {
+      await queryClient.cancelQueries({
+        queryKey: ["savedKeywords", projectId],
+      });
+      const idSet = new Set(savedKeywordIds);
+      const snapshots = queryClient.getQueriesData<{
+        rows: Array<{ id: string }>;
+        totalCount: number;
+      }>({ queryKey: ["savedKeywords", projectId] });
+      for (const [key, entry] of snapshots) {
+        if (!entry || !Array.isArray(entry.rows)) continue;
+        const remaining = entry.rows.filter((row) => !idSet.has(row.id));
+        const removedCount = entry.rows.length - remaining.length;
+        if (removedCount > 0) {
+          queryClient.setQueryData(key, {
+            ...entry,
+            rows: remaining,
+            totalCount: Math.max(0, entry.totalCount - removedCount),
+          });
+        }
+      }
       setRowSelection({});
       setShowConfirm(false);
       setRemoveError(null);
+      return { snapshots };
+    },
+    onSuccess: (result) => {
       void invalidateSavedKeywords();
       captureClientEvent("saved_keywords:bulk_remove", {
         count: result.deletedCount,
@@ -242,7 +271,12 @@ function SavedKeywordsPage() {
         `${result.deletedCount} keyword${result.deletedCount !== 1 ? "s" : ""} removed`,
       );
     },
-    onError: (error) => {
+    onError: (error, _ids, ctx) => {
+      if (ctx?.snapshots) {
+        for (const [key, entry] of ctx.snapshots) {
+          queryClient.setQueryData(key, entry);
+        }
+      }
       setRemoveError(getStandardErrorMessage(error, "Remove failed."));
     },
   });

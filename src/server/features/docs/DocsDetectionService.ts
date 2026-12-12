@@ -1,4 +1,5 @@
 import { eq } from "drizzle-orm";
+import { chunk } from "remeda";
 import { db } from "@/db";
 import {
   docsPageHeadings,
@@ -205,17 +206,23 @@ async function detect(
             COMMIT_READS + 5,
           )
         : null;
-    const dated = [];
-    for (const item of viewed)
-      dated.push({
-        ...item,
-        lastChanged: client
-          ? await client.lastCommitDate(
-              item.page.filePath,
-              publishing?.baseBranch ?? "",
-            )
-          : null,
-      });
+    const dated: Array<
+      (typeof viewed)[number] & { lastChanged: string | null }
+    > = [];
+    for (const batch of chunk(viewed, 5)) {
+      const results = await Promise.all(
+        batch.map(async (item) => ({
+          ...item,
+          lastChanged: client
+            ? await client.lastCommitDate(
+                item.page.filePath,
+                publishing?.baseBranch ?? "",
+              )
+            : null,
+        })),
+      );
+      dated.push(...results);
+    }
     run.requestCount += client ? dated.length : 0;
     const candidates = detectDocsProblems({
       docsRoot,

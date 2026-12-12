@@ -8,6 +8,7 @@ import {
   text,
 } from "drizzle-orm/pg-core";
 import { PAGE_FETCH_CLASSES } from "@/shared/audit-fetch-class";
+import { AuditStatus } from "@/shared/audit-status";
 import { projects } from "./app.schema";
 
 // Timestamps are stored as *text* (same column shape as the SQLite schema); see
@@ -31,10 +32,15 @@ export const audits = pgTable(
     startedByUserId: text("started_by_user_id").notNull(),
     startUrl: text("start_url").notNull(),
     status: text("status", {
-      enum: ["running", "completed", "failed"],
+      enum: [
+        AuditStatus.Running,
+        AuditStatus.Completed,
+        AuditStatus.Refused,
+        AuditStatus.Failed,
+      ],
     })
       .notNull()
-      .default("running"),
+      .default(AuditStatus.Running),
     workflowInstanceId: text("workflow_instance_id"),
     // JSON config: { maxPages, lighthouseStrategy }
     config: text("config").notNull().default("{}"),
@@ -58,6 +64,10 @@ export const audits = pgTable(
   (table) => [
     index("audits_project_id_idx").on(table.projectId),
     index("audits_started_by_user_id_idx").on(table.startedByUserId),
+    // playbook-seam: latest audit per project, stuck-audit reaper, and first-audit email cron
+    index("audits_project_started_idx").on(table.projectId, table.startedAt),
+    index("audits_status_started_idx").on(table.status, table.startedAt),
+    index("audits_status_completed_idx").on(table.status, table.completedAt),
   ],
 );
 

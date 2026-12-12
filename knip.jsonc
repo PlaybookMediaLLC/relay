@@ -5,24 +5,17 @@
     "deploy/alchemy/alchemy.preview-access.run.ts",
     // Autumn pricing config (pushed by the atmn CLI, not imported by the app)
     "autumn.config.ts",
-    // Site-audit aux worker entry (wrangler.audit.jsonc)
-    "src/audit-worker.ts",
     // Docker self-hosting entry (wrangler.standalone.json)
     "src/standalone-server.ts",
     // Separately bundled MCP App, served as an inline HTML resource.
-    "src/client/mcp-widgets/main.tsx",
+    "src/client/widgets/main.tsx",
     // Every App manifest and Worker, read by the everyapp CLI and the
     // Cloudflare Vite plugin 2.x (AUTH_MODE=everyapp)
     "everyapp.config.ts",
     "cloudflare.config.ts",
     // Detect Tanstack Start Routes
-    "src/start.ts",
-    "src/router.tsx",
     "src/routes/**/*.ts",
     "src/routes/**/*.tsx",
-    // Drizzle config (plugin disabled due to cloudflare:workers import issues)
-    "drizzle/sqlite.config.ts",
-    "drizzle/pg.config.ts",
     // DB schema — exports consumed via `import * as schema` / drizzle()
     "src/db/index.ts",
     "src/db/schema.ts",
@@ -31,6 +24,8 @@
     "src/db/pg/schema.ts",
     // Standalone CLI/dev scripts, invoked via package.json scripts
     "scripts/**",
+    "verification/*.ts",
+    "verification/mutation/*.ts",
     "tests/*.e2e.ts", // playbook-seam: growth E2E spec, run by tests/playwright.growth.config.ts
     "tests/playwright.growth.config.ts", // invoked by the growth E2E workflow
     "trigger.config.ts", // playbook-seam: Trigger.dev config, read by its CLI (RFC-0008)
@@ -52,12 +47,17 @@
     "!.claude/**",
     // Fumadocs MDX output (generated, gitignored)
     "!.source/**",
+    // Pinned Playbook Elmo submodule (separately deployed Node + Postgres service)
+    "!vendor/elmo/**",
   ],
-  "ignore": ["drizzle/remote-d1.config.ts"],
-  // GitHub CLI, used by deploy:prod; installed system-wide, not via npm
-  "ignoreBinaries": ["gh"],
+  "ignore": ["drizzle/remote-d1.config.ts", "vendor/elmo/**"],
+  // An export also used in its own file, like a zod schema beside its
+  // z.infer type, is not dead code.
+  "ignoreExportsUsedInFile": true,
   // Disable Drizzle plugin - it tries to load drizzle/sqlite.config.ts which imports cloudflare:workers
   "drizzle": false,
+  // OS-provided runtime invoked by real TLC formal verification runner
+  "ignoreBinaries": ["java"],
   "ignoreDependencies": [
     // RFC-0013: tests read its axe.min.js to prove the pinned hash; the
     // worker fetches the same file from jsDelivr.

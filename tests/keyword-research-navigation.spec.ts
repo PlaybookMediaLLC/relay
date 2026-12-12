@@ -2,7 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { handleMissingProviderSetup } from "./domain-overview-test-utils";
 
 async function getProjectId(page: Page) {
-  await page.goto("/");
+  await page.goto("/app");
   await page.waitForURL(/\/p\/([^/]+)\/?$/, {
     timeout: 30_000,
   });

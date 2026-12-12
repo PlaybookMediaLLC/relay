@@ -49,6 +49,9 @@ export const publishingConnections = pgTable(
     uniqueIndex("publishing_connections_active_project_idx")
       .on(t.projectId)
       .where(sql`${t.revokedAt} is null`),
+    index("publishing_connections_active_repo_idx")
+      .on(t.repositoryId)
+      .where(sql`${t.revokedAt} is null`),
   ],
 );
 
@@ -320,6 +323,7 @@ export const githubAppInstallations = pgTable(
       t.organizationId,
       t.installationId,
     ),
+    index("github_app_installations_installation_idx").on(t.installationId),
   ],
 );
 

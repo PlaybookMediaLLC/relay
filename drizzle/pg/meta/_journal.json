@@ -631,6 +631,34 @@
       "when": 1794950738923,
       "tag": "0089_upstream_20261117",
       "breakpoints": true
+    },
+    {
+      "idx": 90,
+      "version": "7",
+      "when": 1796369765732,
+      "tag": "0090_upstream_20261204",
+      "breakpoints": true
+    },
+    {
+      "idx": 91,
+      "version": "7",
+      "when": 1796469090022,
+      "tag": "0091_brainy_kree",
+      "breakpoints": true
+    },
+    {
+      "idx": 92,
+      "version": "7",
+      "when": 1796470791639,
+      "tag": "0092_unusual_guardsmen",
+      "breakpoints": true
+    },
+    {
+      "idx": 93,
+      "version": "7",
+      "when": 1797049907943,
+      "tag": "0093_empty_moondragon",
+      "breakpoints": true
     }
   ]
 }

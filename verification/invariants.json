@@ -1,0 +1,379 @@
+{
+  "schemaVersion": 1,
+  "invariants": [
+    {
+      "id": "INV-01",
+      "name": "Tenant Isolation Across All Trust Boundaries",
+      "statement": "No authenticated caller, MCP OAuth token, API key, or background job may read or mutate data belonging to another organization.",
+      "criticality": "P0",
+      "enforcementLayers": ["domain", "database_constraint", "formal_spec"],
+      "enforcingFiles": [
+        "src/serverFunctions/middleware.ts",
+        "src/server/mcp/project-auth.ts",
+        "src/server/mcp/transport.ts",
+        "src/server/features/projects/services/projects.ts"
+      ],
+      "applicableGoldenPaths": [
+        "GP-01",
+        "GP-02",
+        "GP-03",
+        "GP-04",
+        "GP-08",
+        "GP-13",
+        "GP-14"
+      ],
+      "positiveTests": [
+        "src/server/features/projects/services/projectAccess.test.ts",
+        "src/server/mcp/project-auth.test.ts",
+        "verification/tests/formal-conformance.test.ts"
+      ],
+      "negativeTests": [
+        "verification/tests/adversarial-security.test.ts",
+        "src/server/features/growth/tenancy.test.ts",
+        "tests/mcp-tenant-isolation.spec.ts"
+      ],
+      "adrs": ["ADR-003", "ADR-007"]
+    },
+    {
+      "id": "INV-02",
+      "name": "Picked-Project Restriction for Members",
+      "statement": "A restricted member without project:accessAll can access ONLY active projects assigned in member_projects.",
+      "criticality": "P0",
+      "enforcementLayers": ["domain", "database_constraint", "formal_spec"],
+      "enforcingFiles": [
+        "src/server/features/projects/services/projects.ts",
+        "src/server/features/projects/repositories/ProjectRepository.ts",
+        "src/server/auth/repositories/TeamAccessRepository.ts"
+      ],
+      "applicableGoldenPaths": ["GP-02", "GP-03", "GP-04", "GP-14"],
+      "positiveTests": [
+        "src/server/features/projects/services/projectAccess.test.ts",
+        "verification/tests/formal-conformance.test.ts"
+      ],
+      "negativeTests": [
+        "src/server/features/projects/services/projectAccess.test.ts",
+        "verification/tests/adversarial-security.test.ts"
+      ],
+      "adrs": ["ADR-003", "ADR-007"]
+    },
+    {
+      "id": "INV-03",
+      "name": "Composite Role Union Authorization Fails Closed",
+      "statement": "hasOrgPermission evaluates multi-resource permission checks across the union of valid comma-separated roles (e.g. admin,approver) and fails closed on unknown or empty roles.",
+      "criticality": "P0",
+      "enforcementLayers": ["domain", "formal_spec"],
+      "enforcingFiles": [
+        "src/lib/org-permissions.ts",
+        "src/server/auth/org-gate.ts"
+      ],
+      "applicableGoldenPaths": ["GP-02", "GP-03", "GP-08"],
+      "positiveTests": [
+        "verification/tests/property-boundary.test.ts",
+        "verification/tests/adversarial-security.test.ts"
+      ],
+      "negativeTests": [
+        "verification/tests/adversarial-security.test.ts",
+        "verification/tests/property-boundary.test.ts"
+      ],
+      "adrs": ["ADR-003", "ADR-007"]
+    },
+    {
+      "id": "INV-04",
+      "name": "Organization Always Retains At Least One Active Project",
+      "statement": "Concurrent or sequential archiveProject calls cannot leave an organization with zero active projects.",
+      "criticality": "P0",
+      "enforcementLayers": ["domain", "database_constraint", "formal_spec"],
+      "enforcingFiles": [
+        "src/server/features/projects/repositories/ProjectRepository.ts",
+        "src/server/features/projects/services/projects.ts"
+      ],
+      "applicableGoldenPaths": ["GP-04"],
+      "positiveTests": [
+        "src/server/features/projects/services/projects.test.ts",
+        "verification/tests/concurrency-resilience.test.ts"
+      ],
+      "negativeTests": [
+        "verification/tests/concurrency-resilience.test.ts",
+        "verification/tests/formal-conformance.test.ts"
+      ],
+      "adrs": ["ADR-003", "ADR-008"]
+    },
+    {
+      "id": "INV-05",
+      "name": "Integer Credit Accounting Without Float-Ceil Drift",
+      "statement": "creditsForProviderUsd produces exact non-negative integers monotonic in rawUsd without IEEE-754 +1 credit rounding drift.",
+      "criticality": "P0",
+      "enforcementLayers": ["domain", "static_analysis"],
+      "enforcingFiles": ["src/shared/billing.ts"],
+      "applicableGoldenPaths": ["GP-06", "GP-07", "GP-12"],
+      "positiveTests": ["verification/tests/property-boundary.test.ts"],
+      "negativeTests": ["verification/tests/property-boundary.test.ts"],
+      "adrs": ["ADR-001", "ADR-009"]
+    },
+    {
+      "id": "INV-06",
+      "name": "Monthly Spend Limits Cannot Be Exceeded Under Concurrency",
+      "statement": "Concurrent spend admissions never exceed an organization or project monthly spend limit, and released/refused ledger rows contribute zero committed spend.",
+      "criticality": "P0",
+      "enforcementLayers": ["domain", "transaction_boundary", "formal_spec"],
+      "enforcingFiles": [
+        "src/server/billing/spendAdmission.ts",
+        "src/server/billing/spendLedger.ts",
+        "src/server/billing/spendQueries.ts",
+        "src/server/billing/spendReconcile.ts"
+      ],
+      "applicableGoldenPaths": ["GP-07"],
+      "positiveTests": [
+        "src/server/billing/spendAdmission.test.ts",
+        "verification/tests/formal-conformance.test.ts"
+      ],
+      "negativeTests": [
+        "src/server/billing/spendAdmission.test.ts",
+        "verification/tests/concurrency-resilience.test.ts"
+      ],
+      "adrs": ["ADR-008", "ADR-009"]
+    },
+    {
+      "id": "INV-07",
+      "name": "Billing & Autumn Outages Fail Closed",
+      "statement": "Empty-customer Autumn outage responses (!customer.id), insufficient credits, or billing errors fail closed as UPSTREAM_UNAVAILABLE or INSUFFICIENT_CREDITS and never grant unpaid execution.",
+      "criticality": "P0",
+      "enforcementLayers": ["domain"],
+      "enforcingFiles": [
+        "src/server/billing/autumnErrors.ts",
+        "src/server/billing/billing-account.ts",
+        "src/server/billing/subscription.ts",
+        "src/server/billing/auto-reload.ts",
+        "src/server/billing/plan-upgrade.ts"
+      ],
+      "applicableGoldenPaths": ["GP-06", "GP-07"],
+      "positiveTests": [
+        "src/server/billing/billing-account.test.ts",
+        "src/server/billing/subscription.test.ts",
+        "src/server/billing/plan-upgrade.test.ts"
+      ],
+      "negativeTests": [
+        "verification/tests/cross-module.test.ts",
+        "src/server/billing/billing-account.test.ts"
+      ],
+      "adrs": ["ADR-009"]
+    },
+    {
+      "id": "INV-08",
+      "name": "Zero-Cost Settlements Never Record As Settled",
+      "statement": "Zero-credit settlements and zero-credit reconciled rows transition spend_ledger to 'released' (never 'settled'), and split-pool holds attach atomically.",
+      "criticality": "P0",
+      "enforcementLayers": ["domain", "transaction_boundary", "formal_spec"],
+      "enforcingFiles": [
+        "src/server/billing/spendLedger.ts",
+        "src/server/billing/spendReconcile.ts"
+      ],
+      "applicableGoldenPaths": ["GP-07"],
+      "positiveTests": [
+        "src/server/billing/spendReconcile.test.ts",
+        "verification/tests/formal-conformance.test.ts"
+      ],
+      "negativeTests": [
+        "verification/tests/concurrency-resilience.test.ts",
+        "verification/tests/formal-conformance.test.ts"
+      ],
+      "adrs": ["ADR-008", "ADR-009"]
+    },
+    {
+      "id": "INV-09",
+      "name": "Opportunity Approval Requires Prior Review and Fresh Evidence",
+      "statement": "No opportunity can reach approved/in_progress/implemented/measuring/completed/reverted without a prior human review on the active evidence run and fresh (<=14d) evidence, nor auto-merge or auto-deploy.",
+      "criticality": "P0",
+      "enforcementLayers": ["domain", "transaction_boundary", "formal_spec"],
+      "enforcingFiles": [
+        "src/server/features/opportunities/services/opportunityDecisions.ts",
+        "src/server/features/opportunities/repositories/opportunityReview.ts",
+        "src/server/features/publishing/repositories/beginExecution.ts"
+      ],
+      "applicableGoldenPaths": ["GP-08"],
+      "positiveTests": [
+        "src/server/features/publishing/repositories/publishingExecution.test.ts",
+        "verification/tests/formal-conformance.test.ts"
+      ],
+      "negativeTests": [
+        "src/server/features/publishing/repositories/publishingExecution.test.ts",
+        "verification/tests/formal-conformance.test.ts"
+      ],
+      "adrs": ["ADR-005", "ADR-008"]
+    },
+    {
+      "id": "INV-10",
+      "name": "Merged Changes Remain Revertible Through Measurement and Completion",
+      "statement": "A merged metadata proposal can be reverted while its opportunity is in in_progress, implemented, measuring, or completed states, and never before PR merge.",
+      "criticality": "P0",
+      "enforcementLayers": ["domain", "transaction_boundary", "formal_spec"],
+      "enforcingFiles": [
+        "src/server/features/experiments/RevertService.ts",
+        "src/server/features/publishing/repositories/publishingProposals.ts",
+        "src/server/features/publishing/repositories/beginExecution.ts",
+        "src/server/features/publishing/repositories/markReverted.ts"
+      ],
+      "applicableGoldenPaths": ["GP-08"],
+      "positiveTests": [
+        "src/server/features/experiments/RevertService.test.ts",
+        "verification/tests/formal-conformance.test.ts"
+      ],
+      "negativeTests": [
+        "src/server/features/experiments/RevertService.test.ts",
+        "verification/tests/formal-conformance.test.ts"
+      ],
+      "adrs": ["ADR-005", "ADR-011"]
+    },
+    {
+      "id": "INV-11",
+      "name": "SSRF and Origin-Prefix Protection on All Untrusted URLs",
+      "statement": "Untrusted URLs reject private/loopback/metadata IPs, disallow automatic redirects, and enforce exact URL.origin equality (never startsWith prefix matching) in sitemap discovery.",
+      "criticality": "P0",
+      "enforcementLayers": ["domain", "static_analysis"],
+      "enforcingFiles": [
+        "src/server/lib/audit/url-policy.ts",
+        "src/server/lib/scrape.ts",
+        "src/shared/safe-url.ts"
+      ],
+      "applicableGoldenPaths": ["GP-09", "GP-11", "GP-12", "GP-13"],
+      "positiveTests": [
+        "src/server/lib/audit/url-policy.test.ts",
+        "src/server/lib/scrape.test.ts",
+        "src/shared/safe-url.test.ts"
+      ],
+      "negativeTests": [
+        "verification/tests/adversarial-security.test.ts",
+        "verification/tests/property-boundary.test.ts"
+      ],
+      "adrs": ["ADR-013"]
+    },
+    {
+      "id": "INV-12",
+      "name": "Webhook & Internal Endpoint Cryptographic Signature and Replay Defense",
+      "statement": "Autumn Svix webhooks, GitHub App webhooks, DataForSEO pingbacks, and Trigger.dev internal routes verify constant-time HMAC-SHA256 signatures over raw bodies before parsing or mutating state.",
+      "criticality": "P0",
+      "enforcementLayers": ["domain", "database_constraint"],
+      "enforcingFiles": [
+        "src/server/lib/svix.ts",
+        "src/server/features/seo-checks/githubAppMode.ts",
+        "src/server/features/growth/internalAuth.ts",
+        "src/server/lib/dataforseo/pingback.ts",
+        "src/server/lib/cryptoHex.ts"
+      ],
+      "applicableGoldenPaths": ["GP-06", "GP-09", "GP-10", "GP-12"],
+      "positiveTests": [
+        "src/server/lib/svix.test.ts",
+        "verification/tests/adversarial-security.test.ts"
+      ],
+      "negativeTests": [
+        "verification/tests/adversarial-security.test.ts",
+        "verification/tests/concurrency-resilience.test.ts"
+      ],
+      "adrs": ["ADR-001", "ADR-007", "ADR-008"]
+    },
+    {
+      "id": "INV-13",
+      "name": "Double-Sandboxed Report Rendering Without Stored XSS",
+      "statement": "Stored HTML reports are always served through reportDocumentResponse with opaque-origin CSP sandbox (never allow-same-origin) and strict nonce/hash script policies.",
+      "criticality": "P0",
+      "enforcementLayers": ["domain"],
+      "enforcingFiles": [
+        "src/shared/report-sandbox.ts",
+        "src/shared/report-branding.ts",
+        "src/server/features/reports/sharePage.tsx"
+      ],
+      "applicableGoldenPaths": ["GP-13"],
+      "positiveTests": [
+        "src/shared/report-sandbox.test.ts",
+        "src/server/features/reports/sharePage.test.ts"
+      ],
+      "negativeTests": [
+        "verification/tests/adversarial-security.test.ts",
+        "src/shared/report-sandbox.test.ts"
+      ],
+      "adrs": ["ADR-013"]
+    },
+    {
+      "id": "INV-14",
+      "name": "Dual-Dialect SQLite/Postgres Schema Parity & Safe Migrations",
+      "statement": "SQLite and Postgres schemas remain semantically equivalent, multi-statement writes go through runBatch, and migrations preserve representative historical data without unreviewed destructive operations.",
+      "criticality": "P0",
+      "enforcementLayers": ["database_constraint", "static_analysis"],
+      "enforcingFiles": [
+        "src/db/schema.ts",
+        "src/db/runBatch.ts",
+        "src/db/pg/schema.ts",
+        "src/db/app.schema.ts"
+      ],
+      "applicableGoldenPaths": ["GP-14"],
+      "positiveTests": [
+        "src/db/schema-parity.test.ts",
+        "src/db/sqliteMigrations.test.ts",
+        "verification/tests/migrations-integrity.test.ts"
+      ],
+      "negativeTests": [
+        "verification/tests/migrations-integrity.test.ts",
+        "verification/tests/architecture-enforcement.test.ts"
+      ],
+      "adrs": ["ADR-006"]
+    },
+    {
+      "id": "INV-15",
+      "name": "At-Most-One Active Workflow Run & Single-Attempt Paid Steps",
+      "statement": "Per-config/tracker active runs are constrained to at most one pending/running run, paid provider workflow steps configure retries.limit = 0, and terminal transitions are guarded.",
+      "criticality": "P0",
+      "enforcementLayers": ["database_constraint", "domain", "formal_spec"],
+      "enforcingFiles": [
+        "src/server/workflows/SiteAuditWorkflow.ts",
+        "src/server/workflows/RankCheckWorkflow.ts",
+        "src/server/workflows/AiVisibilityWorkflow.ts",
+        "src/server/workflows/LocalRankWorkflow.ts",
+        "src/server/workflows/pgStep.ts"
+      ],
+      "applicableGoldenPaths": ["GP-11", "GP-12"],
+      "positiveTests": [
+        "src/server/workflows/SiteAuditWorkflow.test.ts",
+        "src/server/workflows/RankCheckWorkflow.test.ts",
+        "verification/tests/formal-conformance.test.ts"
+      ],
+      "negativeTests": [
+        "verification/tests/formal-conformance.test.ts",
+        "verification/tests/architecture-enforcement.test.ts"
+      ],
+      "adrs": ["ADR-005", "ADR-006", "ADR-008"]
+    },
+    {
+      "id": "INV-16",
+      "name": "Atomic Team Access & Role/Pick Consistency",
+      "statement": "Changing a member's role and picked projects executes atomically in runBatch fenced on organizationId, expectedRole, and non-owner role.",
+      "criticality": "P0",
+      "enforcementLayers": ["transaction_boundary", "formal_spec"],
+      "enforcingFiles": [
+        "src/server/auth/repositories/TeamAccessRepository.ts",
+        "src/server/auth/team-access.ts"
+      ],
+      "applicableGoldenPaths": ["GP-02", "GP-03"],
+      "positiveTests": [
+        "src/server/features/projects/services/projectAccess.test.ts",
+        "verification/tests/concurrency-resilience.test.ts"
+      ],
+      "negativeTests": [
+        "src/server/features/projects/services/projectAccess.test.ts",
+        "verification/tests/concurrency-resilience.test.ts"
+      ],
+      "adrs": ["ADR-006", "ADR-007", "ADR-008"]
+    },
+    {
+      "id": "INV-17",
+      "name": "Visible Primary Actions in Rank Tracking",
+      "statement": "The small primary buttons for adding domains and keywords must keep a visible label with a foreground distinct from the button background.",
+      "criticality": "P2",
+      "enforcementLayers": ["ui"],
+      "enforcingFiles": ["src/client/components/ui/button.tsx"],
+      "applicableGoldenPaths": ["GP-12"],
+      "positiveTests": ["tests/core-flows.e2e.ts"],
+      "negativeTests": ["tests/core-flows.e2e.ts"],
+      "adrs": ["ADR-001", "ADR-004", "ADR-011"]
+    }
+  ]
+}

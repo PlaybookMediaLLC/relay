@@ -1,7 +1,57 @@
 import { sort } from "remeda";
-import { parse as parseYaml } from "yaml";
 import { z } from "zod";
 import type { SkillSource } from "agents/skills";
+
+// playbook-seam: parse the simple key/value frontmatter of .agents/skills/*/SKILL.md
+// without importing the 188 KB `yaml` package into the eager Worker startup graph.
+function unquoteYamlScalar(raw: string): string {
+  const trimmed = raw.trim();
+  if (trimmed.length >= 2 && trimmed.startsWith('"') && trimmed.endsWith('"')) {
+    try {
+      const parsed: unknown = JSON.parse(trimmed);
+      if (typeof parsed === "string") return parsed;
+    } catch {
+      return trimmed.slice(1, -1);
+    }
+  }
+  if (trimmed.length >= 2 && trimmed.startsWith("'") && trimmed.endsWith("'")) {
+    return trimmed.slice(1, -1).replace(/''/g, "'");
+  }
+  return trimmed;
+}
+
+function parseSkillFrontmatter(block: string): Record<string, unknown> {
+  const result: Record<string, unknown> = {};
+  let inMetadata = false;
+  let metadata: Record<string, unknown> | undefined;
+  for (const line of block.split(/\r?\n/)) {
+    if (!line.trim() || line.trimStart().startsWith("#")) continue;
+    if (inMetadata && /^\s+/.test(line)) {
+      const nested = /^\s+([A-Za-z0-9_-]+):\s*(.*)$/.exec(line);
+      if (nested && metadata) {
+        const val = nested[2].trim();
+        metadata[nested[1]] =
+          val === "true"
+            ? true
+            : val === "false"
+              ? false
+              : unquoteYamlScalar(val);
+      }
+      continue;
+    }
+    inMetadata = false;
+    const top = /^([A-Za-z0-9_-]+):\s*(.*)$/.exec(line);
+    if (!top) continue;
+    if (top[1] === "metadata" && top[2].trim() === "") {
+      metadata = {};
+      result.metadata = metadata;
+      inMetadata = true;
+    } else {
+      result[top[1]] = unquoteYamlScalar(top[2]);
+    }
+  }
+  return result;
+}
 
 // Bundle the repo's public-facing skills (.agents/skills) into SAM at build
 // time. Skills marked `metadata.internal: true` are repo-dev tooling and stay
@@ -18,8 +68,8 @@ const skillFiles = import.meta.glob<string>("/.agents/skills/*/SKILL.md", {
 });
 
 // The skill bodies are written for external MCP clients (Claude Code); this
-// note reframes the surface so SAM skips the steps that don't apply in-app.
-const SAM_SURFACE_NOTE = `> Surface note: you are SAM, running inside the OpenSEO app. You are already
+// note reframes the surface so Sam skips the steps that don't apply in-app.
+const SAM_SURFACE_NOTE = `> Surface note: you are Sam, running inside the OpenSEO app. You are already
 > authenticated and scoped to the user's current project — skip any "verify the
 > MCP connection", "choose a project", or skill-install steps. You have no
 > local filesystem: skip local-folder and file steps.
@@ -29,6 +79,9 @@ const SAM_SURFACE_NOTE = `> Surface note: you are SAM, running inside the OpenSE
 > back with update_project_context. You have no report tools: skip any step
 > that says to deliver through the seo-report skill or to save a report, and
 > give the findings in chat, short and scannable.
+> Where a step waits for get_project_context to say Search Console or Google
+> Analytics is connected, call that read anyway: a "not connected" answer is a
+> coverage gap, not an error.
 > If a skill step needs a tool you don't have (e.g. project creation), say so
 > and point the user at the app page rather than improvising.`;
 
@@ -43,16 +96,16 @@ const frontmatterSchema = z.looseObject({
 function parseSkill(path: string, raw: string): SamSkill | null {
   const match = /^---\n([\s\S]*?)\n---\n?([\s\S]*)$/.exec(raw);
   if (!match) throw new Error(`Skill has no frontmatter: ${path}`);
-  const parsed = frontmatterSchema.safeParse(parseYaml(match[1]));
+  const parsed = frontmatterSchema.safeParse(parseSkillFrontmatter(match[1]));
   if (!parsed.success) {
     throw new Error(`Skill frontmatter needs name + description: ${path}`);
   }
   const frontmatter = parsed.data;
   if (frontmatter.metadata?.internal === true) return null;
   // Public for `npx skills add` users but not an in-app workflow: it drafts
-  // GitHub issues for contributors, which SAM has no surface for.
+  // GitHub issues for contributors, which Sam has no surface for.
   if (frontmatter.name === "simple-issue-description") return null;
-  // SAM has no report tools, so the report-writing skill has nothing to drive.
+  // Sam has no report tools, so the report-writing skill has nothing to drive.
   if (frontmatter.name === "seo-report") return null;
   return {
     name: frontmatter.name,

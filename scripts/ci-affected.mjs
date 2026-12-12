@@ -27,7 +27,7 @@ import { execFileSync } from "node:child_process";
  * `content/` is deliberately absent: `content/docs/` is compiled into the app
  * by Fumadocs and `content/marketing/` is imported by the website.
  */
-const PROSE_ONLY = [
+export const PROSE_ONLY_PATTERNS = [
   /^docs\//,
   /^\.agents\//,
   /^\.claude\//,
@@ -43,10 +43,11 @@ const PROSE_ONLY = [
  * its own lockfile; the only product code it imports is `src/shared/` (by
  * relative path, see AGENTS.md), plus the Markdown under `content/`.
  */
-const WEBSITE = [
+export const WEBSITE_PATTERNS = [
   /^web\//,
   /^content\//,
   /^src\/shared\//,
+  /^src\/client\/features\/ai-mcp\//,
   /^\.github\/workflows\/ci\.yml$/,
 ];
 
@@ -55,7 +56,7 @@ const WEBSITE = [
  * compiles the app at container start, not at build time, so the only thing
  * its CI build can regress is the image recipe and the Linux install.
  */
-const DOCKER = [
+export const DOCKER_PATTERNS = [
   /^deploy\/docker\//,
   /^package\.json$/,
   /^pnpm-lock\.yaml$/,
@@ -63,6 +64,7 @@ const DOCKER = [
   /^patches\//,
   /^\.npmrc$/,
   /^\.nvmrc$/,
+  /^\.node-version$/,
   /^\.github\/workflows\/ci\.yml$/,
 ];
 
@@ -72,13 +74,15 @@ const DOCKER = [
  * `pnpm build:standalone`, so only the image recipe, the celld runtime and the
  * standalone build configuration select this one.
  */
-const STANDALONE_IMAGE = [
+export const STANDALONE_IMAGE_PATTERNS = [
   /^deploy\/standalone\//,
   /^scripts\/celld\//,
   /^src\/standalone-server\.ts$/,
+  /^src\/report-widgets\//,
   /^wrangler\.standalone\.json$/,
   /^vite\.config\.ts$/,
   /^vite-plugin-lean-worker-bundle\.ts$/,
+  /^vite-plugin-relay-brand\.ts$/,
 ];
 
 const matches = (patterns, file) => patterns.some((p) => p.test(file));
@@ -102,11 +106,13 @@ export function selectChecks(files) {
     };
   }
 
-  const code = files.filter((file) => !matches(PROSE_ONLY, file));
-  const website = code.filter((file) => matches(WEBSITE, file));
-  const docker = code.filter((file) => matches(DOCKER, file));
+  const code = files.filter((file) => !matches(PROSE_ONLY_PATTERNS, file));
+  const website = code.filter((file) => matches(WEBSITE_PATTERNS, file));
+  const docker = code.filter((file) => matches(DOCKER_PATTERNS, file));
   const standaloneImage = code.filter(
-    (file) => matches(STANDALONE_IMAGE, file) || matches(DOCKER, file),
+    (file) =>
+      matches(STANDALONE_IMAGE_PATTERNS, file) ||
+      matches(DOCKER_PATTERNS, file),
   );
 
   const first = (list) =>

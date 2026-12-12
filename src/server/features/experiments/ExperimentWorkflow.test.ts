@@ -55,20 +55,7 @@ let seed: Awaited<ReturnType<typeof succeededExecution>>;
 let merged = false;
 let mergedSource = afterSource;
 
-beforeAll(async () => {
-  await database.prepare();
-  if (!database.isPostgres) {
-    // Complete the harness's minimal project projection for the real org gate.
-    await database.client.executeMultiple(`
-      ALTER TABLE projects ADD COLUMN domain TEXT;
-      ALTER TABLE projects ADD COLUMN location_code INTEGER DEFAULT 2840;
-      ALTER TABLE projects ADD COLUMN language_code TEXT DEFAULT 'en';
-      ALTER TABLE projects ADD COLUMN created_at TEXT;
-      ALTER TABLE projects ADD COLUMN ai_research_keywords TEXT;
-      ALTER TABLE projects ADD COLUMN brand_name TEXT;
-    `);
-  }
-});
+beforeAll(() => database.prepare());
 afterAll(async () => {
   vi.unstubAllGlobals();
   vi.unstubAllEnvs();

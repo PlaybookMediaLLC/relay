@@ -4,6 +4,7 @@ import {
   createStart,
 } from "@tanstack/react-start";
 import { globalServerFunctionMiddleware } from "@/serverFunctions/middleware";
+import { apiErrorBoundaryMiddleware } from "@/middleware/apiErrorBoundary"; // playbook-seam
 import { reloadForNewDeploy } from "@/client/lib/reloadForNewDeploy";
 
 const csrfMiddleware = createCsrfMiddleware({
@@ -35,7 +36,11 @@ const staleClientMiddleware = createMiddleware().server(async ({ next }) => {
 });
 
 export const startInstance = createStart(() => ({
-  requestMiddleware: [csrfMiddleware, staleClientMiddleware],
+  requestMiddleware: [
+    apiErrorBoundaryMiddleware,
+    csrfMiddleware,
+    staleClientMiddleware,
+  ],
   functionMiddleware: globalServerFunctionMiddleware,
   serverFns: {
     // Client-side only.

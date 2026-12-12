@@ -1,14 +1,4 @@
-import {
-  and,
-  eq,
-  exists,
-  getTableColumns,
-  gt,
-  isNull,
-  sql,
-  SQL,
-  type Table,
-} from "drizzle-orm";
+import { and, eq, exists, gt, isNull, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { runBatch } from "@/db/runBatch";
 import {
@@ -30,6 +20,7 @@ import {
   projects,
 } from "@/db/schema";
 import { shiftGa4Date } from "@/server/features/ga4/services/Ga4Dates";
+import { selectedValues } from "@/server/features/publishing/repositories/publishingSql";
 import type {
   EvidencePeriod,
   OpportunityCandidate,
@@ -48,21 +39,6 @@ function periodDates(run: OpportunityRun, period: EvidencePeriod) {
     ),
     endDate: shiftGa4Date(previous ? run.previousEndDate : run.endDate, shift),
   };
-}
-
-// INSERT SELECT keeps each write conditional inside the same D1 batch / PG
-// transaction. Column encoders preserve dialect-native booleans and numbers.
-function selectedValues(
-  table: Table,
-  values: Record<string, unknown>,
-  condition: SQL,
-) {
-  const fields = Object.entries(getTableColumns(table)).map(([key, column]) => {
-    const value = values[key];
-    if (value === undefined) throw new Error(`Missing inserted field: ${key}`);
-    return value instanceof SQL ? value : sql`${sql.param(value, column)}`;
-  });
-  return sql`select ${sql.join(fields, sql`, `)} where ${condition}`;
 }
 
 /** Publishes a run and its children in one atomic batch, or nothing. */

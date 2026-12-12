@@ -4,7 +4,7 @@ import { jsonCodec } from "@/shared/json";
 import {
   researchScopeSchema,
   type ResearchScope,
-} from "@/shared/researchScope";
+} from "@/shared/researchScopeSchema";
 
 type DomainSortMode = "rank" | "traffic" | "volume" | "score" | "cpc";
 type DomainTab = "keywords" | "pages";

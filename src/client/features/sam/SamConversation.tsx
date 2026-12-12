@@ -2,7 +2,7 @@ import { useAgent } from "agents/react";
 // Think speaks the same chat protocol as @cloudflare/ai-chat, but its hook
 // variant skips the client->server transcript sync Think doesn't support.
 import { useAgentChat } from "@cloudflare/think/react";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { findLast } from "remeda";
 import { toast } from "sonner";
 import { ChatComposer } from "@/client/features/sam/ChatComposer";
@@ -100,31 +100,59 @@ export function SamConversation({
   // the local view from the server afterwards rather than slicing locally —
   // an aborted turn may have persisted (or removed) more than we can see, and
   // on Think setMessages is local-only, so this is a pure view update.
-  const rewindTo = async (messageId: string) => {
-    const response = await fetch(`/agents/sam-chat/${sessionId}/rewind`, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ messageId }),
-    }).catch(() => null);
-    if (!response?.ok) {
-      toast.error("Couldn't change the conversation. Try again.");
-      return false;
-    }
-    const fresh = await fetch(
-      `/agents/sam-chat/${sessionId}/get-messages`,
-    ).then((res) => (res.ok ? res.json() : null));
-    if (Array.isArray(fresh)) setMessages(fresh);
-    return true;
-  };
+  // playbook-seam: guard rewindTo against double-clicks and stabilize callbacks for memoized ChatMessage
+  const isRewindingRef = useRef(false);
+  const rewindTo = useCallback(
+    async (messageId: string) => {
+      if (isRewindingRef.current) return false;
+      isRewindingRef.current = true;
+      try {
+        const response = await fetch(`/agents/sam-chat/${sessionId}/rewind`, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ messageId }),
+        }).catch(() => null);
+        if (!response?.ok) {
+          toast.error("Couldn't change the conversation. Try again.");
+          return false;
+        }
+        const fresh = await fetch(
+          `/agents/sam-chat/${sessionId}/get-messages`,
+        ).then((res) => (res.ok ? res.json() : null));
+        if (Array.isArray(fresh)) setMessages(fresh);
+        return true;
+      } finally {
+        isRewindingRef.current = false;
+      }
+    },
+    [sessionId, setMessages],
+  );
 
-  const undoFrom = (messageId: string) => void rewindTo(messageId);
-  const editAndResend = async (
-    messageId: string,
-    newText: string,
-    source: "edit" | "retry" = "edit",
-  ) => {
-    if (await rewindTo(messageId)) sendText(newText, source);
-  };
+  const sendTextRef = useRef(sendText);
+  sendTextRef.current = sendText;
+
+  const undoFrom = useCallback(
+    (messageId: string) => {
+      void rewindTo(messageId);
+    },
+    [rewindTo],
+  );
+  const editAndResend = useCallback(
+    async (
+      messageId: string,
+      newText: string,
+      source: "edit" | "retry" = "edit",
+    ) => {
+      if (await rewindTo(messageId)) sendTextRef.current(newText, source);
+    },
+    [rewindTo],
+  );
+  const handleEditMessage = useCallback(
+    (messageId: string, newText: string) => {
+      void editAndResend(messageId, newText);
+    },
+    [editAndResend],
+  );
   // Retry after a failed turn goes through the same rewind-then-resend path
   // as edit, so the failed partial reply is deleted server-side before the
   // new one streams in. Each click is one human-gated turn, metered per step;
@@ -205,13 +233,9 @@ export function SamConversation({
               onUndo={
                 // Allowed even mid-turn: rewind aborts the in-flight turn
                 // server-side, so undo doubles as "stop and take it back".
-                message.role === "user" ? () => undoFrom(message.id) : undefined
+                message.role === "user" ? undoFrom : undefined
               }
-              onEdit={
-                message.role === "user"
-                  ? (newText) => void editAndResend(message.id, newText)
-                  : undefined
-              }
+              onEdit={message.role === "user" ? handleEditMessage : undefined}
             />
           ))}
 
@@ -277,7 +301,16 @@ export function SamConversation({
               />
             </div>
           ) : isReconnecting ? (
-            <p className="mb-2 text-xs text-muted-foreground">Reconnecting…</p>
+            <div className="mb-2 flex items-center gap-2 text-xs text-muted-foreground">
+              <span>Reconnecting…</span>
+              <Button
+                variant="ghost"
+                size="xs"
+                onClick={() => agent.reconnect()}
+              >
+                Reconnect now
+              </Button>
+            </div>
           ) : null}
           <ChatComposer
             busy={isBusy}

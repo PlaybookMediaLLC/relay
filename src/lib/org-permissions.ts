@@ -16,7 +16,9 @@ const statement = {
   // Subscribe, top-ups, Stripe portal, cancel. Owner-only.
   billing: ["manage"],
   // Create + archive/restore projects. Renames/settings stay open to all.
-  project: ["create", "delete"],
+  // accessAll: open every project in the organization. Without it, a member
+  // opens only the projects picked for them (member_projects).
+  project: ["create", "delete", "accessAll"],
   // GSC/GA4 connect, re-point, disconnect.
   integration: ["manage"],
   // RFC-0007 6.4: approve the pull requests Relay opens. Owners hold it and
@@ -30,18 +32,17 @@ export const orgRoles = {
   owner: orgAccessControl.newRole({
     ...ownerAc.statements,
     billing: ["manage"],
-    project: ["create", "delete"],
+    project: ["create", "delete", "accessAll"],
     integration: ["manage"],
     publishing: ["approve"], // playbook-seam
   }),
   admin: orgAccessControl.newRole({
     ...adminAc.statements,
-    project: ["create", "delete"],
+    project: ["create", "delete", "accessAll"],
     integration: ["manage"],
   }),
-  // Defined from day one so exposing it later is UI-only; not offered in the
-  // invite picker yet. Members can view everything and run research, but not
-  // manage the org, billing, projects, or integrations.
+  // A teammate picked for specific projects: full research access inside
+  // them, but no managing the org, billing, projects, or integrations.
   member: orgAccessControl.newRole({
     ...memberAc.statements,
   }),
@@ -75,15 +76,37 @@ export function withApproverRole(role: string, approve: boolean): string {
   return (approve ? [...others, "approver"] : others).join(",") || "member";
 }
 
-// better-auth stores multiple roles as one comma-separated string and ORs
-// permission checks across them; mirror that here. Unknown role names fail
-// closed.
+// better-auth stores multiple roles as one comma-separated string and unions
+// permissions across them; mirror that here. Unknown role names fail closed.
 export function hasOrgPermission(
   role: string,
   permissions: OrgPermissionRequest,
 ): boolean {
-  return role.split(",").some((name) => {
-    const candidate = roleByName.get(name.trim());
-    return candidate ? candidate.authorize(permissions).success : false;
-  });
+  const roles = roleNames(role)
+    .map((name) => roleByName.get(name))
+    .filter((candidate): candidate is NonNullable<typeof candidate> =>
+      Boolean(candidate),
+    );
+  if (roles.length === 0) return false; // playbook-seam
+  const entries: Array<[string, readonly string[]]> = [];
+  for (const [resource, actions] of Object.entries(permissions)) {
+    if (Array.isArray(actions) && actions.length > 0) {
+      entries.push([resource, actions]);
+    }
+  }
+  if (entries.length === 0) {
+    return roles.some((candidate) => candidate.authorize(permissions).success);
+  }
+  // playbook-seam: check every requested resource/action against the union of
+  // composite roles so multi-resource checks on "admin,approver" succeed.
+  return entries.every(([resource, actions]) =>
+    actions.every((action) =>
+      roles.some(
+        (candidate) =>
+          candidate.authorize({
+            [resource]: [action],
+          } as OrgPermissionRequest).success,
+      ),
+    ),
+  );
 }

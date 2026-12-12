@@ -46,8 +46,8 @@ it("keeps each member's read state, once per notification, inside the organizati
   await mine.notify("a");
   await mine.notify("b");
   await other.notify("c");
-  const alice = { organizationId: mine.id, userId: "alice" };
-  const bob = { organizationId: mine.id, userId: "bob" };
+  const alice = { organizationId: mine.id, userId: "alice", role: "owner" };
+  const bob = { organizationId: mine.id, userId: "bob", role: "owner" };
   const listed = await NotificationService.list(alice);
   expect(new Set(listed.items.map((item) => item.title))).toEqual(
     new Set(["Result a", "Result b"]),

@@ -1,13 +1,31 @@
-import type { ComponentPropsWithoutRef, ReactNode } from "react";
+import { memo, type ComponentPropsWithoutRef, type ReactNode } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { safeHttpUrl } from "@/shared/safe-url";
+
+// playbook-seam: hoist plugin array so ReactMarkdown does not rebuild its processor on every render
+const REMARK_PLUGINS = [remarkGfm];
 
 type Props = {
   /** Raw Markdown source to render. */
   children: string;
   className?: string;
 };
+
+const MarkdownBlock = memo(function MarkdownBlock({
+  children,
+}: {
+  children: string;
+}) {
+  return (
+    <ReactMarkdown
+      remarkPlugins={REMARK_PLUGINS}
+      components={MARKDOWN_COMPONENTS}
+    >
+      {children}
+    </ReactMarkdown>
+  );
+});
 
 /**
  * Shared Markdown renderer with explicit per-element Tailwind classes.
@@ -20,18 +38,31 @@ type Props = {
  *
  * Images render as links, never as <img>: see MARKDOWN_COMPONENTS.
  */
-export function Markdown({ children, className }: Props) {
+export const Markdown = memo(function Markdown({
+  children,
+  className,
+  streaming,
+}: Props & { streaming?: boolean }) {
+  // playbook-seam: while streaming, split completed blocks from the live tail
+  // so settled paragraphs/tables stay memoized instead of reparsing 20x/sec.
+  if (streaming) {
+    const blocks = children.split(/\n\n(?![^`]*```)/);
+    if (blocks.length > 1) {
+      return (
+        <div className={className}>
+          {blocks.map((block, index) => (
+            <MarkdownBlock key={index}>{block}</MarkdownBlock>
+          ))}
+        </div>
+      );
+    }
+  }
   return (
     <div className={className}>
-      <ReactMarkdown
-        remarkPlugins={[remarkGfm]}
-        components={MARKDOWN_COMPONENTS}
-      >
-        {children}
-      </ReactMarkdown>
+      <MarkdownBlock>{children}</MarkdownBlock>
     </div>
   );
-}
+});
 
 type AnchorProps = ComponentPropsWithoutRef<"a">;
 

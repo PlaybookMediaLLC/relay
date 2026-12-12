@@ -10,7 +10,11 @@ const database = await vi.hoisted(async () => {
     await import("@/server/features/experiments/repositories/experimentTestDb");
   return createExperimentTestDatabase();
 });
-const mocks = vi.hoisted(() => ({ finalize: vi.fn(), track: vi.fn() }));
+const mocks = vi.hoisted(() => ({
+  finalize: vi.fn(),
+  track: vi.fn(),
+  capture: vi.fn(),
+}));
 vi.mock("cloudflare:workers", () => ({
   env: { DATABASE_PROVIDER: database.isPostgres ? "postgres" : "d1" },
 }));
@@ -19,6 +23,9 @@ vi.mock("@/db/d1/client", () => ({ d1Db: database.db }));
 vi.mock("@/db/pg/client", () => ({ pgDb: database.db }));
 vi.mock("@/server/lib/runtime-env", () => ({
   isHostedServerAuthMode: async () => true,
+}));
+vi.mock("@/server/lib/posthog", () => ({
+  captureServerError: mocks.capture,
 }));
 vi.mock("./subscription", () => ({
   finalizeHold: mocks.finalize,
@@ -33,6 +40,7 @@ afterAll(() => database.close());
 beforeEach(() => {
   mocks.finalize.mockResolvedValue({ landed: true });
   mocks.track.mockResolvedValue({ monthlyCredits: 5, topupCredits: 0 });
+  mocks.capture.mockResolvedValue(undefined);
 });
 
 const now = new Date("2026-10-17T12:00:00.000Z");
@@ -173,4 +181,26 @@ it("leaves a queued AI visibility hold to its run, and tracks it as prompt respo
     creditFeature: "ai_prompt_responses",
     properties: { ledgerId: expired },
   });
+});
+
+it("INC-013: reconcileSpend alerts via captureServerError when a row dead-letters at max attempts", async () => {
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  const failing = await ledgerRow("settle_failed", minutesAgo(60), 9);
+  mocks.track.mockRejectedValueOnce(new Error("Autumn permanent failure"));
+
+  const counts = await reconcileSpend(now);
+  expect(counts.failed).toBe(1);
+  expect(await rowOf(failing)).toEqual({
+    status: "settle_failed",
+    attempts: 10,
+  });
+  expect(mocks.capture).toHaveBeenCalledWith(
+    expect.any(Error),
+    expect.objectContaining({
+      source: "spend_reconcile_dead_letter",
+      ledgerId: failing,
+      attempts: "10",
+    }),
+    expect.any(String),
+  );
 });

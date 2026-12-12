@@ -1,5 +1,17 @@
 import { env } from "cloudflare:workers";
-import { and, desc, eq, gt, isNull, ne } from "drizzle-orm";
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  gt,
+  inArray,
+  isNull,
+  lte,
+  ne,
+  or,
+} from "drizzle-orm";
+import { chunk } from "remeda";
 import { db } from "@/db";
 import {
   growthEmailPreferences,
@@ -9,6 +21,7 @@ import {
   organization,
   user,
 } from "@/db/schema";
+import { ProjectService } from "@/server/features/projects/services/ProjectService";
 import { AppError } from "@/server/lib/errors";
 import { getOptionalEnvValue } from "@/server/lib/runtime-env";
 
@@ -18,13 +31,14 @@ import { getOptionalEnvValue } from "@/server/lib/runtime-env";
 const FROM = { name: "Relay", email: "notifications@mail.playbookmedia.io" };
 const MAX_ITEMS = 20;
 const DAY_MS = 86_400_000;
-type Viewer = { organizationId: string; userId: string };
+type Viewer = { organizationId: string; userId: string; role: string };
+type DigestPreferenceViewer = Pick<Viewer, "organizationId" | "userId">;
 type Digest = "off" | "daily" | "weekly";
 
 const escapeHtml = (value: string) =>
   value.replace(/[&<>"']/g, (char) => `&#${char.charCodeAt(0)};`);
 
-async function preference(viewer: Viewer) {
+async function preference(viewer: DigestPreferenceViewer) {
   const [row] = await db
     .select()
     .from(growthEmailPreferences)
@@ -37,14 +51,14 @@ async function preference(viewer: Viewer) {
   return row ?? null;
 }
 
-async function getDigest(viewer: Viewer) {
+async function getDigest(viewer: DigestPreferenceViewer) {
   return {
     digest: (await preference(viewer))?.digest ?? "off",
     available: Boolean(env.EMAIL),
   };
 }
 
-async function setDigest(viewer: Viewer, digest: Digest) {
+async function setDigest(viewer: DigestPreferenceViewer, digest: Digest) {
   const now = new Date().toISOString();
   await db
     .insert(growthEmailPreferences)
@@ -67,7 +81,12 @@ async function setDigest(viewer: Viewer, digest: Digest) {
 }
 
 /** The member's unread notifications, newest first, after `since`. */
-function unread(viewer: Viewer, since: string | null) {
+async function unread(viewer: Viewer, since: string | null) {
+  const limited = await ProjectService.isLimitedToPickedProjects(viewer.role);
+  const projectIds = limited
+    ? (await ProjectService.listProjects(viewer)).map((project) => project.id)
+    : null;
+  if (projectIds && projectIds.length === 0) return [];
   return db
     .select({
       title: growthNotifications.title,
@@ -88,6 +107,10 @@ function unread(viewer: Viewer, since: string | null) {
         eq(growthNotifications.organizationId, viewer.organizationId),
         isNull(growthNotificationReads.id),
         since ? gt(growthNotifications.createdAt, since) : undefined,
+        projectIds
+          ? inArray(growthNotifications.projectId, projectIds)
+          : undefined,
+        limited ? ne(growthNotifications.linkPath, "/billing") : undefined,
       ),
     )
     .orderBy(desc(growthNotifications.createdAt))
@@ -127,49 +150,85 @@ async function send(
 }
 
 /**
- * The daily digest run, from the Worker cron at 08:00 UTC. Weekly digests go
- * out on Mondays. A member who left the organization gets nothing.
+ * The daily digest run, from the Worker cron or Trigger.dev at 08:00 UTC.
+ * Weekly digests go out on Mondays. Paginates with a keyset cursor so large
+ * Monday waves (>100 opted-in members) are never silently truncated.
  */
-export async function sendDigests(now: Date) {
-  if (!env.EMAIL) return { sent: 0 };
-  const rows = await db
-    .select({
-      preference: growthEmailPreferences,
-      email: user.email,
-      organizationName: organization.name,
-    })
-    .from(growthEmailPreferences)
-    .innerJoin(user, eq(user.id, growthEmailPreferences.userId))
-    .innerJoin(
-      organization,
-      eq(organization.id, growthEmailPreferences.organizationId),
-    )
-    .innerJoin(
-      member,
-      and(
-        eq(member.userId, growthEmailPreferences.userId),
-        eq(member.organizationId, growthEmailPreferences.organizationId),
-      ),
-    )
-    .where(ne(growthEmailPreferences.digest, "off"));
-  let sent = 0;
-  for (const { preference: row, email, organizationName } of rows) {
-    if (row.digest === "weekly" && now.getUTCDay() !== 1) continue;
-    // A retried tick never sends twice in a day.
-    if (
-      row.lastSentAt &&
-      now.getTime() - Date.parse(row.lastSentAt) < DAY_MS / 2
-    )
-      continue;
-    const items = await unread(row, row.lastSentAt);
-    if (!items.length) continue;
-    if (await send(email, organizationName, items)) sent++;
-    await db
-      .update(growthEmailPreferences)
-      .set({ lastSentAt: now.toISOString() })
-      .where(eq(growthEmailPreferences.id, row.id));
+export async function sendDigests(
+  now: Date,
+  options?: { afterId?: string; maxBatches?: number },
+): Promise<{ sent: number; hasMore: boolean; nextCursor: string | null }> {
+  if (!env.EMAIL) return { sent: 0, hasMore: false, nextCursor: null };
+  const isMonday = now.getUTCDay() === 1;
+  const cooldownCutoff = new Date(now.getTime() - DAY_MS / 2).toISOString();
+  const BATCH_SIZE = 100;
+  const maxBatches = options?.maxBatches ?? 5;
+  const sentAt = now.toISOString();
+  let cursor = options?.afterId ?? null;
+  let totalSent = 0;
+  let hasMore = false;
+
+  for (let batchIndex = 0; batchIndex < maxBatches; batchIndex++) {
+    const rows = await db
+      .select({
+        preference: growthEmailPreferences,
+        email: user.email,
+        organizationName: organization.name,
+        role: member.role,
+      })
+      .from(growthEmailPreferences)
+      .innerJoin(user, eq(user.id, growthEmailPreferences.userId))
+      .innerJoin(
+        organization,
+        eq(organization.id, growthEmailPreferences.organizationId),
+      )
+      .innerJoin(
+        member,
+        and(
+          eq(member.userId, growthEmailPreferences.userId),
+          eq(member.organizationId, growthEmailPreferences.organizationId),
+        ),
+      )
+      .where(
+        and(
+          isMonday
+            ? ne(growthEmailPreferences.digest, "off")
+            : eq(growthEmailPreferences.digest, "daily"),
+          or(
+            isNull(growthEmailPreferences.lastSentAt),
+            lte(growthEmailPreferences.lastSentAt, cooldownCutoff),
+          ),
+          cursor ? gt(growthEmailPreferences.id, cursor) : undefined,
+        ),
+      )
+      .orderBy(asc(growthEmailPreferences.id))
+      .limit(BATCH_SIZE);
+
+    if (rows.length === 0) {
+      hasMore = false;
+      break;
+    }
+
+    const updatedIds: string[] = [];
+    for (const { preference: row, email, organizationName, role } of rows) {
+      const items = await unread({ ...row, role }, row.lastSentAt);
+      if (!items.length) continue;
+      if (await send(email, organizationName, items)) totalSent++;
+      updatedIds.push(row.id);
+    }
+    for (const ids of chunk(updatedIds, 90)) {
+      await db
+        .update(growthEmailPreferences)
+        .set({ lastSentAt: sentAt })
+        .where(inArray(growthEmailPreferences.id, ids));
+    }
+
+    cursor = rows[rows.length - 1]?.preference.id ?? cursor;
+    hasMore = rows.length === BATCH_SIZE;
+    if (!hasMore) break;
   }
-  return { sent };
+
+  return { sent: totalSent, hasMore, nextCursor: hasMore ? cursor : null };
 }
 
 /** Sends the member their latest unread notifications now, to check delivery. */

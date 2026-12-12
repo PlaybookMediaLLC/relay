@@ -31,19 +31,21 @@ export async function limitUse(
       .where(eq(spendLimits.organizationId, organizationId))
   ).filter((row) => row.projectId === null || row.projectId === projectId);
   if (!limits.length) return [];
+  const rowCredits = sql<number>`case when ${spendLedger.status} = 'admitted' then ${spendLedger.estimatedCredits} when ${spendLedger.status} in ('settled', 'settle_failed') then coalesce(${spendLedger.actualCredits}, 0) else 0 end`;
   const [totals] = await db
     .select({
-      organization: committedIn(
-        eq(spendLedger.organizationId, organizationId),
-        periodMonth,
-      ),
-      project: committedIn(
-        eq(spendLedger.projectId, projectId ?? ""),
-        periodMonth,
-      ),
+      organization: sql<number>`coalesce(sum(${rowCredits}), 0)`,
+      project: projectId
+        ? sql<number>`coalesce(sum(case when ${spendLedger.projectId} = ${projectId} then ${rowCredits} else 0 end), 0)`
+        : sql<number>`0`,
     })
-    .from(spendLimits)
-    .limit(1);
+    .from(spendLedger)
+    .where(
+      and(
+        eq(spendLedger.organizationId, organizationId),
+        eq(spendLedger.periodMonth, periodMonth),
+      ),
+    );
   return limits.map((row) => ({
     scope: row.projectId ? "project" : "organization",
     limit: row.monthlyLimitCredits,
@@ -58,7 +60,10 @@ export async function limitUse(
  * its active projects (RFC-0009 5.5). Shared by the spending card and the
  * portfolio summary (RFC-0007 6.1); callers authorize the organization.
  */
-export async function organizationSpend(organizationId: string): Promise<{
+export async function organizationSpend(
+  organizationId: string,
+  existingProjects?: readonly { id: string; name: string }[],
+): Promise<{
   periodMonth: string;
   limit: number | null;
   committed: number;
@@ -75,47 +80,56 @@ export async function organizationSpend(organizationId: string): Promise<{
     eq(spendLedger.organizationId, organizationId),
     eq(spendLedger.periodMonth, periodMonth),
   );
-  const [limits, projectRows, byProject, byFeature] = await Promise.all([
+  const [limits, projectRows, breakdown] = await Promise.all([
     db
       .select()
       .from(spendLimits)
       .where(eq(spendLimits.organizationId, organizationId)),
+    existingProjects
+      ? Promise.resolve(existingProjects)
+      : db
+          .select({ id: projects.id, name: projects.name })
+          .from(projects)
+          .where(
+            and(
+              eq(projects.organizationId, organizationId),
+              isNull(projects.archivedAt),
+            ),
+          ),
     db
-      .select({ id: projects.id, name: projects.name })
-      .from(projects)
-      .where(
-        and(
-          eq(projects.organizationId, organizationId),
-          isNull(projects.archivedAt),
-        ),
-      ),
-    db
-      .select({ projectId: spendLedger.projectId, credits: committedCredits })
+      .select({
+        projectId: spendLedger.projectId,
+        feature: spendLedger.feature,
+        credits: committedCredits,
+      })
       .from(spendLedger)
       .where(inPeriod)
-      .groupBy(spendLedger.projectId),
-    db
-      .select({ feature: spendLedger.feature, credits: committedCredits })
-      .from(spendLedger)
-      .where(inPeriod)
-      .groupBy(spendLedger.feature),
+      .groupBy(spendLedger.projectId, spendLedger.feature),
   ]);
-  const spentOn = (projectId: string | null) =>
-    Number(byProject.find((row) => row.projectId === projectId)?.credits ?? 0);
+  const byProject = new Map<string | null, number>();
+  const byFeature = new Map<string | null, number>();
+  let committed = 0;
+  for (const row of breakdown) {
+    const credits = Number(row.credits);
+    committed += credits;
+    byProject.set(row.projectId, (byProject.get(row.projectId) ?? 0) + credits);
+    byFeature.set(row.feature, (byFeature.get(row.feature) ?? 0) + credits);
+  }
+  const limitByProject = new Map(
+    limits.map((row) => [row.projectId, row.monthlyLimitCredits]),
+  );
   return {
     periodMonth,
-    limit:
-      limits.find((row) => row.projectId === null)?.monthlyLimitCredits ?? null,
-    committed: byProject.reduce((sum, row) => sum + Number(row.credits), 0),
+    limit: limitByProject.get(null) ?? null,
+    committed,
     projects: projectRows.map((row) => ({
-      ...row,
-      committed: spentOn(row.id),
-      limit:
-        limits.find((limitRow) => limitRow.projectId === row.id)
-          ?.monthlyLimitCredits ?? null,
+      id: row.id,
+      name: row.name,
+      committed: byProject.get(row.id) ?? 0,
+      limit: limitByProject.get(row.id) ?? null,
     })),
-    features: byFeature
-      .map((row) => ({ feature: row.feature, committed: Number(row.credits) }))
+    features: [...byFeature.entries()]
+      .map(([feature, credits]) => ({ feature, committed: credits }))
       .filter((row) => row.committed > 0),
   };
 }

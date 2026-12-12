@@ -1,4 +1,5 @@
 import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
+import { chunk } from "remeda"; // playbook-seam
 import { db } from "@/db";
 import { getKeywords, saveKeywords } from "./localKeywordQueries";
 import { runBatch } from "@/db/runBatch";
@@ -224,6 +225,7 @@ async function getActiveCheck(projectId: string, trackerId: string) {
   );
 }
 
+// playbook-seam: chunk multi-row inserts under D1's 100-param cap (9 cols -> 9/stmt; 4 cols -> 20/stmt)
 async function createCheck(
   check: typeof localRankChecks.$inferInsert,
   scans: (typeof localRankScans.$inferInsert)[],
@@ -231,8 +233,8 @@ async function createCheck(
 ) {
   await runBatch((tx) => [
     tx.insert(localRankChecks).values(check),
-    ...scans.map((scan) => tx.insert(localRankScans).values(scan)),
-    ...points.map((point) => tx.insert(localRankPoints).values(point)),
+    ...chunk(scans, 9).map((b) => tx.insert(localRankScans).values(b)),
+    ...chunk(points, 9).map((b) => tx.insert(localRankPoints).values(b)),
   ]);
 }
 
@@ -284,6 +286,30 @@ async function getPoints(scanId: string) {
     .orderBy(asc(localRankPoints.row), asc(localRankPoints.col));
 }
 
+/** The pins of several scans in one read, without each pin's businesses. */
+async function getPointsForScans(projectId: string, scanIds: string[]) {
+  if (!scanIds.length) return [];
+  return db
+    .select({
+      scanId: localRankPoints.scanId,
+      row: localRankPoints.row,
+      col: localRankPoints.col,
+      latitude: localRankPoints.latitude,
+      longitude: localRankPoints.longitude,
+      status: localRankPoints.status,
+      rank: localRankPoints.rank,
+    })
+    .from(localRankPoints)
+    .innerJoin(localRankScans, eq(localRankScans.id, localRankPoints.scanId))
+    .where(
+      and(
+        eq(localRankScans.projectId, projectId),
+        inArray(localRankPoints.scanId, scanIds),
+      ),
+    )
+    .orderBy(asc(localRankPoints.row), asc(localRankPoints.col));
+}
+
 async function savePoint(
   point: LocalPointRow,
   businesses: BusinessRow[],
@@ -291,15 +317,16 @@ async function savePoint(
   rank: number | null,
   resultsCount: number,
 ) {
+  const resultRows = rankings.map((r) => ({
+    id: crypto.randomUUID(),
+    pointId: point.id,
+    ...r,
+  }));
   await runBatch((tx) => [
-    ...businesses.map((business) =>
-      tx.insert(localRankBusinesses).values(business).onConflictDoNothing(),
+    ...chunk(businesses, 9).map((b) =>
+      tx.insert(localRankBusinesses).values(b).onConflictDoNothing(),
     ),
-    ...rankings.map((result) =>
-      tx
-        .insert(localRankResults)
-        .values({ id: crypto.randomUUID(), pointId: point.id, ...result }),
-    ),
+    ...chunk(resultRows, 20).map((b) => tx.insert(localRankResults).values(b)),
     tx
       .update(localRankPoints)
       .set({
@@ -388,6 +415,7 @@ export const LocalSeoRepository = {
   updateCheck,
   updateScan,
   getPoints,
+  getPointsForScans,
   savePoint,
   failPoint,
   failPendingPoints,

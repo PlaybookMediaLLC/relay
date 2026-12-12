@@ -4,6 +4,7 @@ import {
   count,
   desc,
   eq,
+  inArray,
   isNotNull,
   isNull,
   ne,
@@ -112,6 +113,42 @@ export async function list(input: ExperimentListInput): Promise<{
   };
 }
 
+export async function listForOpportunity(
+  projectId: string,
+  opportunityId: string,
+): Promise<ExperimentSummary[]> {
+  return db
+    .select({
+      ...experimentColumns,
+      opportunityTitle: opportunities.title,
+      pullRequestUrl: proposalExecutions.pullRequestUrl,
+      latestRun: runColumns,
+    })
+    .from(growthExperiments)
+    .innerJoin(
+      opportunities,
+      and(
+        eq(opportunities.id, growthExperiments.opportunityId),
+        eq(opportunities.projectId, growthExperiments.projectId),
+      ),
+    )
+    .innerJoin(
+      proposalExecutions,
+      and(
+        eq(proposalExecutions.id, growthExperiments.executionId),
+        eq(proposalExecutions.projectId, growthExperiments.projectId),
+      ),
+    )
+    .leftJoin(measurementRuns, latestRun(projectId))
+    .where(
+      and(
+        eq(growthExperiments.projectId, projectId),
+        eq(growthExperiments.opportunityId, opportunityId),
+      ),
+    )
+    .orderBy(desc(growthExperiments.createdAt), desc(growthExperiments.id));
+}
+
 function labelSummary(
   rows: readonly {
     windowComplete: boolean | null;
@@ -178,7 +215,16 @@ export async function get(
     eq(measurementRuns.projectId, projectId),
     eq(measurementRuns.experimentId, experimentId),
   );
-  const [publishing, runs, completed, signals] = await Promise.all([
+  // Stage 1: fetch all independent experiment relations in one parallel wave.
+  const [
+    publishing,
+    runs,
+    completed,
+    longTermRuns,
+    signals,
+    keyEvents,
+    conversionEvent,
+  ] = await Promise.all([
     PublishingRepository.getProposal(projectId, experiment.proposalId),
     db
       .select(runColumns)
@@ -198,74 +244,75 @@ export async function get(
       )
       .orderBy(desc(measurementRuns.startedAt), desc(measurementRuns.id))
       .limit(1),
+    // RFC-0006 5.4: the newest long-term check, shown beside the primary result.
+    db
+      .select(runColumns)
+      .from(measurementRuns)
+      .where(
+        and(
+          runScope,
+          eq(measurementRuns.status, "completed"),
+          eq(measurementRuns.window, "long_term"),
+        ),
+      )
+      .orderBy(desc(measurementRuns.startedAt), desc(measurementRuns.id))
+      .limit(1),
     listSignals(projectId, experimentId),
-  ]);
-  if (!publishing) return null;
-  const dayScope = and(
-    eq(measurementDays.projectId, projectId),
-    eq(measurementDays.experimentId, experimentId),
-  );
-  const [baselineDays, observationDays] = await Promise.all([
-    experiment.baselineRunId
-      ? db
-          .select()
-          .from(measurementDays)
-          .where(
-            and(
-              dayScope,
-              eq(measurementDays.runId, experiment.baselineRunId),
-              eq(measurementDays.period, "baseline"),
-            ),
-          )
-          .orderBy(asc(measurementDays.date))
-          .limit(28)
-      : [],
-    completed[0]
-      ? db
-          .select()
-          .from(measurementDays)
-          .where(
-            and(
-              dayScope,
-              eq(measurementDays.runId, completed[0].id),
-              eq(measurementDays.period, "observation"),
-            ),
-          )
-          .orderBy(asc(measurementDays.date))
-          .limit(28)
-      : [],
-  ]);
-  // RFC-0006 5.4: the newest long-term check, shown beside the primary result.
-  const [longTermRun] = await db
-    .select(runColumns)
-    .from(measurementRuns)
-    .where(
-      and(
-        runScope,
-        eq(measurementRuns.status, "completed"),
-        eq(measurementRuns.window, "long_term"),
-      ),
-    )
-    .orderBy(desc(measurementRuns.startedAt), desc(measurementRuns.id))
-    .limit(1);
-  const longTermDays = longTermRun
-    ? await db
-        .select()
-        .from(measurementDays)
-        .where(and(dayScope, eq(measurementDays.runId, longTermRun.id)))
-        .orderBy(asc(measurementDays.date))
-        .limit(28)
-    : [];
-  const [keyEvents, conversionEvent, ga4] = await Promise.all([
     MeasurementGa4Repository.keyEvents(projectId, experimentId),
     MeasurementGa4Repository.conversionEvent(projectId),
-    completed[0]
-      ? MeasurementGa4Repository.forRun(projectId, completed[0].id)
+  ]);
+  if (!publishing) return null;
+  const latestPrimaryRun = completed[0] ?? null;
+  const longTermRun = longTermRuns[0] ?? null;
+  const dayRunIds = [
+    ...new Set(
+      [experiment.baselineRunId, latestPrimaryRun?.id, longTermRun?.id].filter(
+        (id): id is string => Boolean(id),
+      ),
+    ),
+  ];
+  // Stage 2: batch all measurementDays across baseline/observation/long-term
+  // runs in 1 query alongside the latest primary run's GA4 rows.
+  const [allDays, ga4] = await Promise.all([
+    dayRunIds.length
+      ? db
+          .select()
+          .from(measurementDays)
+          .where(
+            and(
+              eq(measurementDays.projectId, projectId),
+              eq(measurementDays.experimentId, experimentId),
+              inArray(measurementDays.runId, dayRunIds),
+            ),
+          )
+          .orderBy(asc(measurementDays.date))
+      : [],
+    latestPrimaryRun
+      ? MeasurementGa4Repository.forRun(projectId, latestPrimaryRun.id)
       : { days: [], eventTotals: [] },
   ]);
+  const baselineDays = experiment.baselineRunId
+    ? allDays
+        .filter(
+          (day) =>
+            day.runId === experiment.baselineRunId && day.period === "baseline",
+        )
+        .slice(0, 28)
+    : [];
+  const observationDays = latestPrimaryRun
+    ? allDays
+        .filter(
+          (day) =>
+            day.runId === latestPrimaryRun.id && day.period === "observation",
+        )
+        .slice(0, 28)
+    : [];
+  const longTermDays = longTermRun
+    ? allDays.filter((day) => day.runId === longTermRun.id).slice(0, 28)
+    : [];
   // latestRun is the newest completed snapshot so its flags always describe observationDays.
   return {
-    longTermRun: longTermRun ?? null,
+    longTermRun,
     longTermDays,
     keyEvents,
     conversionEvent,
@@ -277,7 +324,7 @@ export async function get(
     runs,
     baselineDays,
     observationDays,
-    latestRun: completed[0] ?? null,
+    latestRun: latestPrimaryRun,
   };
 }
 

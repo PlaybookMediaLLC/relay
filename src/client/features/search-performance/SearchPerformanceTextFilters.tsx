@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useMemo } from "react";
 import { ArrowClockwiseIcon as RotateCcw } from "@phosphor-icons/react";
 import type { z } from "zod";
 import { Badge } from "@/client/components/ui/badge";
@@ -11,7 +11,10 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/client/components/ui/select";
-import type { searchPerformanceInputSchema } from "@/types/schemas/search-performance";
+import type {
+  searchPerformanceInputSchema,
+  SearchPerformanceSearch,
+} from "@/types/schemas/search-performance";
 
 const MATCH_ITEMS = [
   { value: "contains", label: "Contains" },
@@ -22,6 +25,50 @@ export type TextFilters = Pick<
   z.infer<typeof searchPerformanceInputSchema>,
   "pageFilter" | "queryFilter"
 >;
+
+export function useTextFilters(
+  search: SearchPerformanceSearch,
+  hasQueries: boolean,
+) {
+  return useMemo<TextFilters>(
+    () => ({
+      pageFilter: search.pageText
+        ? {
+            operator: search.pageMatch ?? "contains",
+            expression: search.pageText,
+          }
+        : undefined,
+      queryFilter:
+        search.queryText && hasQueries
+          ? {
+              operator: search.queryMatch ?? "contains",
+              expression: search.queryText,
+            }
+          : undefined,
+    }),
+    [
+      search.pageText,
+      search.pageMatch,
+      search.queryText,
+      search.queryMatch,
+      hasQueries,
+    ],
+  );
+}
+/** The URL update for applied text filters. Google can't combine a query
+ *  filter with the brand split, so a query filter clears the brand. */
+export function textFilterSearch(
+  filters: TextFilters,
+): Partial<SearchPerformanceSearch> {
+  return {
+    page: undefined,
+    pageText: filters.pageFilter?.expression,
+    pageMatch: filters.pageFilter?.operator,
+    queryText: filters.queryFilter?.expression,
+    queryMatch: filters.queryFilter?.operator,
+    ...(filters.queryFilter ? { brand: undefined } : {}),
+  };
+}
 
 export function SearchPerformanceTextFilters({
   value,

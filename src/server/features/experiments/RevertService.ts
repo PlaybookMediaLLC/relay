@@ -72,7 +72,11 @@ async function prepare(
           )
         )?.opportunity;
         if (!opportunity) throw new AppError("NOT_FOUND");
-        if (!["in_progress", "implemented"].includes(opportunity.status))
+        if (
+          !["in_progress", "implemented", "measuring", "completed"].includes(
+            opportunity.status,
+          )
+        )
           return {
             ok: false,
             message: "This opportunity is not in a state that can be reverted.",
@@ -298,7 +302,9 @@ async function confirmDeployed(
         )?.opportunity;
         if (
           !opportunity ||
-          !["in_progress", "implemented"].includes(opportunity.status)
+          !["in_progress", "implemented", "measuring", "completed"].includes(
+            opportunity.status,
+          )
         )
           throw new AppError("CONFLICT");
         if (

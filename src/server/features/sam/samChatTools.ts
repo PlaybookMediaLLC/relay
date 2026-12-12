@@ -1,3 +1,4 @@
+import { AuditStatus } from "@/shared/audit-status";
 import {
   getAiVisibilityTrackerTool,
   generateAiVisibilityPromptsTool,
@@ -34,6 +35,7 @@ import { pinRankTrackingKeywordsTool } from "@/server/mcp/tools/pin-rank-trackin
 import { runRankTrackerTool } from "@/server/mcp/tools/run-rank-tracker";
 import { searchSerpLocationsTool } from "@/server/mcp/tools/search-serp-locations";
 import { getSerpResultsTool } from "@/server/mcp/tools/get-serp-results";
+import { searchGoogleJobsTool } from "@/server/mcp/tools/search-google-jobs";
 import {
   getAuditIssuesTool,
   getAuditLighthouseTool,
@@ -79,6 +81,7 @@ import {
   getLocalRankGridTool,
   listBusinessCategoriesTool,
 } from "@/server/mcp/tools/local-seo-tools";
+import { getLocalRankTrackerTool } from "@/server/mcp/tools/get-local-rank-tracker";
 import { getSuggestedKeywordsTool } from "@/server/mcp/tools/get-suggested-keywords";
 import { researchKeywordsTool } from "@/server/mcp/tools/research-keywords";
 import { saveKeywordsTool } from "@/server/mcp/tools/save-keywords";
@@ -92,7 +95,7 @@ import { scrapeTools } from "@/server/features/sam/samScrapeTools";
 import { capToolOutput } from "@/server/features/sam/samToolOutput";
 import openSeoFactSheet from "@/server/features/sam/openseo-fact-sheet.md?raw";
 
-// Shape of the MCP tool objects exported from src/server/mcp/tools/*. SAM reuses
+// Shape of the MCP tool objects exported from src/server/mcp/tools/*. Sam reuses
 // the exact same definitions the MCP server registers, so the in-app agent and
 // the MCP server can never drift in what a tool does or how it bills.
 type McpToolDefinition<Shape extends ZodRawShape> = {
@@ -141,22 +144,42 @@ export function toModelOutput(result: CallToolResult): {
 // mcp:tool_call telemetry (source "in_app_agent", null clientId) all match the
 // external MCP path.
 //
-// SAM always runs inside one project (the session row), so we bind that project
+// Sam always runs inside one project (the session row), so we bind that project
 // server-side: any tool with a `projectId` input has it stripped from the schema
 // the model sees and injected at call time. The model never has to know or pass
 // the id, can't target another project, and can't hallucinate a wrong one.
+// playbook-seam: cache stripped model-facing Zod schemas per isolate instead of rebuilding 78 schemas on every SAM turn
+const modelSchemaCache = new WeakMap<
+  ZodRawShape,
+  { bindsProject: boolean; schema: z.ZodObject<ZodRawShape> }
+>();
+
+function getMemoizedModelSchema(rawShape: ZodRawShape) {
+  const cached = modelSchemaCache.get(rawShape);
+  if (cached) return cached;
+  const bindsProject = "projectId" in rawShape;
+  const { projectId: _projectIdSchema, ...modelShape } = rawShape;
+  const entry = {
+    bindsProject,
+    schema: z.object(bindsProject ? modelShape : rawShape),
+  };
+  modelSchemaCache.set(rawShape, entry);
+  return entry;
+}
+
 function adaptMcpTool<Shape extends ZodRawShape>(
   def: McpToolDefinition<Shape>,
   context: ToolContext,
   projectId: string,
 ): Tool {
-  const { projectId: _projectIdSchema, ...modelShape } = def.config.inputSchema;
-  const bindsProject = "projectId" in def.config.inputSchema;
+  const { bindsProject, schema } = getMemoizedModelSchema(
+    def.config.inputSchema,
+  );
   const handler = instrumentMcpToolHandler(def.name, undefined, def.handler);
 
   return tool({
     description: def.config.description,
-    inputSchema: z.object(bindsProject ? modelShape : def.config.inputSchema),
+    inputSchema: schema,
     execute: async (args) => {
       // Reconstruct the handler's validated arg shape by injecting the session
       // projectId that we stripped from the model-facing schema above.
@@ -184,7 +207,7 @@ function adaptMcpTool<Shape extends ZodRawShape>(
 
 // Audits run for minutes, and a chat model cannot sleep — given an instant
 // status tool it spin-polls, and every call plus its result is persisted into
-// the session history. SAM's get_audit_status therefore waits server-side:
+// the session history. Sam's get_audit_status therefore waits server-side:
 // while the audit is running, it re-reads every few seconds and returns as
 // soon as the status line changes (or when the budget runs out), so one tool
 // call buys ~a minute of quiet waiting. The sleep sits BETWEEN adapted calls,
@@ -217,7 +240,7 @@ const auditIsRunning = (result: unknown): boolean => {
     typeof status === "object" &&
     status !== null &&
     "status" in status &&
-    status.status === "running"
+    status.status === AuditStatus.Running
   );
 };
 
@@ -258,10 +281,11 @@ export function waitingAuditStatusTool(
 }
 
 /**
- * Builds SAM's tool surface as an AI SDK ToolSet: the full MCP toolset plus the
+ * Builds Sam's tool surface as an AI SDK ToolSet: the full MCP toolset plus the
  * free site-reading tools. Every tool the OpenSEO MCP server exposes is
  * available except the ones a project-bound chat can't use (list_projects,
- * create_project) and get_project_context (already a context block). Auth and
+ * create_project, archive_project) and get_project_context (already a context
+ * block). Auth and
  * billing context are passed directly to the shared tool handlers. DataForSEO
  * spend is metered inside the shared client, so tool calls draw down the org's
  * credits automatically.
@@ -274,6 +298,8 @@ export function buildSamMcpTools(
   authContext: ToolAuthContext,
   project: { id: string; domain: string | null },
   turnId?: string,
+  // playbook-seam: omit disconnected GSC/GA4 tool families to save ~4k-6k schema tokens per LLM step
+  integrations?: { gsc?: boolean; ga4?: boolean },
 ): ToolSet {
   const projectId = project.id;
   const toolContext: ToolContext = { auth: authContext, turnId };
@@ -305,7 +331,7 @@ export function buildSamMcpTools(
     );
   };
 
-  // Note: no `list_projects`. SAM is bound to the session's project, so
+  // Note: no `list_projects`. Sam is bound to the session's project, so
   // discovering other projects isn't part of its job — every project-scoped tool
   // below has `projectId` injected server-side by adaptMcpTool.
   return {
@@ -333,6 +359,7 @@ export function buildSamMcpTools(
     get_backlinks_profile: adaptTool(getBacklinksProfileTool),
     get_serp_results: adaptTool(getSerpResultsTool),
     search_serp_locations: adaptTool(searchSerpLocationsTool),
+    search_google_jobs: adaptTool(searchGoogleJobsTool),
     get_ai_visibility_tracker: adaptTool(getAiVisibilityTrackerTool),
     generate_ai_visibility_prompts: adaptTool(generateAiVisibilityPromptsTool),
     research_ai_visibility_prompts: adaptTool(researchAiVisibilityPromptsTool),
@@ -367,39 +394,49 @@ export function buildSamMcpTools(
     get_business_updates: adaptTool(getBusinessUpdatesTool),
     list_business_categories: adaptTool(listBusinessCategoriesTool),
     get_local_rank_grid: adaptTool(getLocalRankGridTool),
+    get_local_rank_tracker: adaptTool(getLocalRankTrackerTool),
     get_keyword_metrics: adaptTool(getKeywordMetricsTool),
-    get_search_console_performance: adaptTool(getSearchConsolePerformanceTool),
-    inspect_urls: adaptTool(inspectUrlsTool),
-    // Unconditional like the MCP server's registrations — the GA4 launch gate
-    // was removed in #505.
-    get_google_analytics_organic_landing_pages: adaptObjectTool(
-      getGoogleAnalyticsOrganicLandingPagesTool,
-    ),
-    get_google_analytics_page_performance: adaptObjectTool(
-      getGoogleAnalyticsPagePerformanceTool,
-    ),
-    get_google_analytics_key_events: adaptObjectTool(
-      getGoogleAnalyticsKeyEventsTool,
-    ),
-    get_search_opportunities: adaptObjectTool(getSearchOpportunitiesTool),
-    get_google_analytics_organic_overview: adaptObjectTool(
-      getGoogleAnalyticsOrganicOverviewTool,
-    ),
-    get_google_analytics_traffic_acquisition: adaptObjectTool(
-      getGoogleAnalyticsTrafficAcquisitionTool,
-    ),
-    get_google_analytics_measurement_health: adaptObjectTool(
-      getGoogleAnalyticsMeasurementHealthTool,
-    ),
-    get_google_analytics_ecommerce_performance: adaptObjectTool(
-      getGoogleAnalyticsEcommercePerformanceTool,
-    ),
-    get_google_analytics_site_search: adaptObjectTool(
-      getGoogleAnalyticsSiteSearchTool,
-    ),
-    get_google_analytics_audience_breakdown: adaptObjectTool(
-      getGoogleAnalyticsAudienceBreakdownTool,
-    ),
+    ...(integrations?.gsc !== false
+      ? {
+          get_search_console_performance: adaptTool(
+            getSearchConsolePerformanceTool,
+          ),
+          inspect_urls: adaptTool(inspectUrlsTool),
+        }
+      : {}),
+    // Unconditional when integrations is omitted; skip when project has no GA4 connection.
+    ...(integrations?.ga4 !== false
+      ? {
+          get_google_analytics_organic_landing_pages: adaptObjectTool(
+            getGoogleAnalyticsOrganicLandingPagesTool,
+          ),
+          get_google_analytics_page_performance: adaptObjectTool(
+            getGoogleAnalyticsPagePerformanceTool,
+          ),
+          get_google_analytics_key_events: adaptObjectTool(
+            getGoogleAnalyticsKeyEventsTool,
+          ),
+          get_search_opportunities: adaptObjectTool(getSearchOpportunitiesTool),
+          get_google_analytics_organic_overview: adaptObjectTool(
+            getGoogleAnalyticsOrganicOverviewTool,
+          ),
+          get_google_analytics_traffic_acquisition: adaptObjectTool(
+            getGoogleAnalyticsTrafficAcquisitionTool,
+          ),
+          get_google_analytics_measurement_health: adaptObjectTool(
+            getGoogleAnalyticsMeasurementHealthTool,
+          ),
+          get_google_analytics_ecommerce_performance: adaptObjectTool(
+            getGoogleAnalyticsEcommercePerformanceTool,
+          ),
+          get_google_analytics_site_search: adaptObjectTool(
+            getGoogleAnalyticsSiteSearchTool,
+          ),
+          get_google_analytics_audience_breakdown: adaptObjectTool(
+            getGoogleAnalyticsAudienceBreakdownTool,
+          ),
+        }
+      : {}),
     run_site_audit: adaptTool(runSiteAuditTool),
     get_audit_status: waitingAuditStatusTool(adaptTool),
     get_audit_issues: adaptTool(getAuditIssuesTool),

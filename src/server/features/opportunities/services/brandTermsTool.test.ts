@@ -10,7 +10,7 @@ import {
 
 // The project context tools carry brand terms through playbook-seam lines.
 const mocks = vi.hoisted(() => ({
-  getProjectForOrganization: vi.fn(),
+  getAccessibleProject: vi.fn(),
   getBrandName: vi.fn(),
   listSections: vi.fn(),
   listCompetitors: vi.fn(),
@@ -20,10 +20,19 @@ const mocks = vi.hoisted(() => ({
   list: vi.fn(),
   replace: vi.fn(),
 }));
+vi.mock("@/server/features/ga4/services/Ga4Service", () => ({
+  Ga4Service: { getConnection: async () => null },
+}));
+vi.mock("@/server/features/gsc/services/GscService", () => ({
+  GscService: { getConnection: async () => null },
+}));
+vi.mock("@/server/features/reports/services/ReportService", () => ({
+  ReportService: { listReports: async () => ({ reports: [] }) },
+}));
 vi.mock("cloudflare:workers", () => ({ env: {} }));
 vi.mock("@/server/features/projects/services/ProjectService", () => ({
   ProjectService: {
-    getProjectForOrganization: mocks.getProjectForOrganization,
+    getAccessibleProject: mocks.getAccessibleProject,
   },
 }));
 vi.mock("@/db/runBatch", () => ({ runBatch: async () => {} }));
@@ -40,7 +49,7 @@ vi.mock("../repositories/BrandTermRepository", () => ({
 }));
 
 beforeEach(() => {
-  mocks.getProjectForOrganization.mockResolvedValue({ id: "project_1" });
+  mocks.getAccessibleProject.mockResolvedValue({ id: "project_1" });
   mocks.getBrandName.mockResolvedValue(null);
   for (const list of [
     mocks.listSections,

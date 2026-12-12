@@ -86,11 +86,13 @@ export function topicTerms(titles: string[]) {
 /** The docs page whose title and headings share the most topic words. */
 export function bestDocsPage(
   terms: string[],
-  pages: Array<{ id: string; texts: string[] }>,
+  pages: Array<{ id: string; texts?: string[]; words?: Set<string> }>,
 ) {
   let best: { id: string; shared: number } | null = null;
   for (const page of pages) {
-    const words = new Set(page.texts.flatMap((text) => [...docsTokens(text)]));
+    const words =
+      page.words ??
+      new Set((page.texts ?? []).flatMap((text) => [...docsTokens(text)]));
     const shared = terms.filter((term) => words.has(term)).length;
     if (
       shared >= Math.min(MIN_SHARED, terms.length) &&

@@ -44,6 +44,15 @@ async function list(context: PublishingContext, raw: ExperimentListInput) {
   };
 }
 
+async function listForOpportunity(
+  context: PublishingContext,
+  projectId: string,
+  opportunityId: string,
+) {
+  await authorizePublishing(context, projectId);
+  return ExperimentRepository.listForOpportunity(projectId, opportunityId);
+}
+
 async function get(context: PublishingContext, raw: ExperimentInput) {
   await authorizePublishing(context, raw.projectId);
   const input = experimentInputSchema.parse(raw);
@@ -345,6 +354,7 @@ async function confirmVerifiedDeployment(
 
 export const ExperimentService = {
   list,
+  listForOpportunity,
   get,
   register,
   refreshPull,

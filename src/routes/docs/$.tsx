@@ -5,10 +5,12 @@ import { DocsLayout } from "fumadocs-ui/layouts/docs";
 import { RootProvider } from "fumadocs-ui/provider/tanstack";
 import { BrandMark } from "@/client/components/BrandMark";
 import docsCss from "@/client/features/docs/docs.css?url";
-import { docsClientLoader } from "@/client/features/docs/docsClientLoader";
+import type { docsClientLoader as DocsClientLoaderType } from "@/client/features/docs/docsClientLoader";
 import { LandingNotFound } from "@/client/features/landing/LandingNotFound";
 import { publicPageHead } from "@/lib/relay-seo";
 import type { DocsPageData } from "@/server/lib/docsPage";
+
+let loadedDocsClientLoader: typeof DocsClientLoaderType | null = null;
 
 const DESCRIPTION =
   "How to use Relay: Search Console opportunities, research, rank tracking, and connecting your AI agent over MCP.";
@@ -36,6 +38,7 @@ export const Route = createFileRoute("/docs/$")({
     // Lazy, so the MDX runtime stays out of the bundle other pages load.
     const { docsClientLoader: mdx } =
       await import("@/client/features/docs/docsClientLoader");
+    loadedDocsClientLoader = mdx;
     await mdx.preload(page.path);
     return page;
   },
@@ -87,7 +90,7 @@ function DocsTabBar() {
 
 function DocsRoute() {
   const page = useFumadocsLoader(Route.useLoaderData());
-  const Content = docsClientLoader.getComponent(page.path);
+  const Content = loadedDocsClientLoader?.getComponent(page.path) ?? null;
   return (
     // Docs are always light, so the theme switch and the class-based theme
     // are off. Search reads the public /api/search.
@@ -111,7 +114,7 @@ function DocsRoute() {
         themeSwitch={{ enabled: false }}
       >
         <DocsTabBar />
-        <Content />
+        {Content ? <Content /> : null}
       </DocsLayout>
     </RootProvider>
   );

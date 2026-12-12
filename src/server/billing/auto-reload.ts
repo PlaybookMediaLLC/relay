@@ -2,11 +2,9 @@ import { z } from "zod";
 import type { EnsuredUserContext } from "@/middleware/ensure-user/types";
 import { hasOrgPermission } from "@/lib/org-permissions";
 import { requireOrgPermission } from "@/server/auth/org-gate";
-import {
-  autumn,
-  AUTUMN_TRACK_RETRY_OPTIONS,
-  isNoAnswerError,
-} from "@/server/billing/autumn";
+import { autumn, AUTUMN_TRACK_RETRY_OPTIONS } from "@/server/billing/autumn";
+import { assertAutumnCustomerPresent } from "@/server/billing/autumnErrors"; // playbook-seam
+import { isNoAnswerError } from "@/server/billing/autumnOutage";
 import {
   AUTO_RELOAD_FAILURE_METADATA_KEY,
   primesAutoReloadOnEnable,
@@ -67,7 +65,12 @@ export async function setOrganizationAutoReload(
     // Autumn keeps an amount on a disabled entry too; keeping the saved one
     // means turning it back on restores it. Turning off is never gated: an
     // organization that left the paid plan must still be able to.
-    const current = readAutoReload(await autumn.customers.get({ customerId }));
+    const customer = assertAutumnCustomerPresent(
+      await autumn.customers.get({ customerId }),
+      customerId,
+      "auto-reload",
+    ); // playbook-seam
+    const current = readAutoReload(customer);
     await writeAutoReloadControl(customerId, {
       ...(current ?? AUTO_RELOAD_DEFAULTS),
       enabled: false,
@@ -76,10 +79,14 @@ export async function setOrganizationAutoReload(
     return;
   }
 
-  const customer = await autumn.customers.get({
+  const customer = assertAutumnCustomerPresent(
+    await autumn.customers.get({
+      customerId,
+      expand: ["payment_method"],
+    }),
     customerId,
-    expand: ["payment_method"],
-  });
+    "auto-reload",
+  ); // playbook-seam
   // Top-ups are for paid plans (the page offers them to no one else), and a
   // reload is a card charge without a checkout, so there has to be a card.
   // The organization that pays the subscription has one; a plan granted by
@@ -173,7 +180,11 @@ async function buyFirstReload(customerId: string, amountUsd: number) {
  *  a canceled subscription stops the card charges with it. Called from the
  *  billing.updated sync. */
 export async function disableAutoReloadIfUnpaid(customerId: string) {
-  const customer = await autumn.customers.get({ customerId });
+  const customer = assertAutumnCustomerPresent(
+    await autumn.customers.get({ customerId }),
+    customerId,
+    "auto-reload-downgrade",
+  ); // playbook-seam
   const current = readAutoReload(customer);
   if (!current?.enabled || customer.flags[AUTUMN_PAID_PLAN_FEATURE_ID]) return;
   await writeAutoReloadControl(customerId, { ...current, enabled: false });

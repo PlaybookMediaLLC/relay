@@ -75,6 +75,8 @@ export async function withPgClient<T>(fn: () => Promise<T>): Promise<T> {
     postgres(getPostgresConnectionString(), {
       max: 1,
       fetch_types: false,
+      // playbook-seam: disable prepared statements for Hyperdrive transaction pooling
+      prepare: false,
       // Bound connect stalls (seconds) so the per-query retry in
       // withQueryRetries gets its turn within the request's lifetime instead
       // of hanging on postgres.js's 30s default during a failover.

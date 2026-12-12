@@ -124,4 +124,33 @@ describe("RevertService.prepare", () => {
     });
     expect(mocks.save).not.toHaveBeenCalled();
   });
+
+  it("INC-004: permits reverting a merged opportunity after measurement starts or completes, and rejects unmerged/discovered states", async () => {
+    for (const status of ["measuring", "completed"] as const) {
+      mocks.opportunity.mockResolvedValue({
+        opportunity: {
+          id: "opportunity-1",
+          status,
+          version: 5,
+          evidenceRunId: "run-1",
+        },
+      });
+      expect(await RevertService.prepare(context, input)).toMatchObject({
+        ok: true,
+      });
+    }
+
+    mocks.opportunity.mockResolvedValue({
+      opportunity: {
+        id: "opportunity-1",
+        status: "discovered",
+        version: 5,
+        evidenceRunId: "run-1",
+      },
+    });
+    expect(await RevertService.prepare(context, input)).toEqual({
+      ok: false,
+      message: "This opportunity is not in a state that can be reverted.",
+    });
+  });
 });

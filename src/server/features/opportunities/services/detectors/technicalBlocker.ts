@@ -98,7 +98,8 @@ export function isIndexingIssue(issueType: string): boolean {
 function pageRows(rows: DetectionInput["currentPages"]) {
   const result = new Map<string, OpportunityMetrics>();
   for (const row of rows) {
-    const key = usableRow(row, 0) ? urlJoinKey(row.keys[0]) : null;
+    if (!usableRow(row, 0)) continue;
+    const key = urlJoinKey(row.keys[0]);
     if (key) result.set(key, metrics(row));
   }
   return result;

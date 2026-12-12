@@ -14,12 +14,7 @@ vi.mock("cloudflare:workers", () => ({
 vi.mock("@/db", () => ({ db: database.db }));
 vi.mock("@/db/d1/client", () => ({ d1Db: database.db }));
 vi.mock("@/db/pg/client", () => ({ pgDb: database.db }));
-beforeAll(async () => {
-  await database.prepare();
-  // The minimal SQLite projects table has no domain. Postgres is fully migrated.
-  if (!database.isPostgres)
-    await client.execute("ALTER TABLE projects ADD COLUMN domain TEXT");
-});
+beforeAll(() => database.prepare());
 afterAll(() => database.close());
 
 async function project(domain: string | null) {

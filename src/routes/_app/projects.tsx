@@ -19,6 +19,7 @@ import { Badge } from "@/client/components/ui/badge";
 import { Button } from "@/client/components/ui/button";
 import { getLastProjectId } from "@/client/lib/active-project";
 import { CreateProjectModal } from "@/client/features/projects/CreateProjectModal";
+import { useOrgPermission } from "@/client/features/team/organizationQueries";
 import { pageHead } from "@/client/lib/pageHead";
 
 export const Route = createFileRoute("/_app/projects")({
@@ -36,6 +37,7 @@ function ProjectsPage() {
     setCurrentProjectId(getLastProjectId());
   }, []);
   const projectsQuery = useQuery(projectsQueryOptions());
+  const canCreateProject = useOrgPermission({ project: ["create"] });
 
   return (
     <div className="h-full overflow-auto page-pad">
@@ -44,10 +46,12 @@ function ProjectsPage() {
           title="Projects"
           description="Each project has its own Search Console, rank tracking, and audits."
           actions={
-            <Button onClick={() => setCreating(true)}>
-              <Plus data-icon="inline-start" />
-              New project
-            </Button>
+            canCreateProject ? (
+              <Button onClick={() => setCreating(true)}>
+                <Plus data-icon="inline-start" />
+                New project
+              </Button>
+            ) : null
           }
         />
 

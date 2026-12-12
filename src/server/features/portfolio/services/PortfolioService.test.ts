@@ -1,7 +1,13 @@
 import { eq, inArray } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, expect, it, vi } from "vitest";
 import { db } from "@/db";
-import { auditEvents, member, spendLedger, user } from "@/db/schema";
+import {
+  auditEvents,
+  member,
+  spendLedger,
+  spendLimits,
+  user,
+} from "@/db/schema";
 import { DashboardSiteService } from "@/server/features/dashboard/services/DashboardSiteService";
 import { deployed } from "@/server/features/experiments/repositories/experimentTestFixtures";
 import { listProjects } from "@/server/features/projects/services/projects";
@@ -26,7 +32,7 @@ vi.mock("@/server/features/projects/services/projects", () => ({
   listProjects: vi.fn(),
 }));
 vi.mock("@/server/features/dashboard/services/DashboardSiteService", () => ({
-  DashboardSiteService: { getCachedKeywords: vi.fn() },
+  DashboardSiteService: { getCachedKeywordTotals: vi.fn() },
 }));
 
 const projectsOf = new Map<string, string[]>();
@@ -37,8 +43,8 @@ afterAll(async () => {
   await database.close();
 });
 beforeEach(() => {
-  vi.mocked(listProjects).mockImplementation(async (organizationId) =>
-    (projectsOf.get(organizationId) ?? []).map((id) => ({
+  vi.mocked(listProjects).mockImplementation(async (access) =>
+    (projectsOf.get(access.organizationId) ?? []).map((id) => ({
       id,
       name: `site ${id.slice(0, 4)}`,
       brandName: null,
@@ -48,10 +54,15 @@ beforeEach(() => {
       createdAt: "2026-10-01",
     })),
   );
-  vi.mocked(DashboardSiteService.getCachedKeywords).mockResolvedValue({
-    connected: false,
-    cached: null,
-  });
+  vi.mocked(DashboardSiteService.getCachedKeywordTotals).mockImplementation(
+    async (projectIds) =>
+      new Map(
+        projectIds.map((projectId) => [
+          projectId,
+          { connected: false as const, cached: null },
+        ]),
+      ),
+  );
 });
 
 /** An organization with one project that has an open opportunity and a measuring experiment. */
@@ -102,9 +113,31 @@ it("summarizes each project from its own opportunities, experiments and spend", 
     idempotencyKey: crypto.randomUUID(),
     createdAt: new Date().toISOString(),
   });
-  const portfolio = await PortfolioService.summary({ organizationId });
+  await db.insert(spendLimits).values({
+    id: crypto.randomUUID(),
+    organizationId,
+    projectId: null,
+    monthlyLimitCredits: 100,
+    updatedBy: "u1",
+    updatedAt: new Date().toISOString(),
+  });
+  const portfolio = await PortfolioService.summary({
+    organizationId,
+    userId: "u1",
+    role: "owner",
+  });
   expect(portfolio.committed).toBe(25);
+  expect(portfolio.limit).toBe(100);
   expect(portfolio.clients).toEqual([]);
+  // A restricted member with no picked projects sees 0 committed and no org limit.
+  vi.mocked(listProjects).mockResolvedValueOnce([]);
+  const memberPortfolio = await PortfolioService.summary({
+    organizationId,
+    userId: "m1",
+    role: "member",
+  });
+  expect(memberPortfolio.committed).toBe(0);
+  expect(memberPortfolio.limit).toBeNull();
   expect(portfolio.projects).toEqual([
     expect.objectContaining({
       id: projectId,
@@ -122,7 +155,7 @@ it("summarizes each project from its own opportunities, experiments and spend", 
   ]);
 });
 
-// A stored dashboard entry whose 28-day window ends on endDate.
+// A stored dashboard summary entry whose 28-day window ends on endDate.
 const stored = (endDate: string) => ({
   connected: true as const,
   cached: {
@@ -131,10 +164,8 @@ const stored = (endDate: string) => ({
       connected: true,
       startDate: "2026-09-22",
       endDate,
-      rows: [
-        { query: "a", clicks: 3, impressions: 40, position: 4 },
-        { query: "b", clicks: 2, impressions: 60, position: 9 },
-      ],
+      clicks: 5,
+      impressions: 100,
     },
   },
 });
@@ -142,13 +173,22 @@ const stored = (endDate: string) => ({
 it("compares stored Search Console totals and marks a project whose dates differ", async () => {
   const organizationId = crypto.randomUUID();
   projectsOf.set(organizationId, ["current", "older", "unloaded"]);
-  vi.mocked(DashboardSiteService.getCachedKeywords).mockImplementation(
-    async (projectId) =>
-      projectId === "unloaded"
-        ? { connected: true, cached: null }
-        : stored(projectId === "current" ? "2026-10-19" : "2026-10-18"),
+  vi.mocked(DashboardSiteService.getCachedKeywordTotals).mockImplementation(
+    async (projectIds) =>
+      new Map(
+        projectIds.map((projectId) => [
+          projectId,
+          projectId === "unloaded"
+            ? { connected: true as const, cached: null }
+            : stored(projectId === "current" ? "2026-10-19" : "2026-10-18"),
+        ]),
+      ),
   );
-  const { projects } = await PortfolioService.summary({ organizationId });
+  const { projects } = await PortfolioService.summary({
+    organizationId,
+    userId: "u1",
+    role: "owner",
+  });
   expect(projects.map((project) => project.search)).toEqual([
     expect.objectContaining({
       status: "loaded",
@@ -172,9 +212,13 @@ it("shows a client's summary to its agency only while the client's owner allows 
   );
   const clientOwner = await join(client.organizationId, "owner");
   const clientsOf = async () =>
-    (await PortfolioService.summary(agency)).clients.map(
-      (row) => row.organizationId,
-    );
+    (
+      await PortfolioService.summary({
+        organizationId: agency.organizationId,
+        userId: agencyOwner.userId,
+        role: agencyOwner.role,
+      })
+    ).clients.map((row) => row.organizationId);
 
   const { linkId } = await AgencyLinkService.request(agencyOwner, {
     clientOrganizationId: client.organizationId,
@@ -195,7 +239,31 @@ it("shows a client's summary to its agency only while the client's owner allows 
   ).rejects.toMatchObject({ code: "NOT_FOUND" });
   await AgencyLinkService.accept(clientOwner, { linkId });
   expect(await clientsOf()).toEqual([client.organizationId]);
-  expect((await PortfolioService.summary(client)).clients).toEqual([]);
+  expect(
+    (
+      await PortfolioService.summary({
+        organizationId: agency.organizationId,
+        userId: "member-1",
+        role: "member",
+      })
+    ).clients,
+  ).toEqual([]);
+  expect(
+    await AgencyLinkService.list({
+      organizationId: agency.organizationId,
+      userId: "member-1",
+      role: "member",
+    }),
+  ).toEqual({ canManage: false, clients: [], agencies: [], candidates: [] });
+  expect(
+    (
+      await PortfolioService.summary({
+        organizationId: client.organizationId,
+        userId: clientOwner.userId,
+        role: clientOwner.role,
+      })
+    ).clients,
+  ).toEqual([]);
 
   await AgencyLinkService.end(clientOwner, { linkId });
   expect(await clientsOf()).toEqual([]);

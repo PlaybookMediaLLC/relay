@@ -6,14 +6,24 @@ import { slugify, toHex } from "./org-slug";
 // below can be matched (and merged) without excluding it.
 export const SHARED_WORKSPACE_ORGANIZATION_ID = "shared-workspace";
 
-export async function ensureSharedWorkspaceOrganization() {
-  await AuthRepository.upsertDelegatedOrganization({
-    id: SHARED_WORKSPACE_ORGANIZATION_ID,
-    name: "Shared organization",
-    slug: SHARED_WORKSPACE_ORGANIZATION_ID,
-  });
+// playbook-seam: memoize the idempotent shared-workspace upsert per isolate so
+// every delegated/Every App request does not issue an unconditional DB write.
+let sharedWorkspaceReady: Promise<string> | null = null;
 
-  return SHARED_WORKSPACE_ORGANIZATION_ID;
+export async function ensureSharedWorkspaceOrganization(): Promise<string> {
+  if (!sharedWorkspaceReady) {
+    sharedWorkspaceReady = AuthRepository.upsertDelegatedOrganization({
+      id: SHARED_WORKSPACE_ORGANIZATION_ID,
+      name: "Shared organization",
+      slug: SHARED_WORKSPACE_ORGANIZATION_ID,
+    })
+      .then(() => SHARED_WORKSPACE_ORGANIZATION_ID)
+      .catch((error: unknown) => {
+        sharedWorkspaceReady = null;
+        throw error;
+      });
+  }
+  return sharedWorkspaceReady;
 }
 
 function getDelegatedOrganizationId(userId: string) {

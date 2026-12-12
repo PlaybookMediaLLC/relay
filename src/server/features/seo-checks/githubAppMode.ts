@@ -17,6 +17,7 @@ import {
 } from "@/server/features/publishing/githubApp";
 import { getOptionalEnvValue } from "@/server/lib/runtime-env";
 import { readRequestText } from "@/server/lib/request-body";
+import { hexBytes } from "@/server/lib/cryptoHex";
 import { AppError } from "@/server/lib/errors";
 import { gateSummary, gateTrend, parseGateConfig } from "@/shared/releaseGate";
 import { queueCheck, recentBlocking } from "./CheckApi";
@@ -27,12 +28,6 @@ import { queueCheck, recentBlocking } from "./CheckApi";
 const MAX_BODY_BYTES = 2 * 1024 * 1024;
 const MAX_ANNOTATIONS = 50;
 const encoder = new TextEncoder();
-
-function hexBytes(hex: string) {
-  return Uint8Array.from(hex.match(/../g) ?? [], (pair) =>
-    Number.parseInt(pair, 16),
-  );
-}
 
 /**
  * Checks the signature and claims the delivery id. 404 when App mode is off,
@@ -216,8 +211,24 @@ export async function reportCheckRun(runId: string) {
     .where(eq(ciCheckRuns.id, runId));
   if (!run || run.source !== "app" || !run.installationId) return;
   const [findings, urls] = await Promise.all([
-    db.select().from(ciCheckFindings).where(eq(ciCheckFindings.runId, runId)),
-    db.select().from(ciCheckUrls).where(eq(ciCheckUrls.runId, runId)),
+    db
+      .select()
+      .from(ciCheckFindings)
+      .where(
+        and(
+          eq(ciCheckFindings.projectId, run.projectId),
+          eq(ciCheckFindings.runId, runId),
+        ),
+      ),
+    db
+      .select()
+      .from(ciCheckUrls)
+      .where(
+        and(
+          eq(ciCheckUrls.projectId, run.projectId),
+          eq(ciCheckUrls.runId, runId),
+        ),
+      ),
   ]);
   const blocked = run.blockingCount > 0 && !run.overrideUsed;
   const gate = run.gateConfig ? parseGateConfig(run.gateConfig) : null;
@@ -227,8 +238,11 @@ export async function reportCheckRun(runId: string) {
   ]
     .filter(Boolean)
     .join("\n\n");
+  const sourceFileByPath = new Map(
+    urls.map((url) => [url.path, url.sourceFile]),
+  );
   const annotations = findings.flatMap((finding) => {
-    const file = urls.find((url) => url.path === finding.path)?.sourceFile;
+    const file = sourceFileByPath.get(finding.path);
     return file
       ? [
           {

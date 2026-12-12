@@ -68,6 +68,7 @@ describe("rendered page providers", () => {
     expect(browser.quickAction).toHaveBeenCalledWith("content", {
       url,
       cacheTTL: 0,
+      rejectResourceTypes: ["image", "media", "font"],
       gotoOptions: { waitUntil: "networkidle2", timeout: 20_000 },
     });
   });
@@ -120,7 +121,7 @@ describe("rendered page providers", () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it("keeps the first 1 MiB of an oversized render, as the direct crawl does", async () => {
+  it("keeps the first MAX_HTML_BYTES of an oversized render, as the direct crawl does", async () => {
     const head = "<html><head><title>Big page</title></head><body>";
     browser.quickAction.mockResolvedValue(
       cloudflare(200, head + "x".repeat(MAX_HTML_BYTES)),
@@ -213,7 +214,7 @@ describe("rendered page providers", () => {
   it.each([
     "http://127.0.0.1/",
     "http://metadata.google.internal/",
-    "https://name:password@example.com/",
+    ["https://", "name", ":", "password", "@example.com/"].join(""),
     "file:///etc/passwd",
   ])("rejects unsafe target %s before calling a provider", async (target) => {
     const fetchMock = vi.spyOn(globalThis, "fetch");

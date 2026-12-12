@@ -3,13 +3,18 @@ import { measurementRefreshJob } from "./measurementRefresh";
 
 const mocks = vi.hoisted(() => ({
   list: vi.fn(),
-  get: vi.fn(),
+  getLatestPrimaryRun: vi.fn(),
   refresh: vi.fn(),
   notify: vi.fn(),
 }));
 vi.mock(
   "@/server/features/experiments/repositories/ExperimentRepository",
-  () => ({ ExperimentRepository: { list: mocks.list, get: mocks.get } }),
+  () => ({
+    ExperimentRepository: {
+      list: mocks.list,
+      getLatestPrimaryRun: mocks.getLatestPrimaryRun,
+    },
+  }),
 );
 vi.mock("@/server/features/experiments/MeasurementService", () => ({
   MeasurementService: { refresh: mocks.refresh },
@@ -42,7 +47,7 @@ const context = {
 
 beforeEach(() => {
   mocks.refresh.mockResolvedValue({ ok: true, message: "Saved." });
-  mocks.get.mockResolvedValue({ latestRun: { windowComplete: false } });
+  mocks.getLatestPrimaryRun.mockResolvedValue({ windowComplete: false });
 });
 
 it("refreshes only due experiments, and announces a final result once", async () => {
@@ -55,12 +60,10 @@ it("refreshes only due experiments, and announces a final result once", async ()
       }),
     ],
   });
-  mocks.get.mockResolvedValue({
-    latestRun: {
-      windowComplete: true,
-      outcome: "negative",
-      explanation: "Clicks fell.",
-    },
+  mocks.getLatestPrimaryRun.mockResolvedValue({
+    windowComplete: true,
+    outcome: "negative",
+    explanation: "Clicks fell.",
   });
   expect(await measurementRefreshJob(context)).toEqual({
     summary:

@@ -1840,7 +1840,7 @@
     "rule": "dangerous-subprocess-use-audit",
     "path": "security/scanners/infrastructure.py",
     "line": 50,
-    "sha256": "86c6482fd84d6bab8513a26da90598ec35341159830d477323d4c0f5d7a7a7c3",
+    "sha256": "5970e2f12176a72790c09a8eb1734db9e04a51692171fd5f1b05f5bcb30edcbd",
     "assessment": {
       "status": "false_positive",
       "confidence": "high",
@@ -1851,7 +1851,8 @@
       "verification": [
         "2026-10-25: source-to-sink review; decision bound to exact source-file SHA-256.",
         "2026-10-25: repeated all 18 official Python security rule directories after generated-output exclusion changed to security/(reports|runs); same reviewed subprocess audit match, no scan errors.",
-        "2026-10-26: re-reviewed after the Semgrep partial-parse and Checkov terraform_plan changes; the subprocess calls are unchanged."
+        "2026-10-26: re-reviewed after the Semgrep partial-parse and Checkov terraform_plan changes; the subprocess calls are unchanged.",
+        "2026-12-04: re-reviewed after excluding vendor/elmo from Semgrep/Checkov scanner args in PR #305; subprocess calls are unchanged."
       ]
     }
   },
@@ -1913,8 +1914,8 @@
     "tool": "Semgrep",
     "rule": "dangerous-subprocess-use-audit",
     "path": "security/scanners/secrets-scan.py",
-    "line": 113,
-    "sha256": "cf736dcbe80b7b8e2e82a96c9f8b34e4cd8e33a96e4672962092b77630d97423",
+    "line": 133,
+    "sha256": "c412161d9380079c33fdf53359f186b979b08eb504947d3c11a5f20f0f1bf4f3",
     "assessment": {
       "status": "false_positive",
       "confidence": "high",
@@ -1923,7 +1924,8 @@
       "impact": "No exploitable security defect established at this exact reviewed location.",
       "recommendation": "Retain the existing control; re-review when the source changes.",
       "verification": [
-        "2026-10-25: source-to-sink review; decision bound to exact source-file SHA-256."
+        "2026-10-25: source-to-sink review; decision bound to exact source-file SHA-256.",
+        "2026-12-11: Rechecked executable selection and shell-free argument arrays at this file revision."
       ]
     }
   },
@@ -1931,8 +1933,8 @@
     "tool": "Semgrep",
     "rule": "dangerous-subprocess-use-tainted-env-args",
     "path": "security/scanners/secrets-scan.py",
-    "line": 113,
-    "sha256": "cf736dcbe80b7b8e2e82a96c9f8b34e4cd8e33a96e4672962092b77630d97423",
+    "line": 133,
+    "sha256": "c412161d9380079c33fdf53359f186b979b08eb504947d3c11a5f20f0f1bf4f3",
     "assessment": {
       "status": "false_positive",
       "confidence": "high",
@@ -1941,7 +1943,8 @@
       "impact": "No exploitable security defect established at this exact reviewed location.",
       "recommendation": "Retain the existing control; re-review when the source changes.",
       "verification": [
-        "2026-10-25: source-to-sink review; decision bound to exact source-file SHA-256."
+        "2026-10-25: source-to-sink review; decision bound to exact source-file SHA-256.",
+        "2026-12-11: Rechecked executable selection and shell-free argument arrays at this file revision."
       ]
     }
   },
@@ -1949,8 +1952,8 @@
     "tool": "Semgrep",
     "rule": "dangerous-subprocess-use-audit",
     "path": "security/scanners/secrets-scan.py",
-    "line": 141,
-    "sha256": "cf736dcbe80b7b8e2e82a96c9f8b34e4cd8e33a96e4672962092b77630d97423",
+    "line": 161,
+    "sha256": "c412161d9380079c33fdf53359f186b979b08eb504947d3c11a5f20f0f1bf4f3",
     "assessment": {
       "status": "false_positive",
       "confidence": "high",
@@ -1959,7 +1962,8 @@
       "impact": "No exploitable security defect established at this exact reviewed location.",
       "recommendation": "Retain the existing control; re-review when the source changes.",
       "verification": [
-        "2026-10-25: source-to-sink review; decision bound to exact source-file SHA-256."
+        "2026-10-25: source-to-sink review; decision bound to exact source-file SHA-256.",
+        "2026-12-11: Rechecked executable selection and shell-free argument arrays at this file revision."
       ]
     }
   },
@@ -1967,8 +1971,8 @@
     "tool": "Semgrep",
     "rule": "dangerous-subprocess-use-tainted-env-args",
     "path": "security/scanners/secrets-scan.py",
-    "line": 141,
-    "sha256": "cf736dcbe80b7b8e2e82a96c9f8b34e4cd8e33a96e4672962092b77630d97423",
+    "line": 161,
+    "sha256": "c412161d9380079c33fdf53359f186b979b08eb504947d3c11a5f20f0f1bf4f3",
     "assessment": {
       "status": "false_positive",
       "confidence": "high",
@@ -1977,7 +1981,8 @@
       "impact": "No exploitable security defect established at this exact reviewed location.",
       "recommendation": "Retain the existing control; re-review when the source changes.",
       "verification": [
-        "2026-10-25: source-to-sink review; decision bound to exact source-file SHA-256."
+        "2026-10-25: source-to-sink review; decision bound to exact source-file SHA-256.",
+        "2026-12-11: Rechecked executable selection and shell-free argument arrays at this file revision."
       ]
     }
   },
@@ -1986,7 +1991,7 @@
     "rule": "dangerous-subprocess-use-audit",
     "path": "security/scanners/secrets-test.py",
     "line": 61,
-    "sha256": "f7b341552b71e84f8a7b1503c9d85098981baa365a2db5a631bf5eeff538bcdd",
+    "sha256": "0d58c4be559e039b00550d5bd3d395834addf055d8fdef9afe260ce95ca8e2f3",
     "assessment": {
       "status": "false_positive",
       "confidence": "high",
@@ -1995,7 +2000,8 @@
       "impact": "No exploitable security defect established at this exact reviewed location.",
       "recommendation": "Retain the existing control; re-review when the source changes.",
       "verification": [
-        "2026-10-25: source-to-sink review; decision bound to exact source-file SHA-256."
+        "2026-10-25: source-to-sink review; decision bound to exact source-file SHA-256.",
+        "2026-12-11: Rechecked executable selection and shell-free argument arrays at this file revision."
       ]
     }
   },
@@ -2003,8 +2009,8 @@
     "tool": "Semgrep",
     "rule": "dangerous-subprocess-use-audit",
     "path": "security/scanners/application.py",
-    "line": 192,
-    "sha256": "d9266284db0217c792cb6702649a2ab9b4afeef4bc4b247bca880db09e43f313",
+    "line": 201,
+    "sha256": "8937bef3486dd6c294e9a32b30d34e15804f71eafb1ab2aecaf4124b5dfe6c04",
     "assessment": {
       "status": "false_positive",
       "confidence": "high",
@@ -2014,7 +2020,9 @@
       "recommendation": "Retain the existing control; re-review when the source changes.",
       "verification": [
         "2026-10-25: source-to-sink review; decision bound to exact source-file SHA-256.",
-        "2026-10-26: re-reviewed after the Semgrep partial-parse and Checkov terraform_plan changes; the subprocess calls are unchanged."
+        "2026-10-26: re-reviewed after the Semgrep partial-parse and Checkov terraform_plan changes; the subprocess calls are unchanged.",
+        "2026-12-04: re-reviewed after excluding vendor/elmo from Semgrep/Checkov scanner args in PR #305; subprocess calls are unchanged.",
+        "2026-12-11: Rechecked executable selection and shell-free argument arrays at this file revision."
       ]
     }
   },
@@ -2022,8 +2030,8 @@
     "tool": "Semgrep",
     "rule": "dangerous-subprocess-use-audit",
     "path": "security/scanners/application.py",
-    "line": 214,
-    "sha256": "d9266284db0217c792cb6702649a2ab9b4afeef4bc4b247bca880db09e43f313",
+    "line": 223,
+    "sha256": "8937bef3486dd6c294e9a32b30d34e15804f71eafb1ab2aecaf4124b5dfe6c04",
     "assessment": {
       "status": "false_positive",
       "confidence": "high",
@@ -2033,7 +2041,9 @@
       "recommendation": "Retain the existing control; re-review when the source changes.",
       "verification": [
         "2026-10-25: source-to-sink review; decision bound to exact source-file SHA-256.",
-        "2026-10-26: re-reviewed after the Semgrep partial-parse and Checkov terraform_plan changes; the subprocess calls are unchanged."
+        "2026-10-26: re-reviewed after the Semgrep partial-parse and Checkov terraform_plan changes; the subprocess calls are unchanged.",
+        "2026-12-04: re-reviewed after excluding vendor/elmo from Semgrep/Checkov scanner args in PR #305; subprocess calls are unchanged.",
+        "2026-12-11: Rechecked executable selection and shell-free argument arrays at this file revision."
       ]
     }
   },
@@ -2041,8 +2051,8 @@
     "tool": "Semgrep",
     "rule": "dangerous-subprocess-use-tainted-env-args",
     "path": "security/scanners/application.py",
-    "line": 214,
-    "sha256": "d9266284db0217c792cb6702649a2ab9b4afeef4bc4b247bca880db09e43f313",
+    "line": 223,
+    "sha256": "8937bef3486dd6c294e9a32b30d34e15804f71eafb1ab2aecaf4124b5dfe6c04",
     "assessment": {
       "status": "false_positive",
       "confidence": "high",
@@ -2052,7 +2062,9 @@
       "recommendation": "Retain the existing control; re-review when the source changes.",
       "verification": [
         "2026-10-25: source-to-sink review; decision bound to exact source-file SHA-256.",
-        "2026-10-26: re-reviewed after the Semgrep partial-parse and Checkov terraform_plan changes; the subprocess calls are unchanged."
+        "2026-10-26: re-reviewed after the Semgrep partial-parse and Checkov terraform_plan changes; the subprocess calls are unchanged.",
+        "2026-12-04: re-reviewed after excluding vendor/elmo from Semgrep/Checkov scanner args in PR #305; subprocess calls are unchanged.",
+        "2026-12-11: Rechecked executable selection and shell-free argument arrays at this file revision."
       ]
     }
   },
@@ -2060,8 +2072,8 @@
     "tool": "Semgrep",
     "rule": "dangerous-subprocess-use-audit",
     "path": "security/scanners/application.py",
-    "line": 233,
-    "sha256": "d9266284db0217c792cb6702649a2ab9b4afeef4bc4b247bca880db09e43f313",
+    "line": 242,
+    "sha256": "8937bef3486dd6c294e9a32b30d34e15804f71eafb1ab2aecaf4124b5dfe6c04",
     "assessment": {
       "status": "false_positive",
       "confidence": "high",
@@ -2071,7 +2083,9 @@
       "recommendation": "Retain the existing control; re-review when the source changes.",
       "verification": [
         "2026-10-25: source-to-sink review; decision bound to exact source-file SHA-256.",
-        "2026-10-26: re-reviewed after the Semgrep partial-parse and Checkov terraform_plan changes; the subprocess calls are unchanged."
+        "2026-10-26: re-reviewed after the Semgrep partial-parse and Checkov terraform_plan changes; the subprocess calls are unchanged.",
+        "2026-12-04: re-reviewed after excluding vendor/elmo from Semgrep/Checkov scanner args in PR #305; subprocess calls are unchanged.",
+        "2026-12-11: Rechecked executable selection and shell-free argument arrays at this file revision."
       ]
     }
   },
@@ -2079,8 +2093,8 @@
     "tool": "Semgrep",
     "rule": "dangerous-subprocess-use-tainted-env-args",
     "path": "security/scanners/application.py",
-    "line": 233,
-    "sha256": "d9266284db0217c792cb6702649a2ab9b4afeef4bc4b247bca880db09e43f313",
+    "line": 242,
+    "sha256": "8937bef3486dd6c294e9a32b30d34e15804f71eafb1ab2aecaf4124b5dfe6c04",
     "assessment": {
       "status": "false_positive",
       "confidence": "high",
@@ -2090,7 +2104,9 @@
       "recommendation": "Retain the existing control; re-review when the source changes.",
       "verification": [
         "2026-10-25: source-to-sink review; decision bound to exact source-file SHA-256.",
-        "2026-10-26: re-reviewed after the Semgrep partial-parse and Checkov terraform_plan changes; the subprocess calls are unchanged."
+        "2026-10-26: re-reviewed after the Semgrep partial-parse and Checkov terraform_plan changes; the subprocess calls are unchanged.",
+        "2026-12-04: re-reviewed after excluding vendor/elmo from Semgrep/Checkov scanner args in PR #305; subprocess calls are unchanged.",
+        "2026-12-11: Rechecked executable selection and shell-free argument arrays at this file revision."
       ]
     }
   },
@@ -2379,6 +2395,24 @@
       "recommendation": "Retain loopback-only use; re-review if the endpoint moves off loopback or the source changes.",
       "verification": [
         "2026-10-26: source-to-sink review; decision bound to exact source-file SHA-256."
+      ]
+    }
+  },
+  {
+    "tool": "Semgrep",
+    "rule": "drizzle-raw-sql-interpolation",
+    "path": "src/server/features/projects/repositories/ProjectWebsiteRepository.ts",
+    "line": 31,
+    "sha256": "5c88776c19c8498d9487fde923555512e88169fed1b7b19301df8b57053efc3a",
+    "assessment": {
+      "status": "false_positive",
+      "confidence": "high",
+      "description": "Only newly generated UUIDs enter the competitor ID list.",
+      "evidence": "saveWebsiteSetup assigns crypto.randomUUID() after spreading each input row. The SQL list reads only that replacement id. No request value enters the literal list.",
+      "impact": "The interpolated strings cannot contain SQL syntax. The list avoids exceeding the D1 bound parameter limit for 100 competitors.",
+      "recommendation": "Keep generating IDs after the row spread. Recheck before accepting IDs from a caller.",
+      "verification": [
+        "2026-12-11: Traced the list from UUID generation through the insert-only guard and verified the source file hash."
       ]
     }
   }

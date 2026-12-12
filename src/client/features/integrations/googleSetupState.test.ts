@@ -19,6 +19,7 @@ vi.mock("@/serverFunctions/ga4", () => ({
   disconnectGa4: vi.fn(),
 }));
 vi.mock("@/serverFunctions/projects", () => ({ getProjects: vi.fn() }));
+vi.mock("@/serverFunctions/everyApp", () => ({ getEveryAppAccount: vi.fn() }));
 vi.mock("@/serverFunctions/googleAccounts", () => ({
   getGoogleAccountRemovalImpact: vi.fn(),
   removeGoogleAccount: vi.fn(),
@@ -42,9 +43,11 @@ function renderSetup(
   {
     connectionError,
     accounts,
+    gatewayUrl,
   }: {
     connectionError?: "initial" | "refetch";
     accounts?: GooglePickerAccount[];
+    gatewayUrl?: string;
   } = {},
 ) {
   const client = new QueryClient({
@@ -65,6 +68,7 @@ function renderSetup(
       { accounts },
     );
   }
+  if (gatewayUrl) client.setQueryData(["every-app-account"], { gatewayUrl });
   if (connectionError) {
     client
       .getQueryCache()
@@ -121,6 +125,20 @@ describe("onboarding connection actions", () => {
   it("keeps cached property setup and a single footer after a failed refetch", () => {
     const html = renderSetup("onboarding", true, false, true, {
       connectionError: "refetch",
+      accounts: [
+        {
+          accountId: "account-a",
+          email: "owner@example.com",
+          requiresReconnect: false,
+          properties: [
+            {
+              id: "https://example.com/",
+              name: "https://example.com/",
+              selectable: true,
+            },
+          ],
+        },
+      ],
     });
     expect(html).toContain("Choose property");
     expect(html).not.toContain("check your Google connection.");
@@ -138,14 +156,15 @@ describe("onboarding connection actions", () => {
     expect(html).not.toContain("Save and continue");
   });
 
-  it("offers retry and disables saving when the initial connection check fails", () => {
+  it("offers retry and no save when the initial connection check fails", () => {
     const html = renderSetup("onboarding", false, false, true, {
       connectionError: "initial",
     });
     expect(html).toContain("Couldn&#x27;t check your Google connection.");
     expect(html).toContain("Try again");
     expect(html).not.toContain("Choose property");
-    expect(html).toMatch(/disabled=""[^>]*>Save and continue/);
+    expect(html).not.toContain("Save and continue");
+    expect(html).toContain("Skip for now");
   });
 });
 
@@ -172,6 +191,16 @@ describe("Search Console website setup guidance", () => {
       if (surface === "onboarding") expect(html).toContain("Skip for now");
     },
   );
+
+  it("sends an Every App member to the gateway to use a different account", () => {
+    const html = renderSetup("gsc", true, false, true, {
+      accounts: [emptyAccount],
+      gatewayUrl: "https://apps.example.com",
+    });
+    expect(html).toContain(
+      'href="https://apps.example.com/connections/accounts"',
+    );
+  });
 
   it.each([
     { requiresReconnect: true },

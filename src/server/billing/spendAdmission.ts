@@ -6,7 +6,12 @@ import { growthNotifications, spendLedger, spendLimits } from "@/db/schema";
 import { GrowthJobRepository } from "@/server/features/growth/repositories/GrowthJobRepository";
 import { selectedValues } from "@/server/features/publishing/repositories/publishingSql";
 import { AppError } from "@/server/lib/errors";
-import { attachHolds, closeSpend } from "./spendLedger";
+import { isHostedServerAuthMode } from "@/server/lib/runtime-env";
+import {
+  assertPositiveIntCredits,
+  attachHolds,
+  closeSpend,
+} from "./spendLedger";
 import { committedIn, limitUse, periodOf, type LimitUse } from "./spendQueries";
 import {
   reserveUsageCredits,
@@ -17,7 +22,7 @@ import {
 // project's monthly limits before any provider call. No limit row means
 // that only the Autumn balance applies.
 
-type Provider = "dataforseo" | "openrouter" | "rendering";
+type Provider = typeof spendLedger.$inferSelect.provider;
 const WARN_SHARE = 0.8;
 
 /** True when no limit row for the scope would be exceeded. */
@@ -86,8 +91,9 @@ let warnedNoLimiter = false;
 
 /**
  * RFC-0009 5.8: 30 paid actions a minute per organization, user and feature,
- * so automated runs (`userId: "system"`) get one bucket per tenant. Installs
- * without the binding skip the check and warn once.
+ * so automated runs (`userId: "system"`) get one bucket per tenant. Hosted
+ * deployments fail closed if the binding is absent; non-hosted installs warn
+ * once and skip.
  */
 async function assertPaidActionRate(
   customer: BillingCustomerContext,
@@ -97,6 +103,16 @@ async function assertPaidActionRate(
   const limiter = (env as { PAID_ACTION_RATE_LIMIT?: RateLimit })
     .PAID_ACTION_RATE_LIMIT;
   if (!limiter) {
+    if (await isHostedServerAuthMode()) {
+      console.error("[spend] PAID_ACTION_RATE_LIMIT missing in hosted mode", {
+        organizationId: customer.organizationId,
+        feature,
+      });
+      throw new AppError(
+        "UPSTREAM_UNAVAILABLE",
+        "Paid action rate limiter is not configured.",
+      );
+    }
     if (!warnedNoLimiter) console.warn("[spend] no paid action rate limit");
     warnedNoLimiter = true;
     return;
@@ -121,13 +137,37 @@ export async function admitSpend(input: {
   feature?: string;
   provider: Provider;
   estimatedCredits: number;
+  idempotencyKey?: string;
   now?: Date;
-}) {
-  const { customer, estimatedCredits } = input;
+}): Promise<string> {
+  const { customer } = input;
+  const estimatedCredits = assertPositiveIntCredits(
+    input.estimatedCredits,
+    "estimatedCredits",
+  );
   await assertPaidActionRate(customer, input.feature ?? input.provider);
+  const scopedIdempotencyKey = input.idempotencyKey
+    ? `${customer.organizationId}:${input.idempotencyKey}`
+    : undefined;
+  if (scopedIdempotencyKey) {
+    const [existing] = await db
+      .select({ id: spendLedger.id, status: spendLedger.status })
+      .from(spendLedger)
+      .where(
+        and(
+          eq(spendLedger.organizationId, customer.organizationId),
+          eq(spendLedger.idempotencyKey, scopedIdempotencyKey),
+        ),
+      )
+      .limit(1);
+    if (existing && existing.status !== "refused") {
+      return existing.id;
+    }
+  }
   const now = input.now ?? new Date();
   const periodMonth = periodOf(now);
   const id = crypto.randomUUID();
+  const idempotencyKey = scopedIdempotencyKey ?? id;
   const values = {
     id,
     organizationId: customer.organizationId,
@@ -141,23 +181,57 @@ export async function admitSpend(input: {
     costUsd: null,
     holdLockId: null,
     status: "admitted",
-    idempotencyKey: id,
+    idempotencyKey,
     attempts: 0,
     lastError: null,
     createdAt: now.toISOString(),
     settledAt: null,
   } as const;
+  // Fast path: when the organization has no configured spend limits, skip the
+  // row-lock update, conditional SUM subqueries, re-select, and threshold warn.
+  const activeLimits = await db
+    .select({ projectId: spendLimits.projectId })
+    .from(spendLimits)
+    .where(eq(spendLimits.organizationId, customer.organizationId));
+  const hasRelevantLimit = activeLimits.some(
+    (row) => row.projectId === null || row.projectId === customer.projectId,
+  );
+  if (!hasRelevantLimit) {
+    const [inserted] = await db
+      .insert(spendLedger)
+      .values(values)
+      .onConflictDoNothing({ target: spendLedger.idempotencyKey })
+      .returning({ id: spendLedger.id });
+    if (inserted) return inserted.id;
+    const [existing] = await db
+      .select({ id: spendLedger.id })
+      .from(spendLedger)
+      .where(
+        and(
+          eq(spendLedger.organizationId, customer.organizationId),
+          eq(spendLedger.idempotencyKey, idempotencyKey),
+        ),
+      )
+      .limit(1);
+    if (!existing) {
+      throw new AppError("CONFLICT", "Spend idempotency key conflict.");
+    }
+    return existing.id;
+  }
   const condition = and(
-    withinLimit(
-      and(
-        eq(spendLimits.organizationId, customer.organizationId),
-        isNull(spendLimits.projectId),
-      ) ?? sql`false`,
-      eq(spendLedger.organizationId, customer.organizationId),
-      periodMonth,
-      estimatedCredits,
-    ),
-    customer.projectId
+    activeLimits.some((row) => row.projectId === null)
+      ? withinLimit(
+          and(
+            eq(spendLimits.organizationId, customer.organizationId),
+            isNull(spendLimits.projectId),
+          ) ?? sql`false`,
+          eq(spendLedger.organizationId, customer.organizationId),
+          periodMonth,
+          estimatedCredits,
+        )
+      : undefined,
+    customer.projectId &&
+      activeLimits.some((row) => row.projectId === customer.projectId)
       ? withinLimit(
           and(
             eq(spendLimits.organizationId, customer.organizationId),
@@ -178,7 +252,8 @@ export async function admitSpend(input: {
       .where(eq(spendLimits.organizationId, customer.organizationId)),
     tx
       .insert(spendLedger)
-      .select(selectedValues(spendLedger, values, condition ?? sql`true`)),
+      .select(selectedValues(spendLedger, values, condition ?? sql`true`))
+      .onConflictDoNothing({ target: spendLedger.idempotencyKey }),
   ]);
   const [admitted] = await db
     .select({ id: spendLedger.id })
@@ -192,9 +267,27 @@ export async function admitSpend(input: {
     );
     return id;
   }
-  await db
-    .insert(spendLedger)
-    .values({ ...values, status: "refused", settledAt: now.toISOString() });
+  if (scopedIdempotencyKey) {
+    const [concurrentExisting] = await db
+      .select({ id: spendLedger.id, status: spendLedger.status })
+      .from(spendLedger)
+      .where(
+        and(
+          eq(spendLedger.organizationId, customer.organizationId),
+          eq(spendLedger.idempotencyKey, scopedIdempotencyKey),
+        ),
+      )
+      .limit(1);
+    if (concurrentExisting && concurrentExisting.status !== "refused") {
+      return concurrentExisting.id;
+    }
+  }
+  await db.insert(spendLedger).values({
+    ...values,
+    idempotencyKey: `${idempotencyKey}:refused:${id}`,
+    status: "refused",
+    settledAt: now.toISOString(),
+  });
   throw new AppError(
     "SPEND_LIMIT_REACHED",
     refusalMessage(
@@ -215,7 +308,8 @@ export async function admitSpend(input: {
 export async function assertSpendRoom(
   scope: { organizationId: string; projectId?: string },
   estimatedCredits = 1,
-) {
+): Promise<void> {
+  assertPositiveIntCredits(estimatedCredits, "estimatedCredits");
   const uses = await limitUse(
     scope.organizationId,
     scope.projectId ?? null,

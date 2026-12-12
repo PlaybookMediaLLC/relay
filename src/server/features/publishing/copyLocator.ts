@@ -1,4 +1,4 @@
-import { sortBy } from "remeda";
+import { chunk, sortBy } from "remeda";
 import { AppError } from "@/server/lib/errors";
 import { normalizeText } from "./pageTexts";
 import { parseSource, walk, type Program } from "./metadataSyntax";
@@ -367,19 +367,24 @@ export async function pagesSharing(input: {
     .filter((path) => PAGE_FILE.test(path) && path !== input.pageFile)
     .slice(0, MAX_SHARING_PAGES);
   const sharing: string[] = [];
-  for (const path of pages) {
-    const file = await readFirst(input.reader, [path], input.sha);
-    if (!file) continue;
-    const uses = localImports(file.source, path).some(
-      ({ specifier, names }) =>
-        importCandidates(path, specifier, input.rootDirectory).includes(
-          input.modulePath,
-        ) &&
-        (names === "all" ||
-          input.exportName === null ||
-          names.includes(input.exportName)),
+  for (const batch of chunk(pages, 5)) {
+    const checked = await Promise.all(
+      batch.map(async (path) => {
+        const file = await readFirst(input.reader, [path], input.sha);
+        if (!file) return null;
+        const uses = localImports(file.source, path).some(
+          ({ specifier, names }) =>
+            importCandidates(path, specifier, input.rootDirectory).includes(
+              input.modulePath,
+            ) &&
+            (names === "all" ||
+              input.exportName === null ||
+              names.includes(input.exportName)),
+        );
+        return uses ? path : null;
+      }),
     );
-    if (uses) sharing.push(path);
+    for (const match of checked) if (match) sharing.push(match);
   }
   return {
     pages: sharing,

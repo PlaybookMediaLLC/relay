@@ -9,8 +9,12 @@ import { GrowthJobRepository } from "./repositories/GrowthJobRepository";
 // one at a time, retries a failed window on later ticks, reconciles failed
 // credit settlements, and deletes old history once a day.
 const MAX_ATTEMPTS = 3;
-// A cron run may last 15 minutes; stop starting jobs well before that.
+// A cron run may last 15 minutes; stop starting jobs well before that and cap
+// heavy network-bound jobs per tick so one tenant cannot starve other crons.
 const TICK_BUDGET_MS = 10 * 60_000;
+const MAX_JOBS_PER_TICK = 25;
+const MAX_HEAVY_JOBS_PER_TICK = 5;
+const HEAVY_KINDS = new Set(["revenue_sync", "docs_index", "cwv_refresh"]);
 
 /** Called on every five-minute tick; acts on the :00, :15, :30, :45 ticks. */
 export async function runGrowthCron(scheduledTime: number) {
@@ -32,8 +36,12 @@ export async function runGrowthCron(scheduledTime: number) {
     );
   const started = Date.now();
   let ran = 0;
+  let heavyRan = 0;
   for (const item of (await GrowthJobService.due(now)).items) {
-    if (Date.now() - started > TICK_BUDGET_MS) break;
+    if (Date.now() - started > TICK_BUDGET_MS || ran >= MAX_JOBS_PER_TICK)
+      break;
+    const isHeavy = HEAVY_KINDS.has(item.kind);
+    if (isHeavy && heavyRan >= MAX_HEAVY_JOBS_PER_TICK) continue;
     const attempt =
       (await GrowthJobRepository.attempts(
         item.projectId,
@@ -49,6 +57,7 @@ export async function runGrowthCron(scheduledTime: number) {
       console.error("[cron] growth job failed", item.kind, error),
     );
     ran++;
+    if (isHeavy) heavyRan++;
   }
   return { ran };
 }

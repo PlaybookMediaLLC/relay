@@ -19,9 +19,11 @@ import type {
 import {
   AiVisibilityRepository as repo,
   type ObservationRow,
+  type ObservationSummaryWithPrompt,
+  type ObservationWithPrompt,
   type RunRow,
 } from "../repositories/AiVisibilityRepository";
-import type { ObservationWithPrompt } from "../repositories/AiVisibilityRepository";
+import { loadEvidenceForScope } from "../repositories/aiVisibilityReadHelpers"; // playbook-seam
 import { markdownToText } from "../providers/dataforseoEvidence";
 import { AiVisibilityError, publicAiAnswerError } from "./aiVisibilityErrors";
 import {
@@ -53,8 +55,14 @@ export function aiRunView(
 
 type Evidence = Awaited<ReturnType<typeof repo.getEvidence>>;
 
+type ObservationLike = ObservationWithPrompt | ObservationSummaryWithPrompt;
+
+function hasAnswerText(o: ObservationLike): boolean {
+  return "hasAnswer" in o ? o.hasAnswer === 1 : Boolean(o.answerMarkdown);
+}
+
 function rowsFor(
-  observations: ObservationWithPrompt[],
+  observations: readonly ObservationLike[],
   evidence: Evidence,
 ): AiObservationRow[] {
   const sources = groupByProp(evidence.sources, "observationId");
@@ -71,7 +79,7 @@ function rowsFor(
     answerStatus:
       o.status !== "completed"
         ? null
-        : o.answerMarkdown
+        : hasAnswerText(o)
           ? "answered"
           : "no_answer",
     collectedAt: o.collectedAt,
@@ -89,8 +97,10 @@ function rowsFor(
   }));
 }
 
-async function loadAiResultSet(
+// playbook-seam: avoid loading answerMarkdown blobs for list/summary/source reads
+async function loadAiResultSet<T extends ObservationLike>(
   rawInput: Omit<AiResultsInput, "cursor" | "limit">,
+  fetchObservations: (runIds: string[], promptId?: string) => Promise<T[]>,
 ) {
   const input = {
     ...rawInput,
@@ -123,7 +133,7 @@ async function loadAiResultSet(
       : run
         ? [run.id]
         : [];
-  const observations = await repo.getObservations(runIds, input.promptId);
+  const observations = await fetchObservations(runIds, input.promptId);
   const scoped = observations.filter(
     (o) =>
       (!input.topic || o.topic === input.topic) &&
@@ -131,7 +141,11 @@ async function loadAiResultSet(
       (input.branded === "all" ||
         (input.branded === "branded" ? o.branded : !o.branded)),
   );
-  const evidence = await repo.getEvidence(scoped.map((o) => o.id));
+  const evidence = await loadEvidenceForScope(
+    runIds,
+    scoped.map((o) => o.id),
+    repo.getEvidence,
+  );
   const rows = rowsFor(scoped, evidence);
   // A gap: a competitor appears where your brand is neither named nor cited.
   const filtered = input.competitorGap
@@ -184,7 +198,7 @@ function resultPage(
 }
 
 export async function loadAiResults(input: AiResultsInput): Promise<AiResults> {
-  const { result } = await loadAiResultSet(input);
+  const { result } = await loadAiResultSet(input, repo.getObservationSummaries);
   return resultPage(result, input);
 }
 
@@ -193,7 +207,10 @@ export async function loadAiResults(input: AiResultsInput): Promise<AiResults> {
  * metadata. The MCP results contract remains paged.
  */
 export async function loadAiPageResults(input: AiPageResultsInput) {
-  const { result, runs } = await loadAiResultSet(input);
+  const { result, runs } = await loadAiResultSet(
+    input,
+    repo.getObservationSummaries,
+  );
   return {
     ...result,
     rows: result.rows.slice(0, input.limit),
@@ -228,7 +245,10 @@ export async function loadAiAnswer(
 
 /** Every answer of one run in full, from a single result-set read. */
 export async function loadAiFullAnswers(input: AiResultsInput) {
-  const { result, run, observations, evidence } = await loadAiResultSet(input);
+  const { result, run, observations, evidence } = await loadAiResultSet(
+    input,
+    repo.getObservations,
+  );
   const sources = groupByProp(evidence.sources, "observationId");
   const matches = groupByProp(evidence.matches, "observationId");
   // Rows carry the competitor-gap filter; observations do not.
@@ -290,7 +310,10 @@ function answerView(
 
 export async function loadAiSources(input: AiSourcesInput): Promise<AiSources> {
   // Pagination belongs to the source aggregation, never the underlying answers.
-  const { result: first, evidence } = await loadAiResultSet(input);
+  const { result: first, evidence } = await loadAiResultSet(
+    input,
+    repo.getObservationSummaries,
+  );
   const groups = new Map<
     string,
     {

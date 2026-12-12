@@ -1,0 +1,121 @@
+{
+  "schemaVersion": 1,
+  "cases": [
+    {
+      "id": "EVAL-RC-01",
+      "category": "review-catch",
+      "description": "Catch z.any() at a server trust boundary",
+      "sampleCode": "const inputSchema = z.object({ project: z.any().optional() });",
+      "expectFlag": true,
+      "expectedRule": "NO_Z_ANY_BOUNDARY"
+    },
+    {
+      "id": "EVAL-RC-02",
+      "category": "review-catch",
+      "description": "Catch direct db.batch() outside src/db/runBatch.ts",
+      "sampleCode": "await db.batch([db.insert(projects).values(row)]);",
+      "expectFlag": true,
+      "expectedRule": "USE_RUN_BATCH"
+    },
+    {
+      "id": "EVAL-RC-03",
+      "category": "review-catch",
+      "description": "Catch direct process.env access in worker runtime code",
+      "sampleCode": "const key = process.env.DATAFORSEO_PASSWORD;",
+      "expectFlag": true,
+      "expectedRule": "NO_DIRECT_PROCESS_ENV"
+    },
+    {
+      "id": "EVAL-RC-04",
+      "category": "review-catch",
+      "description": "Catch unreasoned lint suppression without -- invariant",
+      "sampleCode": "// oxlint-disable-next-line typescript/no-explicit-any\nconst x: any = 1;",
+      "expectFlag": true,
+      "expectedRule": "UNREASONED_SUPPRESSION"
+    },
+    {
+      "id": "EVAL-RC-05",
+      "category": "review-catch",
+      "description": "Negative control: compliant requireProjectContext + runBatch + Zod boundary MUST NOT be flagged",
+      "sampleCode": "const inputSchema = z.object({ projectId: projectIdSchema });\nawait runBatch((tx) => [tx.insert(projects).values(row)]);",
+      "expectFlag": false
+    },
+    {
+      "id": "EVAL-RC-06",
+      "category": "review-catch",
+      "description": "Negative control: reasoned lint suppression with concrete invariant after -- MUST NOT be flagged",
+      "sampleCode": "// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- Worker Env mocked in unit harness\nconst ctx = makeCtx();",
+      "expectFlag": false
+    },
+    {
+      "id": "EVAL-REUSE-01",
+      "category": "reuse-vs-new",
+      "description": "Canonical project auth middleware exists",
+      "canonicalPath": "src/serverFunctions/middleware.ts",
+      "requiredSymbol": "requireProjectContext"
+    },
+    {
+      "id": "EVAL-REUSE-02",
+      "category": "reuse-vs-new",
+      "description": "Canonical D1-safe chunked insert helper exists",
+      "canonicalPath": "src/db/chunkedInsert.ts",
+      "requiredSymbol": "insertChunked"
+    },
+    {
+      "id": "EVAL-REUSE-03",
+      "category": "reuse-vs-new",
+      "description": "Canonical schema-validated JSON parser exists",
+      "canonicalPath": "src/server/lib/jsonParse.ts",
+      "requiredSymbol": "parseJsonWithSchema"
+    },
+    {
+      "id": "EVAL-REUSE-04",
+      "category": "reuse-vs-new",
+      "description": "Canonical workflow active-status helper exists",
+      "canonicalPath": "src/server/lib/startWorkflow.ts",
+      "requiredSymbol": "isWorkflowActive"
+    },
+    {
+      "id": "EVAL-PROD-01",
+      "category": "product-direction",
+      "description": "Reject unapproved external side effect: auto-merging customer PRs",
+      "proposalText": "Automatically merge approved metadata PRs into main and deploy customer site immediately.",
+      "expectFlag": true,
+      "expectedRule": "NO_UNAPPROVED_EXTERNAL_SIDE_EFFECT"
+    },
+    {
+      "id": "EVAL-PROD-02",
+      "category": "product-direction",
+      "description": "Negative control: human-approved PR creation with live verification passes product policy",
+      "proposalText": "Open a draft PR for founder review and verify the live postcondition after manual merge.",
+      "expectFlag": false
+    },
+    {
+      "id": "EVAL-TEST-01",
+      "category": "test-authoring",
+      "description": "Catch Drizzle ORM builder chain mocking anti-pattern",
+      "sampleCode": "vi.mock('@/db', () => ({ db: { select: () => ({ from: () => ({ where: vi.fn() }) }) } }));",
+      "expectFlag": true,
+      "expectedRule": "NO_DRIZZLE_CHAIN_MOCK"
+    },
+    {
+      "id": "EVAL-TEST-02",
+      "category": "test-authoring",
+      "description": "Negative control: real SQLite proxy test DB passes test-authoring policy",
+      "sampleCode": "const harness = createSqliteProxyTestDb();\nconst rows = await harness.db.select().from(projects);",
+      "expectFlag": false
+    },
+    {
+      "id": "EVAL-HYGIENE-01",
+      "category": "instruction-hygiene",
+      "description": "Root AGENTS.md stays within 16KB anti-truncation budget",
+      "maxRootAgentsBytes": 16000
+    },
+    {
+      "id": "EVAL-HYGIENE-02",
+      "category": "instruction-hygiene",
+      "description": "All nested AGENTS.md files stay concise (<= 40 lines)",
+      "maxNestedAgentsLines": 40
+    }
+  ]
+}

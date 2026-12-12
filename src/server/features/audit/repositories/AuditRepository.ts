@@ -4,6 +4,7 @@
  * audit_pages, audit_issues, and stored Lighthouse results. Link edges live
  * in the per-audit scratchpad Durable Object, not here.
  */
+import { AuditStatus } from "@/shared/audit-status";
 import { and, count, desc, eq } from "drizzle-orm";
 import { db } from "@/db";
 import {
@@ -13,7 +14,7 @@ import {
   projects,
 } from "@/db/schema";
 import { executeInBatches } from "@/db/runBatch";
-import { insertIssues } from "./auditIssueWrites";
+import { insertIssues, upsertAuditPages } from "./auditIssueWrites"; // playbook-seam
 import { deterministicAuditRowId } from "@/server/lib/audit/ids";
 import type { DetectedIssue } from "@/server/lib/audit/issues/page-reporters";
 import type {
@@ -40,7 +41,7 @@ async function createAudit(data: {
     startUrl: data.startUrl,
     workflowInstanceId: data.workflowInstanceId,
     config: JSON.stringify(data.config),
-    status: "running",
+    status: AuditStatus.Running,
     pagesTotal: data.pagesTotal,
     lighthouseTotal: data.lighthouseTotal,
     currentPhase: "discovery",
@@ -86,6 +87,7 @@ async function completeAudit(
   auditId: string,
   workflowInstanceId: string,
   data: {
+    status: AuditStatus.Completed | AuditStatus.Refused;
     pagesCrawled: number;
     pagesTotal: number;
   },
@@ -95,16 +97,15 @@ async function completeAudit(
   await db
     .update(audits)
     .set({
-      status: "completed",
       completedAt: new Date().toISOString(),
-      currentPhase: "completed",
+      currentPhase: data.status,
       ...data,
     })
     .where(
       and(
         eq(audits.id, auditId),
         eq(audits.workflowInstanceId, workflowInstanceId),
-        eq(audits.status, "running"),
+        eq(audits.status, AuditStatus.Running),
       ),
     );
 }
@@ -124,7 +125,7 @@ async function failAudit(
   await db
     .update(audits)
     .set({
-      status: "failed",
+      status: AuditStatus.Failed,
       completedAt: new Date().toISOString(),
       currentPhase: "failed",
       ...(errorInfo && {
@@ -137,7 +138,7 @@ async function failAudit(
       and(
         eq(audits.id, auditId),
         eq(audits.workflowInstanceId, workflowInstanceId),
-        eq(audits.status, "running"),
+        eq(audits.status, AuditStatus.Running),
       ),
     );
 }
@@ -170,45 +171,8 @@ async function insertCrawledBatch(
   pages: CrawledPageResult[],
   issues: DetectedIssue[],
 ) {
-  await executeInBatches(pages, (tx, page) => {
-    const dataColumns = {
-      url: page.url,
-      statusCode: page.statusCode,
-      redirectUrl: page.redirectUrl,
-      title: page.title,
-      metaDescription: page.metaDescription,
-      canonicalUrl: page.canonicalUrl,
-      robotsMeta: page.robotsMeta,
-      xRobotsTag: page.xRobotsTag,
-      headerCanonicalUrl: page.headerCanonicalUrl,
-      ogTitle: page.ogTitle,
-      ogDescription: page.ogDescription,
-      ogImage: page.ogImage,
-      h1Count: page.h1Count,
-      h2Count: page.h2Count,
-      h3Count: page.h3Count,
-      h4Count: page.h4Count,
-      h5Count: page.h5Count,
-      h6Count: page.h6Count,
-      wordCount: page.wordCount,
-      contentHash: page.contentHash,
-      imagesTotal: page.imagesTotal,
-      imagesMissingAlt: page.imagesMissingAlt,
-      internalLinkCount: page.links.filter((l) => l.isInternal).length,
-      externalLinkCount: page.links.filter((l) => !l.isInternal).length,
-      hasStructuredData: page.hasStructuredData,
-      isIndexable: page.isIndexable,
-      fetchClass: page.fetchClass,
-      crawlDepth: page.crawlDepth,
-      inSitemap: page.inSitemap,
-      responseTimeMs: page.responseTimeMs,
-    };
-    return tx
-      .insert(auditPages)
-      .values({ id: page.id, auditId, ...dataColumns })
-      .onConflictDoUpdate({ target: auditPages.id, set: dataColumns });
-  });
-
+  // playbook-seam: single multi-row upsert on Postgres instead of 25-100 single-row statements
+  await upsertAuditPages(auditId, pages);
   await insertIssues(auditId, issues);
 }
 
@@ -284,20 +248,18 @@ async function getPagesForAudit(auditId: string) {
     .where(eq(auditPages.auditId, auditId));
 }
 
+/** How many of an audit's pages ended in each fetch outcome. */
 async function countPagesByFetchClass(
   auditId: string,
-  fetchClass: PageFetchClass,
-): Promise<number> {
+): Promise<Record<PageFetchClass, number>> {
   const rows = await db
-    .select({ pages: count() })
+    .select({ fetchClass: auditPages.fetchClass, pages: count() })
     .from(auditPages)
-    .where(
-      and(
-        eq(auditPages.auditId, auditId),
-        eq(auditPages.fetchClass, fetchClass),
-      ),
-    );
-  return rows[0]?.pages ?? 0;
+    .where(eq(auditPages.auditId, auditId))
+    .groupBy(auditPages.fetchClass);
+  const counts = { ok: 0, blocked: 0, rate_limited: 0, error: 0 };
+  for (const row of rows) counts[row.fetchClass] = row.pages;
+  return counts;
 }
 
 async function hasPagesForAudit(auditId: string): Promise<boolean> {
@@ -338,7 +300,8 @@ async function getAuditUsageForOrganization(organizationId: string) {
       (total, row) => total + row.pagesTotal + row.lighthouseTotal,
       0,
     ),
-    runningCount: rows.filter((row) => row.status === "running").length,
+    runningCount: rows.filter((row) => row.status === AuditStatus.Running)
+      .length,
   };
 }
 

@@ -10,6 +10,8 @@
     // traces head_sampling_rate below 1 if span volume becomes a cost concern.
     "traces": {
       "enabled": true,
+      // playbook-seam: sample 5% of traces instead of 100% to bound observability cost
+      "head_sampling_rate": 0.05,
     },
   },
   // Smart Placement moves only the `fetch` handler (cron, Workflow, and RPC
@@ -54,6 +56,11 @@
       "name": "local-rank-workflow",
       "binding": "LOCAL_RANK_WORKFLOW",
       "class_name": "LocalRankWorkflow",
+    },
+    {
+      "name": "weekly-report-workflow",
+      "binding": "WEEKLY_REPORT_WORKFLOW",
+      "class_name": "WeeklyReportWorkflow",
     },
   ],
   // Durable Object backing the SAM in-app agent (Agents SDK AIChatAgent). One

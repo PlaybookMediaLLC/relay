@@ -1,4 +1,4 @@
-/* eslint-disable max-lines -- the SAM Durable Object: per-turn gates, credit hold and metering, telemetry, and recovery hooks */
+/* eslint-disable max-lines -- the Sam Durable Object: per-turn gates, credit hold and metering, telemetry, and recovery hooks */
 import { Think } from "@cloudflare/think";
 import type {
   ChatErrorContext,
@@ -18,14 +18,20 @@ import { generateText, type UIMessage } from "ai";
 import { z } from "zod";
 import { eq } from "drizzle-orm";
 import { db, withPgClient } from "@/db";
-import { user } from "@/db/schema";
+import {
+  ga4Connections,
+  gscConnections,
+  projects,
+  samSessions,
+  user,
+} from "@/db/schema";
 import {
   openRouterCostUsd,
   staticAssistantModel,
 } from "@/server/lib/chatAgent";
 import { SamSessionRepository } from "@/server/features/sam/SamSessionRepository";
 import { ProjectContextService } from "@/server/features/project-context/services/ProjectContextService";
-import { ProjectRepository } from "@/server/features/projects/repositories/ProjectRepository";
+import { ProjectService } from "@/server/features/projects/services/ProjectService";
 import { buildSamSkillSource } from "@/server/features/sam/samSkills";
 import { buildSamSystemPrompt } from "@/server/features/sam/samSystemPrompt";
 import {
@@ -53,7 +59,7 @@ import { MCP_SCOPE } from "@/lib/oauth-resource";
 import { AuthRepository } from "@/server/auth/repositories/AuthRepository";
 import type { ToolAuthContext } from "@/server/mcp/context";
 
-// SAM's read-only view of the project's shared memory. The block has no `set`
+// Sam's read-only view of the project's shared memory. The block has no `set`
 // provider, so Think exposes no set_context tool for it; writes go through the
 // update_project_context tool, the same one MCP clients and the settings UI use.
 const PROJECT_CONTEXT_BLOCK = "project_context";
@@ -104,19 +110,15 @@ function firstUserText(messages: UIMessage[]): string {
 }
 
 type SamContext = {
-  row: NonNullable<
-    Awaited<ReturnType<typeof SamSessionRepository.getSessionById>>
-  >;
-  project: NonNullable<
-    Awaited<ReturnType<typeof ProjectRepository.getProjectById>>
-  >;
+  row: typeof samSessions.$inferSelect;
+  project: typeof projects.$inferSelect;
   // The session row is normalized (project/user ids only); the creating
   // user's current email is resolved here for the billing/MCP auth context.
   userEmail: string;
 };
 
 /**
- * Durable Object backing the SAM in-app agent, built on Think. One DO per chat
+ * Durable Object backing the Sam in-app agent, built on Think. One DO per chat
  * session (Think hosts one conversation per instance); the DO instance name IS
  * the session id, set by the client (`useAgent({ name: sessionId })`) and
  * authorized in the Worker (`onBeforeConnect`) before any connection reaches
@@ -131,7 +133,7 @@ type SamContext = {
  * writes through ProjectContextService.
  */
 export class SamChatAgent extends Think {
-  // SAM's toolset is the MCP tools from beforeTurn; it has no use for Think's
+  // Sam's toolset is the MCP tools from beforeTurn; it has no use for Think's
   // workspace bash tool, whose just-bash dependency is stubbed out of the
   // bundle anyway (see vite.config.ts) to keep ~30 MB of eagerly-evaluated
   // source out of every isolate's baseline heap.
@@ -193,6 +195,19 @@ export class SamChatAgent extends Think {
     await this.ctx.storage.deleteAll();
   }
 
+  // A move to OpenSEO on an Every App Gateway reads the conversation here and
+  // adds it to the same session there. Server RPC only: neither is
+  // @callable, so clients can't reach them.
+  // The messages go as JSON text: RPC can't type UIMessage[].
+  async exportTranscript(): Promise<string> {
+    return JSON.stringify(await this.getMessages());
+  }
+
+  /** Adds moved messages without running a turn; idempotent by message id. */
+  async importTranscript(messages: UIMessage[]): Promise<void> {
+    await this.addMessages(messages, { broadcast: false });
+  }
+
   // Record the app origin for the deep links tools attach to responses,
   // derived from the requests this DO serves instead of env config. DO storage
   // (not an instance field) because the DO hibernates: a turn can arrive as a
@@ -205,11 +220,10 @@ export class SamChatAgent extends Think {
   }
 
   getModel() {
-    return this.buildModel("max");
-  }
-
-  private buildModel(reasoningEffort: "max" | "low") {
-    return buildSamChatModel(this.env, reasoningEffort);
+    // playbook-seam: medium default reasoning + sticky prompt_cache_key per session
+    return buildSamChatModel(this.env, undefined, {
+      promptCacheKey: `sam:${this.name}`,
+    });
   }
 
   override getSkills() {
@@ -239,10 +253,14 @@ export class SamChatAgent extends Think {
   }
 
   // Compaction summaries run outside the step loop (so outside onStepFinish),
-  // on the same model at low reasoning; their cost joins the turn's total.
+  // on the fast tier at low reasoning; their cost joins the turn's total.
   private async summarizeForCompaction(prompt: string): Promise<string> {
     const result = await generateText({
-      model: this.buildModel("low"),
+      // playbook-seam: route transcript compaction to OPENROUTER_FAST_MODEL when configured
+      model: buildSamChatModel(this.env, "low", {
+        promptCacheKey: `sam-compact:${this.name}`,
+        fast: true,
+      }),
       prompt,
     });
     this.recordSpend(openRouterCostUsd(result.providerMetadata));
@@ -250,19 +268,43 @@ export class SamChatAgent extends Think {
     return result.text;
   }
 
+  // playbook-seam: deduplicate back-to-back getProjectContext calls across soul + project_context providers
+  private projectContextMemo: {
+    projectId: string;
+    at: number;
+    promise: ReturnType<typeof ProjectContextService.getProjectContext>;
+  } | null = null;
+
+  private getProjectContextMemoized(projectId: string) {
+    const now = Date.now();
+    if (
+      this.projectContextMemo &&
+      this.projectContextMemo.projectId === projectId &&
+      now - this.projectContextMemo.at < 2_000
+    ) {
+      return this.projectContextMemo.promise;
+    }
+    const promise = ProjectContextService.getProjectContext(projectId);
+    this.projectContextMemo = { projectId, at: now, promise };
+    return promise;
+  }
+
   private async loadSamContext(): Promise<SamContext | null> {
     if (this.samContext) return this.samContext;
-    const row = await SamSessionRepository.getSessionById(this.name);
-    if (!row) return null;
-    const project = await ProjectRepository.getProjectById(row.projectId);
-    if (!project) return null;
-    const [creator] = await db
-      .select({ email: user.email })
-      .from(user)
-      .where(eq(user.id, row.userId))
+    // playbook-seam: collapse 3 serial queries (session -> project -> user) into 1 JOIN
+    const [joined] = await db
+      .select({
+        row: samSessions,
+        project: projects,
+        userEmail: user.email,
+      })
+      .from(samSessions)
+      .innerJoin(projects, eq(projects.id, samSessions.projectId))
+      .innerJoin(user, eq(user.id, samSessions.userId))
+      .where(eq(samSessions.id, this.name))
       .limit(1);
-    if (!creator) return null;
-    this.samContext = { row, project, userEmail: creator.email };
+    if (!joined) return null;
+    this.samContext = joined;
     return this.samContext;
   }
 
@@ -273,11 +315,9 @@ export class SamChatAgent extends Think {
     return withPgClient(async () => {
       const ctx = await this.loadSamContext();
       if (!ctx) {
-        return "You are SAM, the SEO agent inside OpenSEO. This chat session no longer exists; tell the user to start a new chat.";
+        return "You are Sam, the SEO agent inside OpenSEO. This chat session no longer exists; tell the user to start a new chat.";
       }
-      const context = await ProjectContextService.getProjectContext(
-        ctx.project.id,
-      );
+      const context = await this.getProjectContextMemoized(ctx.project.id);
       return buildSamSystemPrompt(
         {
           projectId: ctx.project.id,
@@ -286,7 +326,7 @@ export class SamChatAgent extends Think {
           locationCode: ctx.project.locationCode,
           languageCode: ctx.project.languageCode,
         },
-        // Nothing recorded about the business yet: SAM runs its intake flow.
+        // Nothing recorded about the business yet: Sam runs its intake flow.
         { intakeMode: context.missingSections.includes("business_overview") },
       );
     });
@@ -300,7 +340,7 @@ export class SamChatAgent extends Think {
       const ctx = await this.loadSamContext();
       if (!ctx) return null;
       return ProjectContextService.renderProjectContextMarkdown(
-        await ProjectContextService.getProjectContext(ctx.project.id),
+        await this.getProjectContextMemoized(ctx.project.id),
       );
     });
   }
@@ -322,6 +362,7 @@ export class SamChatAgent extends Think {
     this.turnMonthlyRemaining = null;
     // A turn that ended without a response or error hook left its hold.
     this.releaseTurnHold();
+    this.releaseTurnSpend(); // playbook-seam
     const turn = this.telemetry.beginTurn(turnCtx.continuation);
     return withPgClient(async (): Promise<TurnConfig> => {
       const ctx = await this.loadSamContext();
@@ -332,14 +373,58 @@ export class SamChatAgent extends Think {
         );
       }
 
-      // Gate every turn on credits in hosted mode: SAM is open to every plan
+      const { organizationId } = ctx.project;
+      // playbook-seam: parallelize independent per-turn checks and integration probes
+      const [membership, usesBetterAuth, hosted, storedOrigin, gscRow, ga4Row] =
+        await Promise.all([
+          AuthRepository.getMembership(ctx.row.userId, organizationId),
+          usesBetterAuthServer(),
+          isHostedServerAuthMode(),
+          this.ctx.storage.get<string>(PUBLIC_ORIGIN_KEY),
+          db
+            .select({ id: gscConnections.id })
+            .from(gscConnections)
+            .where(eq(gscConnections.projectId, ctx.project.id))
+            .limit(1),
+          db
+            .select({ id: ga4Connections.id })
+            .from(ga4Connections)
+            .where(eq(ga4Connections.projectId, ctx.project.id))
+            .limit(1),
+        ]);
+      // Every App has no member rows either: the gateway's member list is
+      // the source, so a person removed there loses the open chat too.
+      const removed = usesBetterAuth
+        ? !membership
+        : (await isEveryAppServerAuthMode()) &&
+          !(await isEveryAppMember(ctx.row.userId));
+      if (removed) {
+        turn.refusal = "no_access";
+        return this.refusalTurn(
+          "You no longer have access to this organization, so I can't continue this chat.",
+        );
+      }
+      const role = membership?.role ?? "owner";
+      // Same per-turn revocation for a member whose project was unpicked.
+      if (
+        (await ProjectService.isLimitedToPickedProjects(role)) &&
+        !(await ProjectService.getAccessibleProject(
+          { organizationId, userId: ctx.row.userId, role },
+          ctx.project.id,
+        ))
+      ) {
+        turn.refusal = "no_access";
+        return this.refusalTurn(
+          "You no longer have access to this project, so I can't continue this chat.",
+        );
+      }
+
+      // Gate every turn on credits in hosted mode: Sam is open to every plan
       // (including free), and LLM tokens plus DataForSEO tool calls all draw
       // down the org's credit balance. Self-hosted brings its own provider
       // keys and has no Autumn balance, so it's ungated. Depletion is
       // confirmed against a second Autumn read path before refusing — a
       // stale check reading here once locked a paying customer out of chat.
-      const { organizationId } = ctx.project;
-      const hosted = await isHostedServerAuthMode();
       if (hosted) {
         const customer = {
           userId: ctx.row.userId,
@@ -352,16 +437,9 @@ export class SamChatAgent extends Think {
           turn.refusal = "credits";
           // A spent budget holds credits back; buying more would not help.
           return this.refusalTurn(
-            `${gate.budgetReached ? "You've hit your monthly auto-reload budget. Raise it" : "You're out of credits. Upgrade your plan or buy more credits"} on the Billing page to keep using SAM.`,
+            `${gate.budgetReached ? "You've hit your monthly auto-reload budget. Raise it" : "You're out of credits. Upgrade your plan or buy more credits"} on the Billing page to keep using Sam.`,
           );
         }
-        // playbook-seam: RFC-0009 reserves the turn inside the monthly limits.
-        const admission = await spend.admitTurn(ctx);
-        if (admission.refusal) {
-          turn.refusal = "credits";
-          return this.refusalTurn(admission.refusal);
-        }
-        this.turnSpendId = admission.id;
         const hold = await holdTaskCredits(customer, gate);
         if (!hold) {
           turn.refusal = "credits";
@@ -370,39 +448,29 @@ export class SamChatAgent extends Think {
           );
         }
         this.turnHold = { customer, hold };
+        // playbook-seam: RFC-0009 reserves the turn inside the monthly limits.
+        let admission;
+        try {
+          admission = await spend.admitTurn(ctx);
+        } catch (error) {
+          this.releaseTurnHold();
+          throw error;
+        }
+        if (admission.refusal) {
+          this.releaseTurnHold();
+          turn.refusal = "credits";
+          return this.refusalTurn(admission.refusal);
+        }
+        this.turnSpendId = admission.id;
         this.turnMonthlyRemaining = gate.monthlyRemaining;
       }
 
-      const baseUrl =
-        (await this.ctx.storage.get<string>(PUBLIC_ORIGIN_KEY)) ??
-        "https://app.openseo.so";
-      // Delegated/self-host orgs have no member rows — implicit owner. With
-      // real accounts (hosted and password modes) a missing member row means the
-      // user was removed from the workspace; fail closed instead of letting
-      // the open socket keep owner-level tools (WebSockets authorize at
-      // connect time only, so this per-turn check is what actually revokes a
-      // removed member's chat).
-      const membership = await AuthRepository.getMembership(
-        ctx.row.userId,
-        organizationId,
-      );
-      // Every App has no member rows either: the gateway's member list is
-      // the source, so a person removed there loses the open chat too.
-      const removed = (await usesBetterAuthServer())
-        ? !membership
-        : (await isEveryAppServerAuthMode()) &&
-          !(await isEveryAppMember(ctx.row.userId));
-      if (removed) {
-        turn.refusal = "no_access";
-        return this.refusalTurn(
-          "You no longer have access to this organization, so I can't continue this chat.",
-        );
-      }
+      const baseUrl = storedOrigin ?? "https://app.openseo.so";
       const authContext: ToolAuthContext = {
         userId: ctx.row.userId,
         userEmail: ctx.userEmail,
         organizationId,
-        role: membership?.role ?? "owner",
+        role,
         baseUrl,
         clientId: null,
         scopes: [MCP_SCOPE],
@@ -411,7 +479,15 @@ export class SamChatAgent extends Think {
       // Loaded per turn, not at startup: the tool schemas are costly to build.
       const samTools = await import("@/server/features/sam/samChatTools");
       return {
-        tools: samTools.buildSamMcpTools(authContext, ctx.project, turn.turnId),
+        tools: samTools.buildSamMcpTools(
+          authContext,
+          ctx.project,
+          turn.turnId,
+          {
+            gsc: gscRow.length > 0,
+            ga4: ga4Row.length > 0,
+          },
+        ),
         // SAM runs complex multi-step work in one turn (site-read intake plus
         // a full research chain, multi-competitor sweeps), so the step budget
         // is generous; cost is bounded by per-step metering and the model
@@ -483,7 +559,6 @@ export class SamChatAgent extends Think {
 
   async onChatResponse(result: ChatResponseResult): Promise<void> {
     this.flushSpend();
-    this.ctx.waitUntil(spend.releaseTurn(this.turnSpendId, this.billing)); // playbook-seam
     this.ctx.waitUntil(
       this.telemetry.report(
         result.status,
@@ -539,7 +614,16 @@ export class SamChatAgent extends Think {
   private flushSpend(): void {
     this.recordSpend(0, { flush: true });
     this.releaseTurnHold();
+    this.releaseTurnSpend(); // playbook-seam
     this.ctx.waitUntil(this.billing);
+  }
+
+  // playbook-seam: release the RFC-0009 turn reservation on response, error, or next turn.
+  private releaseTurnSpend(): void {
+    const spendId = this.turnSpendId;
+    if (!spendId) return;
+    this.turnSpendId = null;
+    this.ctx.waitUntil(spend.releaseTurn(spendId, this.billing));
   }
 
   // After the spend queued so far, so the hold covers the turn until billed.

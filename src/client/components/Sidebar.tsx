@@ -2,7 +2,7 @@
 import { Link, useLocation, useMatchRoute } from "@tanstack/react-router";
 import type { LinkOptions } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
-import { useState, type ComponentType } from "react";
+import { lazy, Suspense, useState, type ComponentType } from "react";
 import { toast } from "sonner";
 import { cn } from "cn";
 import {
@@ -26,10 +26,22 @@ import {
 } from "@/client/navigation/items";
 import { ProjectSwitcher } from "@/client/features/projects/ProjectSwitcher";
 import { NotificationsBell } from "@/client/features/notifications/NotificationsBell"; // playbook-seam
-import {
-  SamChatListSkeleton,
-  SamSidebarPanel,
-} from "@/client/features/sam/SamSidebarPanel";
+// playbook-seam: lazy-load SAM sidebar panel so non-SAM routes never pay for it
+const SamSidebarPanel = lazy(() =>
+  import("@/client/features/sam/SamSidebarPanel").then((m) => ({
+    default: m.SamSidebarPanel,
+  })),
+);
+
+function SamChatListSkeletonFallback() {
+  return (
+    <SidebarMenu aria-busy>
+      {Array.from({ length: 4 }, (_, index) => (
+        <SidebarMenuSkeleton key={index} />
+      ))}
+    </SidebarMenu>
+  );
+}
 import { ThemePreferenceRadio } from "@/client/components/ThemePreferenceMenuItems";
 import { getStandardErrorMessage } from "@/client/lib/error-messages";
 import { signOutAndRedirect, useSession } from "@/lib/auth-client";
@@ -180,13 +192,21 @@ export function Sidebar({
       <SidebarContent>
         {onSamRoute && projectId ? (
           ready ? (
-            <SamSidebarPanel
-              projectId={projectId}
-              onNavigate={() => setOpenMobile(false)}
-            />
+            <Suspense
+              fallback={
+                <div className="px-2 py-1">
+                  <SamChatListSkeletonFallback />
+                </div>
+              }
+            >
+              <SamSidebarPanel
+                projectId={projectId}
+                onNavigate={() => setOpenMobile(false)}
+              />
+            </Suspense>
           ) : (
             <div className="px-2 py-1">
-              <SamChatListSkeleton />
+              <SamChatListSkeletonFallback />
             </div>
           )
         ) : (
@@ -291,7 +311,7 @@ function AccountFooter({ ready, rail }: { ready: boolean; rail: boolean }) {
   return (
     <UiSidebarFooter className="gap-0 px-3 pb-safe pt-2 group-data-[collapsible=icon]:px-0 group-data-[collapsible=icon]:pb-3">
       <SidebarMenu className="gap-px group-data-[collapsible=icon]:items-center">
-        <NotificationsBell /> {/* playbook-seam */}
+        <NotificationsBell ready={ready} /> {/* playbook-seam */}
         <SidebarNavLink
           icon={connectNavGroup.items[0].icon}
           label="Agents"

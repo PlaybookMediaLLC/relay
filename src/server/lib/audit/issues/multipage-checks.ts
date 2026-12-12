@@ -67,17 +67,22 @@ export function findDuplicates(pages: SlimPage[]): DetectedIssue[] {
   ) => {
     for (const group of groups.values()) {
       if (group.length < 2) continue;
+      // playbook-seam: pre-slice once per group to avoid O(G^2) filtering on large template groups
+      const sample = group.slice(0, DUPLICATE_GROUP_SAMPLE + 1);
       for (const page of group) {
+        const otherUrls: string[] = [];
+        for (const other of sample) {
+          if (other.id === page.id) continue;
+          otherUrls.push(other.url);
+          if (otherUrls.length === DUPLICATE_GROUP_SAMPLE) break;
+        }
         issues.push({
           issueType,
           pageId: page.id,
           pageUrl: page.url,
           details: {
             groupSize: group.length,
-            otherUrls: group
-              .filter((other) => other.id !== page.id)
-              .slice(0, DUPLICATE_GROUP_SAMPLE)
-              .map((other) => other.url),
+            otherUrls,
           },
         });
       }

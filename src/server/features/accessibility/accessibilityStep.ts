@@ -20,14 +20,15 @@ import {
 import { detectUrlTemplate } from "@/server/lib/audit/url-utils";
 import { pgStep } from "@/server/workflows/pgStep";
 import { DB_STEP } from "@/server/workflows/auditStepConfigs";
-import { clusterKey, loadAxe, runAxe } from "./axeRun";
+import { clusterKey, loadAxeCached, runAxe } from "./axeRun";
 
 // RFC-0013 5.2: after Lighthouse, axe-core checks the pages that matter:
 // key pages, the 20 pages with the most organic clicks, and one page per
 // route template, at most 50. Browser time is held and billed like audit
 // rendering; without room in the limits or the credits, the step skips.
 const MAX_PAGES = 50;
-const PAGES_PER_STEP = 5;
+// Aligned with RENDER_CONCURRENCY = 3 so every step runs 2 full waves.
+const PAGES_PER_STEP = 6;
 const VIOLATION_ROWS_PER_INSERT = 9;
 // D1 binds at most 100 parameters per statement; a heading row has 5.
 const HEADING_ROWS_PER_INSERT = 19;
@@ -172,18 +173,21 @@ export async function runAccessibilityStep(
         `accessibility-check-${index}`,
         CHECK_STEP,
         async () => {
-          const source = await loadAxe();
-          for (const page of group)
-            await storeResult(
-              auditId,
-              page,
-              source
-                ? await runAxe(browser, page.url, source)
-                : {
-                    error:
-                      "axe-core could not be loaded. The check runs again on the next audit.",
-                  },
+          const source = await loadAxeCached();
+          const RENDER_CONCURRENCY = 3;
+          for (const batch of chunk(group, RENDER_CONCURRENCY)) {
+            await Promise.all(
+              batch.map(async (page) => {
+                const outcome = source
+                  ? await runAxe(browser, page.url, source)
+                  : {
+                      error:
+                        "axe-core could not be loaded. The check runs again on the next audit.",
+                    };
+                await storeResult(auditId, page, outcome);
+              }),
             );
+          }
           return group.length;
         },
       );

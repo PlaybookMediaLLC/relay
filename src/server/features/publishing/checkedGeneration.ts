@@ -30,7 +30,8 @@ export async function generateChecked<T>(options: {
 }) {
   const model = buildChatAgentModel(
     await requireOpenRouterAccess(),
-    await getOptionalEnvValue("OPENROUTER_MODEL"),
+    (await getOptionalEnvValue("OPENROUTER_FAST_MODEL")) ??
+      (await getOptionalEnvValue("OPENROUTER_MODEL")),
     "low",
   );
   let output: T | null = null;

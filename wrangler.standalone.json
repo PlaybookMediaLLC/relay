@@ -28,6 +28,11 @@
       "binding": "SEO_CHECK_WORKFLOW",
       "name": "seo-check-workflow",
       "class_name": "SeoCheckWorkflow"
+    },
+    {
+      "binding": "WEEKLY_REPORT_WORKFLOW",
+      "name": "weekly-report-workflow",
+      "class_name": "WeeklyReportWorkflow"
     }
   ],
   "durable_objects": {

@@ -234,8 +234,9 @@ function GscConnect({
           onBack={onBack}
           onSkip={connected ? undefined : onSkip}
           skipLabel="Skip for now"
-          onContinue={connected ? onNext : undefined}
-          continueLabel={connected ? "Continue" : "Save and continue"}
+          onContinue={onNext}
+          // Until it's connected, the step's own button is the way forward.
+          continueAction={connected ? undefined : null}
         />
       )}
     </fieldset>

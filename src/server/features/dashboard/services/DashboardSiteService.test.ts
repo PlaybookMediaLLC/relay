@@ -24,6 +24,7 @@ vi.mock("./DashboardCacheService", () => ({
     readThrough: async (input: { load: () => Promise<unknown> }) => ({
       value: await input.load(),
     }),
+    writeCached: vi.fn().mockResolvedValue(undefined),
   },
 }));
 
@@ -41,6 +42,8 @@ beforeEach(() => {
     projectId: "project",
     organizationId: "org",
     siteUrl: "sc-domain:example.com",
+    platform: null,
+    platformHandle: null,
     connectedByUserId: "user",
     gscAccountId: "account",
     connectedAccountEmail: null,

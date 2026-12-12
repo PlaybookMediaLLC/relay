@@ -11,7 +11,7 @@ const input = {
 };
 describe("research cost previews", () => {
   it("includes both blend calls, a full fallback and the first SERP", () => {
-    expect(keywordResearchCost(input).credits).toBe(27 + 27 + 39 + 5);
+    expect(keywordResearchCost(input).credits).toBe(27 + 27 + 39 + 4);
   });
   it("replaces clickstream with local volume and rounds each call", () => {
     const local = keywordResearchCost({
@@ -27,13 +27,13 @@ describe("research cost previews", () => {
       ...input,
       keywords: ["seo", "site:example.com seo"],
     });
-    expect(operator.credits).toBe(normal.credits * 2 + 19);
+    expect(operator.credits).toBe(normal.credits * 2 + 12);
   });
   it("uses Google Ads pricing outside Labs, without clickstream", () => {
     expect(
       keywordResearchCost({ ...input, locationCode: 2352, clickstream: true })
         .credits,
-    ).toBe(121);
+    ).toBe(120);
   });
   it("sums domain overview and table reservations per call", () => {
     expect(researchCost([labsUsd(1), labsUsd(50)]).credits).toBe(

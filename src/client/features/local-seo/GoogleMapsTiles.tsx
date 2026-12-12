@@ -60,10 +60,15 @@ export function GoogleMapsTiles({ projectId }: { projectId: string }) {
     );
   }
 
+  // playbook-seam: pass short-lived project-bound tile token to avoid per-tile DB auth queries
+  const tileQuery = copyright.data.tileToken
+    ? `?t=${encodeURIComponent(copyright.data.tileToken)}`
+    : "";
+
   return (
     <>
       <TileLayer
-        url={`/api/local-seo/maps/${encodeURIComponent(projectId)}/{z}/{x}/{y}`}
+        url={`/api/local-seo/maps/${encodeURIComponent(projectId)}/{z}/{x}/{y}${tileQuery}`}
         maxZoom={22}
       />
       <div className="leaflet-bottom leaflet-left">
@@ -73,7 +78,7 @@ export function GoogleMapsTiles({ projectId }: { projectId: string }) {
       </div>
       <div className="leaflet-bottom leaflet-right local-google-maps-attribution">
         <div className="leaflet-control local-google-maps-copyright">
-          {copyright.data}
+          {copyright.data.copyright}
         </div>
       </div>
     </>

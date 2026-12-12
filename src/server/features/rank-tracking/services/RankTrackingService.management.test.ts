@@ -1,3 +1,4 @@
+import { config, tracker, billingCustomer } from "./rankTrackerFixtures";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { RankTrackingService } from "./RankTrackingService";
 
@@ -35,31 +36,6 @@ vi.mock("@/server/lib/dataforseo", () => ({
   createDataforseoClient: mocks.createDataforseoClient,
   fetchKeywordMetricsForList: mocks.fetchKeywordMetricsForList,
 }));
-
-const config = {
-  id: "config_1",
-  projectId: "project_1",
-  domain: "example.com",
-  locationCode: 2840,
-  languageCode: "en",
-  locationName: null,
-  devices: "both" as const,
-  serpDepth: 10,
-  scheduleInterval: "weekly" as const,
-};
-
-const tracker = {
-  configId: "config_1",
-  projectId: "project_1",
-  organizationId: "org_1",
-};
-
-const billingCustomer = {
-  userId: "user_1",
-  userEmail: "user@example.com",
-  organizationId: "org_1",
-  projectId: "project_1",
-};
 
 describe("RankTrackingService management invariants", () => {
   beforeEach(() => {
@@ -221,6 +197,24 @@ describe("RankTrackingService management invariants", () => {
     );
   });
 
+  it("INC-022: removes only new keywords when a manual tracker becomes scheduled during an MCP insert", async () => {
+    mocks.getConfigById
+      .mockResolvedValueOnce({ ...config, scheduleInterval: "manual" })
+      .mockResolvedValue(config);
+    mocks.getKeywordsForConfig
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([{ id: "inserted", keyword: "seo" }]);
+    mocks.addKeywordsToConfig.mockResolvedValueOnce(["inserted"]);
+    await expect(
+      RankTrackingService.addKeywords(tracker, ["seo"], {
+        kind: "credit_ceiling",
+      }),
+    ).rejects.toMatchObject({ code: "VALIDATION_ERROR" });
+    expect(mocks.removeKeywordsFromConfig).toHaveBeenCalledWith(
+      ["inserted"],
+      "config_1",
+    );
+  });
   it("does not require MCP approval for a manual tracker", async () => {
     mocks.getConfigById.mockResolvedValue({
       ...config,
@@ -354,6 +348,33 @@ describe("RankTrackingService management invariants", () => {
     ]);
   });
 
+  it("fetches keyword stats for a city-code tracker by its country", async () => {
+    mocks.isHostedServerAuthMode.mockResolvedValue(false);
+    mocks.createDataforseoClient.mockReturnValue({});
+    mocks.fetchKeywordMetricsForList.mockResolvedValue([]);
+    // Saved before location codes were validated: Curitiba's own code.
+    mocks.getConfigById.mockResolvedValue({
+      ...config,
+      locationCode: 1001634,
+      languageCode: "pt",
+      locationName: "Curitiba,State of Parana,Brazil",
+    });
+
+    await RankTrackingService.refreshKeywordMetrics(
+      "config_1",
+      "project_1",
+      billingCustomer,
+    );
+    expect(mocks.fetchKeywordMetricsForList).toHaveBeenCalledWith(
+      {},
+      expect.objectContaining({
+        locationCode: 2076,
+        languageCode: "pt",
+        locationName: "Curitiba,State of Parana,Brazil",
+      }),
+    );
+  });
+
   it("rejects missing or foreign trackers with NOT_FOUND before mutation", async () => {
     mocks.getConfigById.mockResolvedValue(null);
 
@@ -380,8 +401,8 @@ describe("RankTrackingService keyword limit", () => {
     ["the base plan", true, "base-plan", 1000],
     ["a plan granted by hand", true, null, 1000],
     ["the annual Pro plan", true, "pro-plan-annual", 2500],
-    ["the Agency plan", true, "agency-plan", 5000],
-    ["the annual Agency plan", true, "agency-plan-annual", 5000],
+    ["the Max plan", true, "agency-plan", 5000],
+    ["the annual Max plan", true, "agency-plan-annual", 5000],
     ["a deployment without billing", false, null, 5000],
   ])(
     "fills a tracker to its limit on %s and reports what did not fit",

@@ -1,33 +1,45 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { account } from "@/db/schema";
+import type { createSqliteProxyTestDb } from "@/db/testDb";
 import { GscApiError, GscTokenError } from "@/server/lib/gscErrors";
-import { GscService } from "./GscService";
+
+const testDb = vi.hoisted(() => ({
+  ddl: `
+    CREATE TABLE account (
+      id TEXT PRIMARY KEY,
+      account_id TEXT NOT NULL,
+      provider_id TEXT NOT NULL,
+      user_id TEXT NOT NULL,
+      access_token TEXT,
+      refresh_token TEXT,
+      id_token TEXT,
+      access_token_expires_at INTEGER,
+      refresh_token_expires_at INTEGER,
+      scope TEXT,
+      password TEXT,
+      created_at INTEGER NOT NULL DEFAULT 0,
+      updated_at INTEGER NOT NULL DEFAULT 0
+    );
+  `,
+  handle: null as ReturnType<typeof createSqliteProxyTestDb> | null,
+}));
+const ACCOUNT_DDL = testDb.ddl;
 
 const mocks = vi.hoisted(() => {
-  const state: { selectRows: Array<{ id: string; accountId: string }> } = {
-    selectRows: [],
-  };
   type GscClientOptions = { userId: string; gscAccountId?: string };
-  type GscSite = { siteUrl: string; permissionLevel: string };
+  type GscSite = {
+    siteUrl: string;
+    permissionLevel: string;
+    platformProperty?: { platform: string; handle?: string };
+  };
   const listSites = vi.fn<(opts: GscClientOptions) => Promise<GscSite[]>>();
   const getUserInfoEmail =
     vi.fn<(opts: GscClientOptions) => Promise<string | null>>();
   const querySearchAnalytics =
     vi.fn<(opts: GscClientOptions) => Promise<never[]>>();
   const inspectUrl = vi.fn<(url: string) => Promise<object>>();
-  const dbSelect = vi.fn(() => ({
-    from: vi.fn(() => ({
-      where: vi.fn(() => {
-        const rows = state.selectRows;
-        return Object.assign(Promise.resolve(rows), {
-          limit: vi.fn().mockResolvedValue(rows),
-        });
-      }),
-    })),
-  }));
 
   return {
-    state,
-    dbSelect,
     listSites,
     getUserInfoEmail,
     querySearchAnalytics,
@@ -43,10 +55,12 @@ const mocks = vi.hoisted(() => {
   };
 });
 
-vi.mock("cloudflare:workers", () => ({ env: {} }));
-vi.mock("@/db", () => ({
-  db: { select: mocks.dbSelect },
-}));
+vi.mock("cloudflare:workers", () => ({ env: { DATABASE_PROVIDER: "d1" } }));
+vi.mock("@/db", async () => {
+  const { createSqliteProxyTestDb } = await import("@/db/testDb");
+  testDb.handle = createSqliteProxyTestDb(testDb.ddl);
+  return { db: testDb.handle.db };
+});
 vi.mock("@/server/lib/gscClient", () => ({
   createGscClient: mocks.createGscClient,
 }));
@@ -57,6 +71,29 @@ vi.mock("@/server/features/gsc/repositories/GscConnectionRepository", () => ({
   },
 }));
 
+import { db } from "@/db";
+import { GscService } from "./GscService";
+
+async function setGscGrants(
+  grants: ReadonlyArray<{ id: string; accountId: string; userId?: string }>,
+) {
+  testDb.handle?.reset(ACCOUNT_DDL);
+  for (const g of grants) {
+    await db.insert(account).values({
+      id: g.id,
+      accountId: g.accountId,
+      providerId: "google-search-console",
+      userId: g.userId ?? "u1",
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    });
+  }
+}
+
+afterAll(() => {
+  testDb.handle?.close();
+});
+
 const baseInput = {
   projectId: "p1",
   organizationId: "org1",
@@ -65,8 +102,8 @@ const baseInput = {
 };
 
 describe("GscService.setSite", () => {
-  beforeEach(() => {
-    mocks.state.selectRows = [{ id: "grant-a", accountId: "sub-a" }];
+  beforeEach(async () => {
+    await setGscGrants([{ id: "grant-a", accountId: "sub-a" }]);
   });
 
   it("upserts a verified property with the selected grant and userinfo email", async () => {
@@ -97,6 +134,35 @@ describe("GscService.setSite", () => {
     await GscService.setSite({ ...baseInput, siteUrl: "https://x/" });
     expect(mocks.upsert).toHaveBeenLastCalledWith(
       expect.objectContaining({ connectedAccountEmail: null }),
+    );
+  });
+
+  it("stores platform and handle metadata for verified platform properties", async () => {
+    mocks.listSites.mockResolvedValue([
+      {
+        siteUrl: "sc-creator-profile:youtube.com/channel/UC123",
+        permissionLevel: "siteOwner",
+        platformProperty: { platform: "youtube", handle: "@openseo" },
+      },
+    ]);
+    mocks.getUserInfoEmail.mockResolvedValue("creator@example.com");
+    mocks.upsert.mockResolvedValue({
+      siteUrl: "sc-creator-profile:youtube.com/channel/UC123",
+      platform: "youtube",
+      platformHandle: "@openseo",
+    });
+
+    await GscService.setSite({
+      ...baseInput,
+      siteUrl: "sc-creator-profile:youtube.com/channel/UC123",
+    });
+
+    expect(mocks.upsert).toHaveBeenCalledWith(
+      expect.objectContaining({
+        siteUrl: "sc-creator-profile:youtube.com/channel/UC123",
+        platform: "youtube",
+        platformHandle: "@openseo",
+      }),
     );
   });
 
@@ -136,11 +202,11 @@ describe("GscService.setSite", () => {
 });
 
 describe("GscService.listSitesForUserWithGrantStatus", () => {
-  beforeEach(() => {
-    mocks.state.selectRows = [
+  beforeEach(async () => {
+    await setGscGrants([
       { id: "grant-a", accountId: "sub-a" },
       { id: "grant-b", accountId: "sub-b" },
-    ];
+    ]);
   });
 
   it.each([
@@ -190,7 +256,7 @@ describe("GscService.listSitesForUserWithGrantStatus", () => {
   );
 
   it("keeps userinfo failures non-fatal", async () => {
-    mocks.state.selectRows = [{ id: "grant-a", accountId: "sub-a" }];
+    await setGscGrants([{ id: "grant-a", accountId: "sub-a" }]);
     mocks.getUserInfoEmail.mockRejectedValue(new Error("userinfo unavailable"));
     mocks.listSites.mockResolvedValue([
       { siteUrl: "https://x/", permissionLevel: "siteOwner" },

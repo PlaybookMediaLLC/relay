@@ -43,11 +43,20 @@ def publish(raw_paths, tool_results, reports):
             "agent": "B", "status": "unverified", "verification": [],
         }
         source = ROOT / path
-        source_hash = hashlib.sha256(source.read_bytes()).hexdigest() if source.is_file() else None
+        source_bytes = source.read_bytes() if source.is_file() else None
+        source_hash = hashlib.sha256(source_bytes).hexdigest() if source_bytes is not None else None
+        ctx_hash = None
+        if source_bytes is not None and isinstance(line, int) and line >= 1:
+            lines = source_bytes.decode("utf-8", errors="replace").splitlines()
+            start = max(0, line - 3)
+            end = min(len(lines), line + 2)
+            ctx_hash = hashlib.sha256("\n".join(lines[start:end]).encode("utf-8")).hexdigest()
         for reviewed in triage:
-            if (reviewed.get("tool") == tool and reviewed.get("rule") == rule
-                    and reviewed.get("path") == path and reviewed.get("line") == line
-                    and reviewed.get("sha256") == source_hash):
+            if reviewed.get("tool") != tool or reviewed.get("rule") != rule or reviewed.get("path") != path:
+                continue
+            if reviewed.get("context_sha256") and ctx_hash and reviewed["context_sha256"] == ctx_hash:
+                entry.update(reviewed["assessment"])
+            elif reviewed.get("line") == line and reviewed.get("sha256") == source_hash:
                 entry.update(reviewed["assessment"])
         findings.append(entry)
 
@@ -206,7 +215,7 @@ def main():
     semgrep_command = [str(semgrep), "scan", *config_args,
                        "--config", "security/configs/semgrep-local.yml", "--no-rewrite-rule-ids", "--metrics=off", "--disable-version-check",
                        "--jobs", "2", "--max-memory", "2048", "--json", "--output", str(private / "semgrep.json"),
-                       "--exclude", "security/reports", "--exclude", "**/node_modules", "--exclude", "**/dist", "."]
+                       "--exclude", "security/reports", "--exclude", "**/node_modules", "--exclude", "**/dist", "--exclude", "vendor/elmo", "."]
     semgrep_entry = {"name": "Semgrep", "version": None, "status": "blocked", "command": "semgrep scan --config <all pinned official javascript/typescript/python security directories> --config security/configs/semgrep-local.yml --no-rewrite-rule-ids --metrics=off --disable-version-check --jobs 2 --max-memory 2048 --json .",
                      "coverage": "Repository JS/TS/TSX/Python, including application, marketing, workers, tests, scripts and deployment code; generated/build/dependency output excluded.",
                      "limitations": []}

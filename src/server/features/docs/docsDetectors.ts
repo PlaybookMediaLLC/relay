@@ -202,13 +202,14 @@ export function detectDocsProblems(input: {
 
   // docs_page_underperforming: below page one, or a low CTR for its position.
   const docsRows = input.gscPages.flatMap((row) => {
+    if (row.position === undefined || !Number.isFinite(row.position)) return [];
     const url = row.keys?.[0] ?? "";
     const path = URL.parse(url)?.pathname;
     return path !== undefined &&
       (docsPath === "/" ||
         pathKey(path) === docsPath ||
         path.startsWith(`${docsPath}/`))
-      ? [{ ...row, url }]
+      ? [{ ...row, url, position: row.position }]
       : [];
   });
   const byPosition = new Map<number, number[]>();

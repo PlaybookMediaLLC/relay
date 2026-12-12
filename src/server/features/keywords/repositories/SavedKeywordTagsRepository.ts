@@ -11,6 +11,7 @@ import {
   normalizeSavedKeywordTag,
   normalizeSavedKeywordTags,
 } from "@/shared/saved-keyword-tags";
+import { listProjectTagsBySavedKeywordIds } from "./keywordBatchWrites"; // playbook-seam
 
 export type SavedKeywordTagRecord = typeof savedKeywordTags.$inferSelect;
 
@@ -83,6 +84,12 @@ async function listTagsBySavedKeywordIds(
 ) {
   const tagsByKeywordId = new Map<string, SavedKeywordTagRecord[]>();
   if (savedKeywordIds.length === 0) return tagsByKeywordId;
+
+  // playbook-seam: when hydrating more than one chunk (e.g. large exports),
+  // read all project tag assignments in 1 query instead of hundreds of chunks.
+  if (savedKeywordIds.length > QUERY_CHUNK_SIZE) {
+    return listProjectTagsBySavedKeywordIds(projectId, savedKeywordIds);
+  }
 
   for (let i = 0; i < savedKeywordIds.length; i += QUERY_CHUNK_SIZE) {
     const chunk = savedKeywordIds.slice(i, i + QUERY_CHUNK_SIZE);

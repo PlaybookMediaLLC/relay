@@ -37,11 +37,6 @@ vi.mock("@/server/lib/audit/rendering-billing", () => ({
 
 beforeAll(async () => {
   await database.prepare();
-  if (!database.isPostgres)
-    // The real audits table has the start time that the trend orders by.
-    await database.client.execute(
-      "ALTER TABLE audits ADD COLUMN started_at TEXT NOT NULL DEFAULT '2026-10-01T00:00:00.000Z'",
-    );
   // The pinned axe-core file, as the CDN serves it.
   const axe = readFileSync("node_modules/axe-core/axe.min.js", "utf8");
   vi.stubGlobal("fetch", async () => new Response(axe));

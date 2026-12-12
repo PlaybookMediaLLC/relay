@@ -438,7 +438,7 @@ describe("researchWebsite", () => {
       researchWebsite("https://saved.com", project, customer),
     ).rejects.toThrow(AppError);
     expect(settleResearch).toHaveBeenCalledWith(customer, null, [
-      expect.objectContaining({ provider: "context", costUsd: 0.0025 }),
+      expect.objectContaining({ provider: "context", costUsd: 0.0009 }),
     ]);
   });
 });

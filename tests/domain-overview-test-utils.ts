@@ -181,7 +181,7 @@ export async function openDomainOverview(page: Page, tab: DomainTab) {
     }
     window.sessionStorage.setItem("domain-overview-e2e-cleared", "1");
   });
-  await page.goto("/");
+  await page.goto("/app");
   await page.waitForURL(/\/p\/([^/]+)\/?$/, {
     timeout: 30_000,
   });

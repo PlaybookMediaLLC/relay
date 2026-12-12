@@ -198,7 +198,11 @@ export async function getPositionMatrix(
  */
 export async function getSnapshotsForConfig(
   configId: string,
-  opts: { beforeDate?: string; order: "latest" | "earliest" },
+  opts: {
+    beforeDate?: string;
+    sinceDate?: string;
+    order: "latest" | "earliest";
+  },
 ) {
   const completedRunIds = db
     .select({ id: rankCheckRuns.id })
@@ -215,6 +219,9 @@ export async function getSnapshotsForConfig(
   const conditions = [inArray(rankSnapshots.runId, completedRunIds)];
   if (opts.beforeDate) {
     conditions.push(lte(rankSnapshots.checkedAt, opts.beforeDate));
+  }
+  if (opts.sinceDate) {
+    conditions.push(gte(rankSnapshots.checkedAt, opts.sinceDate));
   }
 
   const grouped = db
@@ -263,11 +270,30 @@ export async function getSnapshotsBeforeDate(
   return getSnapshotsForConfig(configId, { beforeDate, order: "latest" });
 }
 
+/** Each keyword's first snapshot per device on or after `sinceDate`
+ *  (YYYY-MM-DD, which sorts before any timestamp on that day). */
+export async function getEarliestSnapshotsSince(
+  configId: string,
+  sinceDate: string,
+) {
+  return getSnapshotsForConfig(configId, { sinceDate, order: "earliest" });
+}
+
 export async function getEarliestSnapshotsForKeywords(
   configId: string,
   keywordIds: string[],
 ) {
   if (keywordIds.length === 0) return [];
+
+  // playbook-seam: avoid running up to 56 serial self-join queries when many
+  // keywords need earliest-snapshot baselines; fetch config-wide earliest once
+  // and filter in memory.
+  const CHUNK_SIZE = 90;
+  if (keywordIds.length > CHUNK_SIZE) {
+    const allowed = new Set(keywordIds);
+    const all = await getSnapshotsForConfig(configId, { order: "earliest" });
+    return all.filter((row) => allowed.has(row.trackingKeywordId));
+  }
 
   const completedRunIds = db
     .select({ id: rankCheckRuns.id })
@@ -282,7 +308,6 @@ export async function getEarliestSnapshotsForKeywords(
   // D1 caps bound parameters at 100 per statement. The query binds N keyword
   // IDs plus 4 params from the completedRunIds subquery (referenced twice).
   // (Postgres allows far more, but the chunking is harmless there.)
-  const CHUNK_SIZE = 90;
   const allResults: Awaited<ReturnType<typeof getSnapshotsForConfig>> = [];
 
   for (let i = 0; i < keywordIds.length; i += CHUNK_SIZE) {

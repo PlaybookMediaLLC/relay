@@ -2,7 +2,9 @@ import { eq, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { billingCustomerStatus } from "@/db/schema";
 import { autumn } from "@/server/billing/autumn";
+import { assertAutumnCustomerPresent } from "@/server/billing/autumnErrors"; // playbook-seam
 import { disableAutoReloadIfUnpaid } from "@/server/billing/auto-reload";
+import { captureServerError } from "@/server/lib/posthog"; // playbook-seam
 import { captureMetaPurchase } from "@/server/referrals/meta";
 import {
   deriveBillingCustomerStatusSnapshot,
@@ -11,14 +13,20 @@ import {
 import { deriveBillingLifecycleEvents } from "./lifecycle-events";
 import { syncBillingStatusToLoops } from "./loops-sync";
 
-export async function syncAutumnCustomerStatus(customerId: string) {
+export async function syncAutumnCustomerStatus(
+  customerId: string,
+): Promise<BillingCustomerStatusSnapshot> {
   // getOrCreate is effectively a "get" here — a billing.updated webhook always
   // references an existing Autumn customer. The SDK returns the camelCase shape.
   // The expanded plan tells the lifecycle emails whether it charges money.
-  const customer = await autumn.customers.getOrCreate({
+  const customer = assertAutumnCustomerPresent(
+    await autumn.customers.getOrCreate({
+      customerId,
+      expand: ["subscriptions.plan"],
+    }),
     customerId,
-    expand: ["subscriptions.plan"],
-  });
+    "customer-status-sync",
+  ); // playbook-seam
   const snapshot = deriveBillingCustomerStatusSnapshot(customer);
   // Auto-reload charges the saved card; a plan that ended must not keep it.
   await disableAutoReloadIfUnpaid(customerId);
@@ -62,10 +70,23 @@ async function getPreviousSnapshot(organizationId: string) {
     .where(eq(billingCustomerStatus.organizationId, organizationId))
     .limit(1);
   if (!row) return null;
-  return {
-    ...deriveBillingCustomerStatusSnapshot(JSON.parse(row.customerJson)),
-    syncedAt: row.syncedAt,
-  };
+  try {
+    return {
+      ...deriveBillingCustomerStatusSnapshot(JSON.parse(row.customerJson)),
+      syncedAt: row.syncedAt,
+    };
+  } catch (error) {
+    console.error("[billing] corrupt stored customerJson; resetting diff", {
+      organizationId,
+      error: error instanceof Error ? error.name : "unknown",
+    });
+    await captureServerError(
+      error,
+      { source: "customer_status_sync", organizationId },
+      organizationId,
+    );
+    return null;
+  }
 }
 
 async function upsertBillingCustomerStatus(

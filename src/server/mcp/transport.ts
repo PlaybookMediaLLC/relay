@@ -193,6 +193,11 @@ export async function handleAuthenticatedOpenSeoMcpRequest(
   props: unknown,
   env: unknown,
   ctx: ExecutionContext,
+  // playbook-seam: internal callers (api-key-auth) that just verified the live
+  // membership row on this request can forward it to avoid a duplicate DB read.
+  options?: {
+    verifiedMembership?: { role: string };
+  },
 ): Promise<Response> {
   const result = hostedWorkersOAuthMcpPropsSchema.safeParse(props);
   if (!result.success) {
@@ -224,13 +229,18 @@ export async function handleAuthenticatedOpenSeoMcpRequest(
   );
   // The uncaught exception log shows drizzle's "Failed query" message only;
   // the database error that caused it lives on error.cause.
-  const membership = await AuthRepository.getMembership(
-    authContext.userId,
-    authContext.organizationId,
-  ).catch((error: unknown) => {
-    console.error(`mcp.auth membership lookup failed: ${describeError(error)}`);
-    throw error;
-  });
+  const membership =
+    options?.verifiedMembership && !authContext.guestClaimToken
+      ? options.verifiedMembership
+      : await AuthRepository.getMembership(
+          authContext.userId,
+          authContext.organizationId,
+        ).catch((error: unknown) => {
+          console.error(
+            `mcp.auth membership lookup failed: ${describeError(error)}`,
+          );
+          throw error;
+        });
   if (!membership) {
     return new Response("Organization access revoked", {
       status: 401,

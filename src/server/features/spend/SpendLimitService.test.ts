@@ -15,19 +15,7 @@ vi.mock("cloudflare:workers", () => ({
 vi.mock("@/db", () => ({ db: database.db }));
 vi.mock("@/db/d1/client", () => ({ d1Db: database.db }));
 vi.mock("@/db/pg/client", () => ({ pgDb: database.db }));
-beforeAll(async () => {
-  await database.prepare();
-  if (!database.isPostgres)
-    // The real project lookup selects every column of the full table.
-    await database.client.executeMultiple(`
-      ALTER TABLE projects ADD COLUMN domain TEXT;
-      ALTER TABLE projects ADD COLUMN location_code INTEGER DEFAULT 2840;
-      ALTER TABLE projects ADD COLUMN language_code TEXT DEFAULT 'en';
-      ALTER TABLE projects ADD COLUMN created_at TEXT;
-      ALTER TABLE projects ADD COLUMN ai_research_keywords TEXT;
-      ALTER TABLE projects ADD COLUMN brand_name TEXT;
-    `);
-});
+beforeAll(() => database.prepare());
 afterAll(() => database.close());
 
 async function organization() {
@@ -92,4 +80,22 @@ it("counts this month's real cost, or the estimate until it settles", async () =
       { feature: "keyword_research", committed: 25 },
     ]),
   );
+  // A picked-projects member cannot read organization-wide spend (which names every project).
+  await expect(
+    SpendLimitService.organization({ ...owner, role: "member" }),
+  ).rejects.toMatchObject({ code: "FORBIDDEN" });
+  // Project spend for a picked-projects member omits the org-wide limit row.
+  await SpendLimitService.save(owner, {
+    projectId: null,
+    monthlyLimitCredits: 1000,
+  });
+  await SpendLimitService.save(owner, {
+    projectId,
+    monthlyLimitCredits: 200,
+  });
+  const memberProjectSpend = await SpendLimitService.project(
+    { ...owner, role: "member" },
+    projectId,
+  );
+  expect(memberProjectSpend.uses.map((u) => u.scope)).toEqual(["project"]);
 });

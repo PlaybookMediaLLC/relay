@@ -1,17 +1,11 @@
 import { z } from "zod";
+import { GATE_PACKS, type GatePack } from "./gatePacks";
 import { isValidPathPattern } from "./path-pattern";
 
 // RFC-0015 5.4: relay-gate.json, the release gate settings that live in the
 // repository and are reviewed like code. Project settings give the
 // defaults; the file wins.
-export const GATE_PACKS = [
-  "seo",
-  "accessibility",
-  "links",
-  "security",
-  "performance",
-] as const;
-export type GatePack = (typeof GATE_PACKS)[number];
+export { GATE_PACKS, type GatePack };
 
 const percent = z.number().min(0).max(1_000);
 const gateConfigSchema = z

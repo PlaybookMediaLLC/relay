@@ -1,7 +1,8 @@
 import { env } from "cloudflare:workers";
+import { chunk } from "remeda";
 import {
   clusterKey,
-  loadAxe,
+  loadAxeCached,
   runAxe,
 } from "@/server/features/accessibility/axeRun";
 import {
@@ -95,7 +96,7 @@ export async function checkAccessibility(
       "The preview is protected, so the browser could not load it. Accessibility was not checked.",
     );
   const browser = env.BROWSER;
-  const source = browser ? await loadAxe() : null;
+  const source = browser ? await loadAxeCached() : null;
   if (!browser || !source)
     return skipped(
       "The browser was not available. Accessibility was not checked.",
@@ -121,23 +122,28 @@ export async function checkAccessibility(
   }
   const findings: Finding[] = [];
   try {
-    for (const path of paths) {
-      const [base, preview] = await Promise.all([
-        runAxe(
-          browser,
-          pageUrl(plan.baseOrigin, path, plan.trailingSlash),
-          source,
-        ),
-        runAxe(
-          browser,
-          pageUrl(plan.previewOrigin, path, plan.trailingSlash),
-          source,
-        ),
-      ]);
-      if ("result" in base && "result" in preview)
-        findings.push(
-          ...(await newViolations(base.result, preview.result, path)),
-        );
+    // Run 2 paths (4 renders) concurrently to stay within browser/CPU limits.
+    for (const batch of chunk(paths, 2)) {
+      const batchFindings = await Promise.all(
+        batch.map(async (path) => {
+          const [base, preview] = await Promise.all([
+            runAxe(
+              browser,
+              pageUrl(plan.baseOrigin, path, plan.trailingSlash),
+              source,
+            ),
+            runAxe(
+              browser,
+              pageUrl(plan.previewOrigin, path, plan.trailingSlash),
+              source,
+            ),
+          ]);
+          return "result" in base && "result" in preview
+            ? newViolations(base.result, preview.result, path)
+            : [];
+        }),
+      );
+      findings.push(...batchFindings.flat());
     }
   } finally {
     await settleRenderingLocks({

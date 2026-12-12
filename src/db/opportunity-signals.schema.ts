@@ -1,3 +1,4 @@
+import { sql } from "drizzle-orm";
 import {
   index,
   integer,
@@ -38,6 +39,8 @@ export const auditPageInlinks = sqliteTable(
       t.sourcePageId,
     ),
     index("audit_page_inlinks_project_audit_idx").on(t.projectId, t.auditId),
+    index("audit_page_inlinks_target_page_idx").on(t.targetPageId),
+    index("audit_page_inlinks_source_page_idx").on(t.sourcePageId),
   ],
 );
 
@@ -76,6 +79,10 @@ export const opportunityAuditEvidence = sqliteTable(
       t.projectId,
       t.opportunityId,
     ),
+    index("opportunity_audit_evidence_audit_idx").on(t.auditId),
+    index("opportunity_audit_evidence_issue_idx")
+      .on(t.auditIssueId)
+      .where(sql`${t.auditIssueId} is not null`),
   ],
 );
 
@@ -146,6 +153,7 @@ export const opportunityLinkEvidence = sqliteTable(
       t.projectId,
       t.opportunityId,
     ),
+    index("opportunity_link_evidence_audit_idx").on(t.auditId),
   ],
 );
 
@@ -216,6 +224,7 @@ export const opportunityAccessibilityEvidence = sqliteTable(
       t.opportunityId,
       t.runId,
     ),
+    index("opportunity_accessibility_evidence_audit_idx").on(t.auditId),
   ],
 );
 

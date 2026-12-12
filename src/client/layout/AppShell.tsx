@@ -7,8 +7,18 @@ import {
   MissingSeoSetupModal,
   SeoApiStatusBanners,
 } from "@/client/layout/AppShellParts";
-import { GscReEngagementModal } from "@/client/features/gsc/GscReEngagementModal";
 import { Sidebar } from "@/client/components/Sidebar";
+// playbook-seam: lazy-load GscReEngagementModal so it stays out of non-GSC routes
+const WrappedPopup = React.lazy(() =>
+  import("@/client/features/wrapped/WrappedPopup").then((m) => ({
+    default: m.WrappedPopup,
+  })),
+);
+const GscReEngagementModal = React.lazy(() =>
+  import("@/client/features/gsc/GscReEngagementModal").then((m) => ({
+    default: m.GscReEngagementModal,
+  })),
+);
 import { getSeoApiKeyStatus } from "@/serverFunctions/config";
 import { getLastProjectId } from "@/client/lib/active-project";
 import { isPaidResearchPath } from "@/client/navigation/items";
@@ -102,6 +112,16 @@ export function AuthenticatedAppLayout({
     shouldCheckSeoApiKeyStatus,
   ]);
 
+  // SEO Wrapped's one-time popup is about the project the app opened on, so
+  // moving to another project never brings it up mid-session.
+  const [openedProjectId, setOpenedProjectId] = React.useState(
+    projectId ?? null,
+  );
+  React.useEffect(() => {
+    if (projectId) setOpenedProjectId((current) => current ?? projectId);
+  }, [projectId]);
+  const [wrappedOpen, setWrappedOpen] = React.useState(false);
+
   const shouldShowSeoApiWarning =
     !seoApiKeyStatusError &&
     isSeoApiKeyConfigured === false &&
@@ -158,14 +178,28 @@ export function AuthenticatedAppLayout({
         />
       ) : null}
 
-      {ready ? (
-        <GscReEngagementModal
-          projectId={sidebarProjectId}
-          suppressed={
-            showMissingSeoApiKeyModal ||
-            !location.pathname.endsWith("/search-performance")
-          }
-        />
+      {ready && openedProjectId && projectId === openedProjectId ? (
+        <React.Suspense fallback={null}>
+          <WrappedPopup
+            projectId={openedProjectId}
+            suppressed={
+              showMissingSeoApiKeyModal ||
+              location.pathname === `/p/${openedProjectId}/wrapped`
+            }
+            onOpenChange={setWrappedOpen}
+          />
+        </React.Suspense>
+      ) : null}
+
+      {ready &&
+      !showMissingSeoApiKeyModal &&
+      location.pathname.endsWith("/search-performance") ? (
+        <React.Suspense fallback={null}>
+          <GscReEngagementModal
+            projectId={sidebarProjectId}
+            suppressed={wrappedOpen}
+          />
+        </React.Suspense>
       ) : null}
     </SidebarProvider>
   );
@@ -177,7 +211,7 @@ function TopBar() {
   const { isMobile } = useSidebar();
   if (!isMobile) return null;
   return (
-    <div className="flex h-11 shrink-0 items-center gap-2 border-b border-border/70 bg-background/80 px-2 backdrop-blur-md">
+    <div className="flex h-[calc(--spacing(11)+env(safe-area-inset-top))] pt-[env(safe-area-inset-top)] shrink-0 items-center gap-2 border-b border-border/70 bg-background/80 px-2 backdrop-blur-md">
       <SidebarTrigger
         aria-label="Toggle sidebar"
         className="text-muted-foreground hover:text-foreground"

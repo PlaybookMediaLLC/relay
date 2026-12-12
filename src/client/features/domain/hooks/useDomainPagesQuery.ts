@@ -1,4 +1,4 @@
-import { useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { getDomainPagesPage } from "@/serverFunctions/domain";
 import { toPageSortMode } from "@/client/features/domain/utils";
 import type { ResearchScope } from "@/shared/researchScope";
@@ -52,5 +52,7 @@ export function useDomainPagesQuery(input: DomainPagesQueryInput) {
         },
       }),
     staleTime: 60_000,
+    // playbook-seam: avoid blank table flash when paging/sorting/filtering domain pages
+    placeholderData: keepPreviousData,
   });
 }

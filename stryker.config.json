@@ -1,0 +1,45 @@
+{
+  "$schema": "./node_modules/@stryker-mutator/core/schema/stryker-schema.json",
+  "testRunner": "vitest",
+  "vitest": {
+    "configFile": "vite.config.ts"
+  },
+  "incremental": true,
+  "incrementalFile": ".stryker-tmp/incremental.json",
+  "tempDirName": ".stryker-tmp/sandbox",
+  "checkers": [],
+  "coverageAnalysis": "perTest",
+  "concurrency": 2,
+  "timeoutMS": 15000,
+  "mutate": [
+    "src/shared/billing.ts",
+    "src/shared/safe-url.ts",
+    "src/lib/org-permissions.ts",
+    "src/server/billing/autumnErrors.ts",
+    "src/server/billing/spendLedger.ts",
+    "src/server/billing/spendAdmission.ts",
+    "src/server/billing/spendReconcile.ts",
+    "src/server/billing/customer-status-sync.ts",
+    "src/server/billing/plan-upgrade.ts",
+    "src/server/lib/audit/url-policy.ts",
+    "src/server/lib/cryptoHex.ts",
+    "src/server/lib/startWorkflow.ts",
+    "src/server/lib/jsonParse.ts",
+    "src/server/lib/errorBoundary.ts",
+    "src/server/mcp/project-auth.ts",
+    "src/server/features/opportunities/services/opportunityDecisions.ts",
+    "src/server/features/publishing/repositories/beginExecution.ts",
+    "src/server/features/publishing/repositories/checkpoint.ts",
+    "src/server/features/experiments/RevertService.ts",
+    "src/server/auth/repositories/TeamAccessRepository.ts"
+  ],
+  "reporters": ["clear-text", "progress", "json"],
+  "jsonReporter": {
+    "fileName": "reports/mutation/stryker-report.json"
+  },
+  "thresholds": {
+    "high": 85,
+    "low": 70,
+    "break": 70
+  }
+}

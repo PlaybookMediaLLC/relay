@@ -1,3 +1,4 @@
+import { AuditStatus } from "@/shared/audit-status";
 import {
   aliasedTable,
   and,
@@ -13,6 +14,7 @@ import {
   or,
   sql,
 } from "drizzle-orm";
+import { chunk } from "remeda";
 import { db } from "@/db";
 import { runBatch } from "@/db/runBatch";
 import {
@@ -145,69 +147,29 @@ async function countRequestedBefore(cutoff: string) {
  * and Google grants.
  */
 async function buildInventory(userId: string, organizationIds: string[]) {
-  // inArray with an empty list is invalid SQL, so project-scoped queries are
-  // skipped when there is nothing to scope them to.
-  const projectIds =
-    organizationIds.length === 0
-      ? []
-      : (
-          await db
-            .select({ id: projects.id })
-            .from(projects)
-            .where(inArray(projects.organizationId, organizationIds))
-        ).map((row) => row.id);
-  const inProjects = <T>(query: () => Promise<T[]>) =>
-    projectIds.length === 0 ? Promise.resolve([] as T[]) : query();
-
-  const samSessionIds = (
-    await db
-      .select({ id: samSessions.id })
-      .from(samSessions)
-      .where(eq(samSessions.userId, userId))
-  ).map((row) => row.id);
-
-  // Scratchpad DOs self-destroy at finalize and via a 7-day alarm, and the
-  // audit-progress KV key has a 30-minute TTL, so older audits have no
-  // Cloudflare state left to erase. startedAt is ISO text, so it compares as
-  // a string.
+  const otherGrant = aliasedTable(account, "other_grant");
   const auditCutoff = new Date(
     Date.now() - 30 * 24 * 60 * 60 * 1000,
   ).toISOString();
-  const auditIds = (
-    await inProjects(() =>
-      db
-        .select({ id: audits.id })
-        .from(audits)
-        .where(
-          and(
-            inArray(audits.projectId, projectIds),
-            or(gt(audits.startedAt, auditCutoff), eq(audits.status, "running")),
-          ),
-        ),
-    )
-  ).map((row) => row.id);
 
-  const r2Keys = (
-    await inProjects(() =>
-      db
-        .selectDistinct({ r2Key: auditLighthouseResults.r2Key })
-        .from(auditLighthouseResults)
-        .innerJoin(audits, eq(audits.id, auditLighthouseResults.auditId))
-        .where(
-          and(
-            inArray(audits.projectId, projectIds),
-            isNotNull(auditLighthouseResults.r2Key),
+  // Stage 1: fetch user's projects, sam sessions, and revocable Google grants in parallel.
+  const [projectIds, samSessionIds, googleAccounts] = await Promise.all([
+    organizationIds.length === 0
+      ? Promise.resolve([] as string[])
+      : Promise.all(
+          chunk(organizationIds, 90).map((orgBatch) =>
+            db
+              .select({ id: projects.id })
+              .from(projects)
+              .where(inArray(projects.organizationId, orgBatch)),
           ),
-        ),
-    )
-  ).flatMap((row) => (row.r2Key ? [row.r2Key] : []));
-
-  // Google revokes every scope our client holds for a Google account, so a
-  // grant another OpenSEO user also holds is left alone; deleting the
-  // user's row is what stops it working for them.
-  const otherGrant = aliasedTable(account, "other_grant");
-  const googleAccounts = (
-    await db
+        ).then((batches) => batches.flat().map((row) => row.id)),
+    db
+      .select({ id: samSessions.id })
+      .from(samSessions)
+      .where(eq(samSessions.userId, userId))
+      .then((rows) => rows.map((row) => row.id)),
+    db
       .selectDistinct({
         providerId: account.providerId,
         accountId: account.accountId,
@@ -237,14 +199,60 @@ async function buildInventory(userId: string, organizationIds: string[]) {
           ),
         ),
       )
-  ).flatMap((row) =>
-    isGoogleProviderId(row.providerId)
-      ? [{ providerId: row.providerId, accountId: row.accountId }]
-      : [],
-  );
+      .then((rows) =>
+        rows.flatMap((row) =>
+          isGoogleProviderId(row.providerId)
+            ? [{ providerId: row.providerId, accountId: row.accountId }]
+            : [],
+        ),
+      ),
+  ]);
 
-  const activeAuditWorkflowIds = (
-    await inProjects(() =>
+  const inProjectChunks = <T>(query: (ids: string[]) => Promise<T[]>) =>
+    projectIds.length === 0
+      ? Promise.resolve([] as T[])
+      : Promise.all(chunk(projectIds, 90).map(query)).then((batches) =>
+          batches.flat(),
+        );
+
+  // Stage 2: fetch all project-scoped external resources in parallel (chunked for D1).
+  const [
+    auditIds,
+    r2Keys,
+    activeAuditWorkflowIds,
+    activeRankWorkflowIds,
+    activeAiVisibilityWorkflowIds,
+    activeLocalRankWorkflowIds,
+  ] = await Promise.all([
+    inProjectChunks((ids) =>
+      db
+        .select({ id: audits.id })
+        .from(audits)
+        .where(
+          and(
+            inArray(audits.projectId, ids),
+            or(
+              gt(audits.startedAt, auditCutoff),
+              eq(audits.status, AuditStatus.Running),
+            ),
+          ),
+        ),
+    ).then((rows) => rows.map((row) => row.id)),
+    inProjectChunks((ids) =>
+      db
+        .selectDistinct({ r2Key: auditLighthouseResults.r2Key })
+        .from(auditLighthouseResults)
+        .innerJoin(audits, eq(audits.id, auditLighthouseResults.auditId))
+        .where(
+          and(
+            inArray(audits.projectId, ids),
+            isNotNull(auditLighthouseResults.r2Key),
+          ),
+        ),
+    ).then((rows) => [
+      ...new Set(rows.flatMap((row) => (row.r2Key ? [row.r2Key] : []))),
+    ]),
+    inProjectChunks((ids) =>
       db
         .select({
           id: sql<string>`coalesce(${audits.workflowInstanceId}, ${audits.id})`,
@@ -252,54 +260,48 @@ async function buildInventory(userId: string, organizationIds: string[]) {
         .from(audits)
         .where(
           and(
-            inArray(audits.projectId, projectIds),
-            eq(audits.status, "running"),
+            inArray(audits.projectId, ids),
+            eq(audits.status, AuditStatus.Running),
           ),
         ),
-    )
-  ).map((row) => row.id);
-  const activeRankWorkflowIds = (
-    await inProjects(() =>
+    ).then((rows) => rows.map((row) => row.id)),
+    inProjectChunks((ids) =>
       db
         .select({ id: rankCheckRuns.id })
         .from(rankCheckRuns)
         .where(
           and(
-            inArray(rankCheckRuns.projectId, projectIds),
+            inArray(rankCheckRuns.projectId, ids),
             inArray(rankCheckRuns.status, ["pending", "running"]),
           ),
         ),
-    )
-  ).map((row) => row.id);
-  const activeAiVisibilityWorkflowIds = (
-    await inProjects(() =>
+    ).then((rows) => rows.map((row) => row.id)),
+    inProjectChunks((ids) =>
       db
         .select({ id: aiRuns.id })
         .from(aiRuns)
         .where(
           and(
-            inArray(aiRuns.projectId, projectIds),
+            inArray(aiRuns.projectId, ids),
             inArray(aiRuns.status, ["queued", "running"]),
           ),
         ),
-    )
-  ).map((row) => row.id);
-  const activeLocalRankWorkflowIds = (
-    await inProjects(() =>
+    ).then((rows) => rows.map((row) => row.id)),
+    inProjectChunks((ids) =>
       db
         .select({ id: localRankChecks.id })
         .from(localRankChecks)
         .where(
           and(
-            inArray(localRankChecks.projectId, projectIds),
+            inArray(localRankChecks.projectId, ids),
             inArray(localRankChecks.status, [
               LocalScanStatus.Queued,
               LocalScanStatus.Running,
             ]),
           ),
         ),
-    )
-  ).map((row) => row.id);
+    ).then((rows) => rows.map((row) => row.id)),
+  ]);
 
   return {
     projectIds,

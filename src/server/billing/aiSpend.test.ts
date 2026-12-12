@@ -25,7 +25,10 @@ vi.mock("cloudflare:workers", () => ({
     },
   },
 }));
-vi.mock("@/db", () => ({ db: database.db }));
+vi.mock("@/db", () => ({
+  db: database.db,
+  withPgClient: <T>(fn: () => Promise<T>) => fn(),
+}));
 vi.mock("@/db/d1/client", () => ({ d1Db: database.db }));
 vi.mock("@/db/pg/client", () => ({ pgDb: database.db }));
 vi.mock("@/server/lib/runtime-env", () => ({

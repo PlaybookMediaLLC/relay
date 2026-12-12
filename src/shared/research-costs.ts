@@ -1,13 +1,13 @@
 import { getKeywordDataProvider } from "./keyword-locations";
-import { creditsForProviderUsd } from "./billing";
-import { costPerSerpAtDepth, serpKeywordCostMultiplier } from "./rank-tracking";
+import { creditsForProviderUsd, LOCAL_VOLUME_COST_USD } from "./billing";
+import { costPerSerpRead, serpKeywordCostMultiplier } from "./rank-tracking";
 
 // Shared with the provider metering estimates; costs are raw USD before markup.
-export const GOOGLE_ADS_LIVE_TASK_USD = 0.09;
+export const GOOGLE_ADS_LIVE_TASK_USD = LOCAL_VOLUME_COST_USD;
 export const KEYWORD_SERP_INITIAL_DEPTH = 10;
-// ponytail: mirrors SERP_READS_PER_QUERY (3) high-priority (2x) reads in
-// server/lib/dataforseo/pricing.ts; move that constant to src/shared if it changes.
-const KEYWORD_SERP_READ_FACTOR = 3 * 2;
+// High-priority (priority 2) organic SERP read doubles the standard-queue rate
+// (mirrors dataforseoPricing.serp.taskPost in server/lib/dataforseo/pricing.ts).
+const KEYWORD_SERP_READ_FACTOR = 2;
 export const WEBSITE_RESEARCH_ESTIMATED_CREDITS = 200;
 
 export function labsUsd(rows: number, clickstream = false) {
@@ -47,7 +47,7 @@ export function keywordResearchCost(input: {
       ...research,
       ...(input.locationName ? [GOOGLE_ADS_LIVE_TASK_USD] : []),
       KEYWORD_SERP_READ_FACTOR *
-        costPerSerpAtDepth(KEYWORD_SERP_INITIAL_DEPTH) *
+        costPerSerpRead(KEYWORD_SERP_INITIAL_DEPTH) *
         serpKeywordCostMultiplier(keyword),
     ];
   });

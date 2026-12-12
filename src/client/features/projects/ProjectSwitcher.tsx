@@ -10,7 +10,16 @@ import {
   FoldersIcon as FolderCog,
 } from "@phosphor-icons/react";
 import { setLastProjectId } from "@/client/lib/active-project";
-import { CreateProjectModal } from "@/client/features/projects/CreateProjectModal";
+// playbook-seam: lazy-load CreateProjectModal (157 KB of Form/Select/locations) on click
+const CreateProjectModal = React.lazy(() =>
+  import("@/client/features/projects/CreateProjectModal").then((m) => ({
+    default: m.CreateProjectModal,
+  })),
+);
+import {
+  useIsLimitedToPickedProjects,
+  useOrgPermission,
+} from "@/client/features/team/organizationQueries";
 import {
   Combobox,
   ComboboxContent,
@@ -66,6 +75,8 @@ export function ProjectSwitcher({
 }) {
   const router = useRouter();
   const [creating, setCreating] = React.useState(false);
+  const canCreateProject = useOrgPermission({ project: ["create"] });
+  const canManageProjects = !useIsLimitedToPickedProjects();
   const [open, setOpen] = React.useState(false);
   const projectsQuery = useQuery({ ...projectsQueryOptions(), enabled: ready });
   const projects = projectsQuery.data ?? [];
@@ -222,34 +233,38 @@ export function ProjectSwitcher({
           </ComboboxList>
           <Separator />
           <div className="grid gap-0.5 p-1">
-            <Button
-              variant="ghost"
-              className="justify-start"
-              onClick={() => {
-                setOpen(false);
-                setCreating(true);
-              }}
-            >
-              <Plus className="size-4" />
-              New project
-            </Button>
-            <Button
-              nativeButton={false}
-              render={
-                <Link
-                  to="/projects"
-                  onClick={() => {
-                    setOpen(false);
-                    onCloseDrawer?.();
-                  }}
-                />
-              }
-              variant="ghost"
-              className="justify-start"
-            >
-              <FolderCog className="size-4" />
-              Manage projects
-            </Button>
+            {canCreateProject ? (
+              <Button
+                variant="ghost"
+                className="justify-start"
+                onClick={() => {
+                  setOpen(false);
+                  setCreating(true);
+                }}
+              >
+                <Plus className="size-4" />
+                New project
+              </Button>
+            ) : null}
+            {canManageProjects ? (
+              <Button
+                nativeButton={false}
+                render={
+                  <Link
+                    to="/projects"
+                    onClick={() => {
+                      setOpen(false);
+                      onCloseDrawer?.();
+                    }}
+                  />
+                }
+                variant="ghost"
+                className="justify-start"
+              >
+                <FolderCog className="size-4" />
+                Manage projects
+              </Button>
+            ) : null}
             {/* playbook-seam: RFC-0007 6.1, the organization's portfolio. */}
             <Button
               nativeButton={false}
@@ -272,12 +287,14 @@ export function ProjectSwitcher({
         </ComboboxContent>
       </Combobox>
       {creating ? (
-        <CreateProjectModal
-          onClose={() => {
-            setCreating(false);
-            onCloseDrawer?.();
-          }}
-        />
+        <React.Suspense fallback={null}>
+          <CreateProjectModal
+            onClose={() => {
+              setCreating(false);
+              onCloseDrawer?.();
+            }}
+          />
+        </React.Suspense>
       ) : null}
     </>
   );

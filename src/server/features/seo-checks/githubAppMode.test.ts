@@ -48,10 +48,6 @@ const FILE = "app/pricing/page.tsx";
 
 beforeAll(async () => {
   await database.prepare();
-  if (!database.isPostgres)
-    await database.client.execute(
-      "ALTER TABLE projects ADD COLUMN domain TEXT",
-    );
   vi.stubGlobal("fetch", mocks.fetch);
 });
 afterAll(async () => {

@@ -1,5 +1,10 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
+import {
+  hasTrustpilotReviews,
+  TrustpilotRating,
+  TrustpilotReviews,
+} from "@/components/trustpilot";
 import { MetaEvent, trackMetaEvent } from "@/lib/meta-pixel";
 import { buildPageSeo } from "@/lib/seo";
 
@@ -8,7 +13,7 @@ export const Route = createFileRoute("/_marketing/pricing")({
     buildPageSeo({
       title: "OpenSEO Pricing: Plans from $10 a Month",
       description:
-        "Plans from $10/mo, each with usage included every month. Pro and Agency include 20% more usage than you pay for. Estimate what your month would cost.",
+        "Plans from $10/mo, each with usage included every month. Pro and Max include 20% more usage than you pay for. Estimate what your month would cost.",
       path: "/pricing",
     }),
   component: Pricing,
@@ -85,11 +90,11 @@ const CREDITS_PER_UNIT = {
 } as const;
 
 /* ------------------------------------------------------------------ *
- * Plans — the cards at the top of the page. Pro and Agency include 20%
+ * Plans — the cards at the top of the page. Pro and Max include 20%
  * more usage than their price.
  * ------------------------------------------------------------------ */
 /** The plan's ?plan= value on the app's subscribe page. */
-type CheckoutPlan = "base" | "pro" | "agency";
+type CheckoutPlan = "base" | "pro" | "max";
 
 type Plan = {
   name: string;
@@ -158,12 +163,12 @@ const PLANS: Plan[] = [
     ],
   },
   {
-    name: "Agency",
-    id: "agency",
+    name: "Max",
+    id: "max",
     priceUsd: 100,
     annualPriceUsd: 1000,
     includedUsageUsd: 120,
-    audience: "For agencies with many clients.",
+    audience: "For teams running SEO at scale.",
     features: [
       "Everything in Pro",
       "20% more usage than you pay for",
@@ -333,6 +338,15 @@ function Pricing() {
           <PlanCard key={plan.name} plan={plan} yearly={yearly} />
         ))}
       </section>
+
+      {hasTrustpilotReviews ? (
+        <section aria-label="Reviews" className="mt-12 text-center">
+          <TrustpilotRating />
+          <div className="mt-5">
+            <TrustpilotReviews layout="grid" limit={3} />
+          </div>
+        </section>
+      ) : null}
 
       {/* 3. How usage works */}
       <section className="mx-auto mt-16 max-w-4xl">

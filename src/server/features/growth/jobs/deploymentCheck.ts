@@ -16,21 +16,30 @@ export async function deploymentCheckJob(context: JobContext) {
   });
   const pending = items.filter((item) => !item.deployedAt);
   let detected = 0;
+  // Serialize within a project: refreshPull and DeploymentSignalService.refresh
+  // acquire the exclusive project-wide publishing:${projectId} claim, so
+  // concurrent Promise.all items for the same project collide with CONFLICT.
   for (const item of pending) {
     const input = { projectId: context.projectId, experimentId: item.id };
     if (item.pullRequestState !== "merged") {
       const pull = await ExperimentService.refreshPull(context.actor, input);
       context.log("info", `${item.targetUrl}: ${pull.message}`);
     }
-    const detail = await ExperimentRepository.get(context.projectId, item.id);
-    if (detail?.experiment.pullRequestState !== "merged") continue;
+    const pullState =
+      item.pullRequestState === "merged"
+        ? "merged"
+        : await ExperimentRepository.getPullState(context.projectId, item.id);
+    if (pullState !== "merged") continue;
     const signals = await DeploymentSignalService.refresh(context.actor, input);
     context.log(
       signals.ok ? "info" : "warn",
       `${item.targetUrl}: ${signals.message}`,
     );
-    const after = await ExperimentRepository.get(context.projectId, item.id);
-    if (!after?.signals.some((signal) => signal.kind !== "human_attestation"))
+    const afterSignals = await ExperimentRepository.listSignals(
+      context.projectId,
+      item.id,
+    );
+    if (!afterSignals.some((signal) => signal.kind !== "human_attestation"))
       continue;
     detected++;
     await GrowthJobRepository.notify({

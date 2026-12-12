@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/client/components/ui/button";
 import { Input } from "@/client/components/ui/input";
@@ -11,6 +11,7 @@ import {
   SheetTitle,
 } from "@/client/components/ui/sheet";
 import { dateLabel } from "@/client/features/opportunities/shared";
+import { useTriggerRunProgress } from "@/client/hooks/useTriggerRunProgress";
 import { SupportSource } from "./SupportSource";
 import {
   getDocsSettings,
@@ -29,21 +30,26 @@ export function DocsSettings({ projectId }: { projectId: string }) {
   const [open, setOpen] = useState(false);
   const [pathPrefix, setPathPrefix] = useState("");
   const [directory, setDirectory] = useState("");
-  const refresh = () => client.invalidateQueries({ queryKey });
+  const refresh = useCallback(
+    () =>
+      void client.invalidateQueries({ queryKey: ["docs-settings", projectId] }),
+    [client, projectId],
+  );
   const save = useMutation({
     meta: { errorToast: false },
     mutationFn: () =>
       saveDocsSettings({ data: { projectId, pathPrefix, directory } }),
     onSuccess: () => {
       setOpen(false);
-      void refresh();
+      refresh();
     },
   });
   const index = useMutation({
     meta: { errorToast: false },
     mutationFn: () => indexDocsNow({ data: { projectId } }),
-    onSuccess: () => void refresh(),
+    onSuccess: refresh,
   });
+  const bgRun = useTriggerRunProgress(index.data?.triggerRun, refresh);
   const data = query.data;
   if (!data) return null;
   const { settings } = data;
@@ -121,7 +127,7 @@ export function DocsSettings({ projectId }: { projectId: string }) {
             <Button
               size="sm"
               variant="outline"
-              pending={index.isPending}
+              pending={index.isPending || bgRun.status === "running"}
               onClick={() => index.mutate()}
             >
               Index now
@@ -129,7 +135,17 @@ export function DocsSettings({ projectId }: { projectId: string }) {
           )}
         </div>
       )}
-      {index.data && <p role="status">{index.data.summary}</p>}
+      {index.data && (
+        <p role="status">
+          {bgRun.status === "unavailable"
+            ? "Live progress is unavailable. Refresh this page to check the latest index."
+            : bgRun.status === "failed"
+              ? "Indexing failed. Try again."
+              : bgRun.status === "completed"
+                ? "Docs indexing finished."
+                : index.data.summary}
+        </p>
+      )}
       {settings && (
         <SupportSource projectId={projectId} canManage={data.canManage} />
       )}

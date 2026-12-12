@@ -62,9 +62,15 @@ async function readThrough<T>(input: {
     }
     const value = input.schema.parse(await input.load());
     const result = { value, fetchedAt: new Date().toISOString() };
-    if (input.shouldCache?.(value) ?? true)
-      await setCached(key, result, 90 * 86400);
-    await DataRefreshClaimRepository.finish(key, token, 0);
+    // playbook-seam: write R2 cache and release claim concurrently instead of serially
+    await Promise.all([
+      (input.shouldCache?.(value) ?? true)
+        ? setCached(key, result, 90 * 86400).catch((error) => {
+            console.error("dashboard.cache-write failed:", error);
+          })
+        : Promise.resolve(),
+      DataRefreshClaimRepository.finish(key, token, 0),
+    ]);
     return { ...result, stale: false, refreshError: null };
   } catch (error) {
     await DataRefreshClaimRepository.finish(key, token, 5 * 60_000);
@@ -110,9 +116,32 @@ async function readCached<T>(input: {
   return parsed.success ? parsed.data : null;
 }
 
+// playbook-seam: store a compact summary alongside a large cached payload so
+// aggregate readers (such as PortfolioService) avoid downloading 25k-row blobs.
+async function writeCached<T>(input: {
+  namespace: string;
+  organizationId: string;
+  params: Record<string, unknown>;
+  value: T;
+  fetchedAt: string;
+}) {
+  const key = await buildCacheKey(input.namespace, {
+    ...input.params,
+    organizationId: input.organizationId,
+  });
+  await setCached(
+    key,
+    { value: input.value, fetchedAt: input.fetchedAt },
+    90 * 86400,
+  ).catch((error) => {
+    console.error("dashboard.cache-summary-write failed:", error);
+  });
+}
+
 export const DashboardCacheService = {
   readThrough,
   readCached, // playbook-seam
+  writeCached, // playbook-seam
   gscNamespace,
   deleteGscCache,
 };

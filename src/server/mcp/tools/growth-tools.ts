@@ -75,8 +75,9 @@ export const listOpportunitiesTool = {
   },
   handler: withMcpProjectAuth(
     async (args: z.infer<z.ZodObject<typeof listInputSchema>>, context) => {
+      const auth = { ...context.auth, project: context.project };
       const result = await OpportunityService.list(
-        context.auth,
+        auth,
         listOpportunitiesInputSchema.parse(args),
       );
       const lines = result.rows.map(
@@ -118,23 +119,17 @@ export const getOpportunityTool = {
   },
   handler: withMcpProjectAuth(async (args: OpportunityArgs, context) => {
     const { projectId, opportunityId } = args;
-    const [detail, publishing, drafts, experiments, investigations] =
+    const auth = { ...context.auth, project: context.project };
+    const [detail, publishing, drafts, results, investigations] =
       await Promise.all([
-        getOpportunity(context.auth, projectId, opportunityId),
-        MetadataProposalService.get(context.auth, projectId, opportunityId),
-        ProposalDraftService.list(context.auth, args),
-        ExperimentService.list(context.auth, {
-          projectId,
-          limit: 100,
-          offset: 0,
-        }),
-        OpportunityInvestigationService.listInvestigations(context.auth, args),
+        getOpportunity(auth, projectId, opportunityId),
+        MetadataProposalService.get(auth, projectId, opportunityId),
+        ProposalDraftService.list(auth, args),
+        ExperimentService.listForOpportunity(auth, projectId, opportunityId),
+        OpportunityInvestigationService.listInvestigations(auth, args),
       ]);
     const [investigation] = investigations;
     const { opportunity } = detail;
-    const results = experiments.items.filter(
-      (item) => item.opportunityId === opportunityId,
-    );
     const evidence = detail.evidence.filter(
       (row) => row.runId === opportunity.evidenceRunId,
     );
@@ -247,7 +242,10 @@ export const draftOpportunityDescriptionTool = {
   handler: withMcpProjectAuth(
     async (args: z.infer<z.ZodObject<typeof draftInputSchema>>, context) => {
       const { projectId, opportunityId } = args;
-      const draft = await ProposalDraftService.draft(context.auth, args);
+      const draft = await ProposalDraftService.draft(
+        { ...context.auth, project: context.project },
+        args,
+      );
       const sources = new Map(draft.sources.map((item) => [item.id, item]));
       const text =
         draft.status === "rejected_by_validation"
@@ -289,7 +287,7 @@ export const getOpportunityTicketTool = {
   },
   handler: withMcpProjectAuth(async (args: OpportunityArgs, context) => {
     const ticket = await getTicket(
-      context.auth,
+      { ...context.auth, project: context.project },
       args.projectId,
       args.opportunityId,
     );
@@ -326,9 +324,10 @@ export const getExperimentResultsTool = {
   handler: withMcpProjectAuth(
     async (args: z.infer<z.ZodObject<typeof resultsInputSchema>>, context) => {
       const { projectId, experimentId } = args;
+      const auth = { ...context.auth, project: context.project };
       const path = `/p/${projectId}/experiments`;
       if (experimentId) {
-        const detail = await ExperimentService.get(context.auth, {
+        const detail = await ExperimentService.get(auth, {
           projectId,
           experimentId,
         });
@@ -345,7 +344,7 @@ export const getExperimentResultsTool = {
           structuredContent: detail,
         });
       }
-      const list = await ExperimentService.list(context.auth, {
+      const list = await ExperimentService.list(auth, {
         projectId,
         limit: 50,
         offset: 0,

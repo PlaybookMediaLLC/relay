@@ -54,6 +54,24 @@ export function OpportunityReview({
           ...(decision === "deferred" ? { deferDays } : {}),
         },
       }),
+    onMutate: async ({ decision }) => {
+      const detailKey = opportunityKeys.detail(
+        opportunity.projectId,
+        opportunity.id,
+      );
+      await queryClient.cancelQueries({ queryKey: detailKey });
+      const previous = queryClient.getQueryData<{
+        opportunity: Opportunity;
+        [key: string]: unknown;
+      }>(detailKey);
+      if (previous) {
+        queryClient.setQueryData(detailKey, {
+          ...previous,
+          opportunity: { ...previous.opportunity, status: decision },
+        });
+      }
+      return { previous };
+    },
     onSuccess: (detail) => {
       queryClient.setQueryData(
         opportunityKeys.detail(opportunity.projectId, opportunity.id),
@@ -66,7 +84,13 @@ export function OpportunityReview({
       setNote("");
       toast.success("Review decision saved");
     },
-    onError: () => {
+    onError: (_err, _vars, ctx) => {
+      if (ctx?.previous) {
+        queryClient.setQueryData(
+          opportunityKeys.detail(opportunity.projectId, opportunity.id),
+          ctx.previous,
+        );
+      }
       setConfirmation(null);
       void queryClient.invalidateQueries({
         queryKey: opportunityKeys.all(opportunity.projectId),

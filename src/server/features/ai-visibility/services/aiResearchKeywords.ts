@@ -15,6 +15,7 @@ import {
 } from "@/types/schemas/projectWebsite";
 import { AppError } from "@/server/lib/errors";
 import { isHostedServerAuthMode } from "@/server/lib/runtime-env";
+import { isWorkflowActive } from "@/server/lib/startWorkflow"; // playbook-seam
 import { AiVisibilityRepository as repo } from "../repositories/AiVisibilityRepository";
 import {
   writeConfiguration,
@@ -49,7 +50,6 @@ const setupOutputSchema = z.object({
     .nullable(),
 });
 const setupInstanceId = (projectId: string) => `ai-research-setup-${projectId}`;
-const RUNNING = ["queued", "running", "waiting", "waitingForPause", "paused"];
 
 /** Setup researches only what is missing; the progress steps follow these. */
 function missingContext(sections: { key: string }[], competitors: unknown[]) {
@@ -67,7 +67,8 @@ async function readSetupRun(projectId: string) {
   ).catch(() => null);
   const status = await instance?.status().catch(() => null);
   if (!instance || !status) return { instance: null, status: "none" as const };
-  if (RUNNING.includes(status.status))
+  if (isWorkflowActive(status))
+    // playbook-seam
     return { instance, status: "running" as const };
   // Only a known cause leaves the server; other workflow errors stay generic.
   if (status.status !== "complete") {

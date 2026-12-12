@@ -1,13 +1,21 @@
-# Request explicit maintainer review for review-control changes.
-/.github/ @bensenescu
-/AGENTS.md @bensenescu
-/.claude/CLAUDE.md @bensenescu
-/.agents/skills/ @bensenescu
-/docs/maintainers/review-guidelines.md @bensenescu
+# Request explicit maintainer review for review-control and verification changes.
+/.github/ @yoanyombapro1234
+/AGENTS.md @yoanyombapro1234
+/.claude/CLAUDE.md @yoanyombapro1234
+/.claude/skills/ @yoanyombapro1234
+/.agents/skills/ @yoanyombapro1234
+/docs/maintainers/review-guidelines.md @yoanyombapro1234
+/docs/maintainers/adrs/ @yoanyombapro1234
+/docs/maintainers/verification/ @yoanyombapro1234
+/verification/ @yoanyombapro1234
+/.oxlintrc.json @yoanyombapro1234
+/tsconfig.json @yoanyombapro1234
+/knip.jsonc @yoanyombapro1234
+/scripts/ci-affected.mjs @yoanyombapro1234
 
 # Plugin distribution — these files define the MCP endpoint and skills
 # every plugin installer connects to; a silent change here ships to all
 # installed users on the next update.
-/plugins/ @bensenescu
-/.claude-plugin/ @bensenescu
-/.agents/plugins/ @bensenescu
+/plugins/ @yoanyombapro1234
+/.claude-plugin/ @yoanyombapro1234
+/.agents/plugins/ @yoanyombapro1234

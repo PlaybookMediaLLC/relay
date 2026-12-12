@@ -1,5 +1,4 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { GrowthJobService } from "@/server/features/growth/GrowthJobService";
 import {
   jsonNoStore,
   notFound,
@@ -12,6 +11,9 @@ export const Route = createFileRoute("/api/internal/growth/retention")({
     handlers: {
       POST: async ({ request }: { request: Request }) => {
         if ((await readSignedBody(request)) === null) return notFound();
+        // playbook-seam: lazy-load GrowthJobService out of eager Worker startup
+        const { GrowthJobService } =
+          await import("@/server/features/growth/GrowthJobService");
         return jsonNoStore(await GrowthJobService.retention());
       },
     },

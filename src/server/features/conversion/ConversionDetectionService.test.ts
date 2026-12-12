@@ -81,19 +81,7 @@ const report = (
 const landing = (path: string, device: string, numbers: number[]) =>
   [["example.com", path, device], numbers] as [string[], number[]];
 
-beforeAll(async () => {
-  await database.prepare();
-  if (!database.isPostgres)
-    // The project lookup selects every column of the full table.
-    await database.client.executeMultiple(`
-      ALTER TABLE projects ADD COLUMN domain TEXT;
-      ALTER TABLE projects ADD COLUMN location_code INTEGER DEFAULT 2840;
-      ALTER TABLE projects ADD COLUMN language_code TEXT DEFAULT 'en';
-      ALTER TABLE projects ADD COLUMN created_at TEXT;
-      ALTER TABLE projects ADD COLUMN ai_research_keywords TEXT;
-      ALTER TABLE projects ADD COLUMN brand_name TEXT;
-    `);
-});
+beforeAll(() => database.prepare());
 afterAll(() => database.close());
 beforeEach(() => {
   ga4.keyEvents.mockResolvedValue({

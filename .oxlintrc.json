@@ -10,6 +10,7 @@
     "dist",
     ".output",
     "web",
+    "vendor/elmo",
     "src/routeTree.gen.ts",
     "src/worker-configuration.d.ts",
     "scripts"
@@ -73,6 +74,21 @@
           {
             "group": ["@/db/d1", "@/db/d1/*", "@/db/pg", "@/db/pg/*"],
             "message": "Import the provider-aware `db` from \"@/db\", tables from \"@/db/schema\", and batched writes via \"@/db/runBatch\". Dialect-specific clients/schemas may only be imported by the seam files in src/db and src/lib/auth.ts, otherwise the code silently bypasses DATABASE_PROVIDER."
+          },
+          {
+            "group": [
+              "vendor/elmo",
+              "vendor/elmo/*",
+              "vendor/elmo/**",
+              "**/vendor/elmo",
+              "**/vendor/elmo/*",
+              "**/vendor/elmo/**"
+            ],
+            "message": "Do not import Elmo runtime modules from vendor/elmo into Relay. Elmo is a separately deployed Node + Postgres evidence service consumed over its read-only REST API (see docs/maintainers/ELMO-EVIDENCE-INTEGRATION.md)."
+          },
+          {
+            "group": ["web/*", "web/**", "**/web/src", "**/web/src/**"],
+            "message": "ADR-002: src/ MUST NEVER import from the separate web/ workspace. Move shared pure modules into src/shared/."
           }
         ]
       }
@@ -87,9 +103,136 @@
       }
     },
     {
+      "files": ["src/shared/**"],
+      "rules": {
+        "eslint/no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "@/db",
+                  "@/db/*",
+                  "@/server",
+                  "@/server/*",
+                  "@/serverFunctions",
+                  "@/serverFunctions/*",
+                  "@/client",
+                  "@/client/*"
+                ],
+                "message": "ADR-002: src/shared/ must stay pure (schemas, constants, pure logic only). NEVER import @/db, @/server, @/serverFunctions, or @/client."
+              },
+              {
+                "group": [
+                  "vendor/elmo",
+                  "vendor/elmo/*",
+                  "vendor/elmo/**",
+                  "**/vendor/elmo",
+                  "**/vendor/elmo/*",
+                  "**/vendor/elmo/**"
+                ],
+                "message": "Do not import Elmo runtime modules from vendor/elmo into Relay."
+              },
+              {
+                "group": ["web/*", "web/**", "**/web/src", "**/web/src/**"],
+                "message": "ADR-002: src/ MUST NEVER import from the separate web/ workspace."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["src/client/**"],
+      "rules": {
+        "eslint/no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": ["@/db", "@/db/*", "cloudflare:workers"],
+                "message": "ADR-002: src/client/ must not import server database modules or cloudflare:workers."
+              },
+              {
+                "group": [
+                  "vendor/elmo",
+                  "vendor/elmo/*",
+                  "vendor/elmo/**",
+                  "**/vendor/elmo",
+                  "**/vendor/elmo/*",
+                  "**/vendor/elmo/**"
+                ],
+                "message": "Do not import Elmo runtime modules from vendor/elmo into Relay."
+              },
+              {
+                "group": ["web/*", "web/**", "**/web/src", "**/web/src/**"],
+                "message": "ADR-002: src/ MUST NEVER import from the separate web/ workspace."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["src/server/**"],
+      "rules": {
+        "eslint/no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": ["@/client", "@/client/*"],
+                "message": "ADR-002: src/server/ must not import from @/client/. Extract shared pure helpers to src/shared/."
+              },
+              {
+                "group": ["@/db/d1", "@/db/d1/*", "@/db/pg", "@/db/pg/*"],
+                "message": "Import the provider-aware `db` from \"@/db\", tables from \"@/db/schema\", and batched writes via \"@/db/runBatch\"."
+              },
+              {
+                "group": [
+                  "vendor/elmo",
+                  "vendor/elmo/*",
+                  "vendor/elmo/**",
+                  "**/vendor/elmo",
+                  "**/vendor/elmo/*",
+                  "**/vendor/elmo/**"
+                ],
+                "message": "Do not import Elmo runtime modules from vendor/elmo into Relay."
+              },
+              {
+                "group": ["web/*", "web/**", "**/web/src", "**/web/src/**"],
+                "message": "ADR-002: src/ MUST NEVER import from the separate web/ workspace."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
       "files": ["src/db/**", "src/lib/auth.ts"],
       "rules": {
-        "eslint/no-restricted-imports": "off"
+        "eslint/no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "vendor/elmo",
+                  "vendor/elmo/*",
+                  "vendor/elmo/**",
+                  "**/vendor/elmo",
+                  "**/vendor/elmo/*",
+                  "**/vendor/elmo/**"
+                ],
+                "message": "Do not import Elmo runtime modules or database tables from vendor/elmo into Relay (see docs/maintainers/ELMO-EVIDENCE-INTEGRATION.md)."
+              },
+              {
+                "group": ["web/*", "web/**", "**/web/src", "**/web/src/**"],
+                "message": "ADR-002: src/ MUST NEVER import from the separate web/ workspace."
+              }
+            ]
+          }
+        ]
       }
     }
   ]

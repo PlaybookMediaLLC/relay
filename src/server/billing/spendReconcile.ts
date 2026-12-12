@@ -3,7 +3,10 @@ import { db } from "@/db";
 import { spendLedger } from "@/db/schema";
 import { isHostedServerAuthMode } from "@/server/lib/runtime-env";
 import type { CreditFeature } from "@/shared/billing-credit-features";
-import { AUTUMN_SEO_DATA_BALANCE_FEATURE_ID } from "@/shared/billing";
+import {
+  AUTUMN_SEO_DATA_BALANCE_FEATURE_ID,
+  STANDARD_HOLD_TTL_MS as HOLD_TTL_MS,
+} from "@/shared/billing";
 import { AI_TRACKING_HOLD_TTL_MS } from "@/server/lib/dataforseo/ai-tracking-billing";
 import {
   AI_TRACKING_LEDGER_FEATURE,
@@ -17,11 +20,10 @@ import {
 
 // RFC-0009 5.4, debt 2: charges whose finalize failed, retried every 15
 // minutes by the Trigger.dev task `spend-reconcile`.
-const HOLD_MS = 30 * 60_000; // HOLD_TTL_MS in subscription.ts
 const GRACE_MS = 5 * 60_000;
 const MAX_ATTEMPTS = 10;
 const BATCH = 100;
-const DATAFORSEO_FEATURES = [
+const METERED_FEATURES = [
   "keyword_research",
   "domain_overview",
   "backlinks",
@@ -30,11 +32,12 @@ const DATAFORSEO_FEATURES = [
   "ai_citations",
   "ai_prompt_responses",
   "local_seo",
+  "web_research",
 ] as const satisfies readonly CreditFeature[];
 const creditFeatureOf = (feature: string | null): CreditFeature =>
   feature === AI_TRACKING_LEDGER_FEATURE
     ? "ai_prompt_responses"
-    : (DATAFORSEO_FEATURES.find((known) => known === feature) ?? "agent");
+    : (METERED_FEATURES.find((known) => known === feature) ?? "agent");
 
 type Row = typeof spendLedger.$inferSelect;
 // A rendering lock lives for the whole audit, and a queued AI visibility
@@ -45,7 +48,7 @@ const holdMsOf = (row: Pick<Row, "provider" | "feature">) =>
     ? RENDERING_HOLD_TTL_MS
     : row.feature === AI_TRACKING_LEDGER_FEATURE
       ? AI_TRACKING_HOLD_TTL_MS
-      : HOLD_MS;
+      : HOLD_TTL_MS;
 const LONG_HOLD_MS = Math.max(RENDERING_HOLD_TTL_MS, AI_TRACKING_HOLD_TTL_MS);
 
 /**
@@ -117,7 +120,7 @@ export async function reconcileSpend(now = new Date()) {
                 isNull(spendLedger.feature),
                 ne(spendLedger.feature, AI_TRACKING_LEDGER_FEATURE),
               ),
-              lt(spendLedger.createdAt, staleSince(HOLD_MS)),
+              lt(spendLedger.createdAt, staleSince(HOLD_TTL_MS)),
             ),
             lt(spendLedger.createdAt, staleSince(LONG_HOLD_MS)),
           ),
@@ -125,53 +128,107 @@ export async function reconcileSpend(now = new Date()) {
       ),
     )
     .limit(BATCH);
-  for (const row of rows) {
-    if (row.status === "admitted") {
-      // The hold expired without a settlement, so nothing was charged.
-      await db
-        .update(spendLedger)
-        .set({
-          status: "released",
-          lastError: "Expired without settlement",
-          settledAt: now.toISOString(),
-        })
-        .where(
-          and(eq(spendLedger.id, row.id), eq(spendLedger.status, "admitted")),
-        );
-      counts.released++;
-      continue;
-    }
-    // Claim the attempt, so two runs never charge the same row.
-    const [claimed] = await db
-      .update(spendLedger)
-      .set({ attempts: row.attempts + 1 })
-      .where(
-        and(
-          eq(spendLedger.id, row.id),
-          eq(spendLedger.status, "settle_failed"),
-          eq(spendLedger.attempts, row.attempts),
-        ),
-      )
-      .returning({ id: spendLedger.id });
-    if (!claimed) continue;
-    try {
-      await charge(row, now);
-      await db
-        .update(spendLedger)
-        .set({
-          status: "settled",
-          lastError: null,
-          settledAt: now.toISOString(),
-        })
-        .where(eq(spendLedger.id, row.id));
-      counts.settled++;
-    } catch (error) {
-      await db
-        .update(spendLedger)
-        .set({ lastError: error instanceof Error ? error.name : "unknown" })
-        .where(eq(spendLedger.id, row.id));
-      counts.failed++;
-    }
+  const RECONCILE_CONCURRENCY = 5;
+  const DEADLINE_MS = 80_000;
+  const deadline = Date.now() + DEADLINE_MS;
+  for (let i = 0; i < rows.length; i += RECONCILE_CONCURRENCY) {
+    if (Date.now() >= deadline) break;
+    await Promise.all(
+      rows.slice(i, i + RECONCILE_CONCURRENCY).map(async (row) => {
+        if (row.status === "admitted") {
+          // The hold expired without a settlement, so nothing was charged.
+          const [released] = await db
+            .update(spendLedger)
+            .set({
+              status: "released",
+              lastError: "Expired without settlement",
+              settledAt: now.toISOString(),
+            })
+            .where(
+              and(
+                eq(spendLedger.id, row.id),
+                eq(spendLedger.status, "admitted"),
+              ),
+            )
+            .returning({ id: spendLedger.id });
+          if (released) counts.released++;
+          return;
+        }
+        // Claim the attempt, so two runs never charge the same row.
+        const nextAttempts = row.attempts + 1;
+        const [claimed] = await db
+          .update(spendLedger)
+          .set({ attempts: nextAttempts })
+          .where(
+            and(
+              eq(spendLedger.id, row.id),
+              eq(spendLedger.status, "settle_failed"),
+              eq(spendLedger.attempts, row.attempts),
+            ),
+          )
+          .returning({ id: spendLedger.id });
+        if (!claimed) return;
+        try {
+          await charge(row, now);
+          const nextStatus =
+            (row.actualCredits ?? 0) > 0 ? "settled" : "released";
+          const [updated] = await db
+            .update(spendLedger)
+            .set({
+              status: nextStatus,
+              lastError: null,
+              settledAt: now.toISOString(),
+            })
+            .where(
+              and(
+                eq(spendLedger.id, row.id),
+                eq(spendLedger.status, "settle_failed"),
+              ),
+            )
+            .returning({ id: spendLedger.id });
+          if (updated) {
+            if (nextStatus === "settled") counts.settled++;
+            else counts.released++;
+          }
+        } catch (error) {
+          await db
+            .update(spendLedger)
+            .set({ lastError: error instanceof Error ? error.name : "unknown" })
+            .where(eq(spendLedger.id, row.id));
+          counts.failed++;
+          if (nextAttempts >= MAX_ATTEMPTS) {
+            console.error(
+              "[spend] reconciliation dead-lettered after max attempts",
+              {
+                ledgerId: row.id,
+                organizationId: row.organizationId,
+                attempts: nextAttempts,
+                provider: row.provider,
+                feature: row.feature,
+                error: error instanceof Error ? error.name : "unknown",
+              },
+            );
+            try {
+              const { captureServerError } =
+                await import("@/server/lib/posthog");
+              await captureServerError(
+                error,
+                {
+                  source: "spend_reconcile_dead_letter",
+                  ledgerId: row.id,
+                  attempts: String(nextAttempts),
+                  provider: row.provider,
+                  feature: row.feature ?? undefined,
+                },
+                row.organizationId,
+              );
+            } catch {
+              // Telemetry failure must not abort reconciliation of other rows.
+            }
+          }
+        }
+      }),
+    );
   }
   return counts;
 }

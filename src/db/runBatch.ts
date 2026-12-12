@@ -37,8 +37,10 @@ export async function runBatch(
       ) => Promise<unknown>;
     };
     await pg.transaction(async (tx) => {
-      // Sequential to mirror D1's ordered batch contract.
-      for (const statement of build(tx)) await statement;
+      // playbook-seam: pipeline statements on the single transaction socket
+      // (postgres.js preserves FIFO wire order inside a max:1 transaction)
+      // instead of paying one cross-region Hyperdrive RTT per statement.
+      await Promise.all(build(tx));
     });
     return;
   }
@@ -74,7 +76,7 @@ export async function executeInBatches<T>(
  */
 export async function runD1ImportBatch(statements: D1PreparedStatement[]) {
   if (getDatabaseProvider() !== "d1") {
-    throw new Error("Legacy Docker import requires SQLite");
+    throw new Error("Data import requires SQLite");
   }
   if (statements.length) await env.DB.batch(statements);
 }

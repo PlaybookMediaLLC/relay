@@ -1,5 +1,12 @@
 import {
+  useManageAccountsUrl,
+  accountLabel,
+  filterAccounts,
+  handlePropertyKeyDown,
+} from "./googlePicker";
+import {
   GscPropertySetupHelp,
+  GoogleAccountAction,
   hasNoGscWebsites,
   EmptyAccountMessage,
 } from "./GscPropertySetupHelp";
@@ -8,17 +15,10 @@ import { QueryError } from "@/client/components/QueryState";
 import { Spinner } from "@/client/components/Spinner";
 import { Button } from "@/client/components/ui/button";
 import { Input } from "@/client/components/ui/input";
-import {
-  useId,
-  useRef,
-  useState,
-  type KeyboardEvent,
-  type ReactNode,
-} from "react";
+import { useId, useRef, useState, type ReactNode } from "react";
 import {
   CheckIcon as Check,
   CaretDownIcon as ChevronDown,
-  PlusIcon as Plus,
   MagnifyingGlassIcon as Search,
 } from "@phosphor-icons/react";
 
@@ -43,10 +43,6 @@ type SecondaryAction = {
   onClick: () => void;
   disabled?: boolean;
 };
-
-function accountLabel(account: GooglePickerAccount) {
-  return account.email ?? `Google account · ${account.accountId.slice(-6)}`;
-}
 
 export function GooglePropertyPicker({
   provider,
@@ -84,6 +80,7 @@ export function GooglePropertyPicker({
   const [open, setOpen] = useState(false);
   const [removing, setRemoving] = useState<GooglePickerAccount | null>(null);
   const [search, setSearch] = useState("");
+  const manageAccountsUrl = useManageAccountsUrl(accounts.length);
   const panelId = useId();
   const trigger = useRef<HTMLButtonElement>(null);
   const selectedAccount = accounts.find(
@@ -101,21 +98,7 @@ export function GooglePropertyPicker({
   const emptyGsc =
     provider === "gsc" && hasNoGscWebsites(accounts, loading, error);
   const query = search.trim().toLowerCase();
-  const filtered = accounts
-    .map((account) => ({
-      ...account,
-      properties: account.properties.filter((property) =>
-        `${account.email ?? ""} ${property.name} ${property.detail ?? ""} ${property.id}`
-          .toLowerCase()
-          .includes(query),
-      ),
-    }))
-    .filter(
-      (account) =>
-        !query ||
-        account.properties.length > 0 ||
-        accountLabel(account).toLowerCase().includes(query),
-    );
+  const filtered = filterAccounts(accounts, query);
   const close = () => {
     setOpen(false);
     setSearch("");
@@ -144,6 +127,7 @@ export function GooglePropertyPicker({
         <GscPropertySetupHelp
           accounts={accounts}
           emptyGsc={emptyGsc}
+          manageAccountsUrl={manageAccountsUrl}
           loading={loading}
           error={error}
           busy={saving || linking}
@@ -226,16 +210,18 @@ export function GooglePropertyPicker({
                           <span className="min-w-0 break-all">
                             {accountLabel(account)}
                           </span>
-                          <Button
-                            variant="ghost"
-                            size="xs"
-                            className="shrink-0 text-destructive"
-                            disabled={saving}
-                            onClick={() => setRemoving(account)}
-                            aria-label={`Remove ${accountLabel(account)}`}
-                          >
-                            Remove account
-                          </Button>
+                          {!manageAccountsUrl && (
+                            <Button
+                              variant="ghost"
+                              size="xs"
+                              className="shrink-0 text-destructive"
+                              disabled={saving}
+                              onClick={() => setRemoving(account)}
+                              aria-label={`Remove ${accountLabel(account)}`}
+                            >
+                              Remove account
+                            </Button>
+                          )}
                         </div>
                         {account.requiresReconnect ? (
                           <div className="flex flex-wrap items-center justify-between gap-2 px-2 pb-2 text-sm">
@@ -245,7 +231,19 @@ export function GooglePropertyPicker({
                             <Button
                               variant="ghost"
                               size="xs"
-                              onClick={onReconnect}
+                              render={
+                                manageAccountsUrl ? (
+                                  <a
+                                    href={manageAccountsUrl}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                  />
+                                ) : undefined
+                              }
+                              nativeButton={!manageAccountsUrl}
+                              onClick={
+                                manageAccountsUrl ? undefined : onReconnect
+                              }
                               aria-label={`Reconnect ${accountLabel(account)}`}
                               disabled={linking}
                               aria-busy={linking}
@@ -332,16 +330,12 @@ export function GooglePropertyPicker({
                 )}
               </div>
               <div className="border-t border-border p-1.5">
-                <Button
-                  variant="ghost"
-                  className="h-auto w-full justify-start px-2 py-2.5"
-                  onClick={onReconnect}
+                <GoogleAccountAction
+                  manageAccountsUrl={manageAccountsUrl}
+                  linking={linking}
                   disabled={saving || linking}
-                  pending={linking}
-                >
-                  {linking ? null : <Plus className="size-4" />}
-                  {linking ? "Opening Google…" : "Add Google account"}
-                </Button>
+                  onReconnect={onReconnect}
+                />
               </div>
             </div>
           ) : null}
@@ -366,33 +360,4 @@ export function GooglePropertyPicker({
       )}
     </div>
   );
-}
-
-function handlePropertyKeyDown(
-  event: KeyboardEvent<HTMLDivElement>,
-  close: () => void,
-) {
-  if (event.key === "Escape") {
-    event.preventDefault();
-    close();
-  }
-  if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
-  const buttons = Array.from(
-    event.currentTarget.querySelectorAll<HTMLButtonElement>(
-      "button[data-property]:not(:disabled)",
-    ),
-  );
-  if (!buttons.length) return;
-  event.preventDefault();
-  const index = buttons.findIndex(
-    (button) => button === document.activeElement,
-  );
-  const nextIndex =
-    index < 0
-      ? event.key === "ArrowDown"
-        ? 0
-        : buttons.length - 1
-      : (index + (event.key === "ArrowDown" ? 1 : buttons.length - 1)) %
-        buttons.length;
-  buttons[nextIndex]?.focus();
 }

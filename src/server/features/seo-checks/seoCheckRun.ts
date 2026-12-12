@@ -1,5 +1,6 @@
 import { env } from "cloudflare:workers";
 import { eq } from "drizzle-orm";
+import { chunk } from "remeda";
 import { db } from "@/db";
 import { runBatch } from "@/db/runBatch";
 import { ciCheckFindings, ciCheckRuns, ciCheckUrls } from "@/db/schema";
@@ -21,6 +22,9 @@ import {
 
 // RFC-0010 5.2 to 5.8: the steps of one SeoCheckWorkflow run.
 const PARALLEL_PER_HOST = 4;
+// Both ci_check_urls and ci_check_findings insert 10 columns per row; 9 rows
+// keeps each statement at 90 bound parameters (under D1's 100-parameter cap).
+const CI_CHECK_INSERT_CHUNK_SIZE = 9;
 
 type PlannedUrl = CheckPlan["urls"][number];
 export type BatchResult = {
@@ -65,17 +69,19 @@ export async function checkBatch(
 ): Promise<BatchResult> {
   const linkBudget = budget.links;
   const { access } = await previewAccess(plan);
-  const fetched = await inPool(batch, async (url) => ({
-    url,
-    base: await fetchSnapshot(
-      pageUrl(plan.baseOrigin, url.path, plan.trailingSlash),
-      null,
-    ),
-    preview: await fetchSnapshot(
-      pageUrl(plan.previewOrigin, url.path, plan.trailingSlash),
-      access,
-    ),
-  }));
+  const fetched = await inPool(batch, async (url) => {
+    const [base, preview] = await Promise.all([
+      fetchSnapshot(
+        pageUrl(plan.baseOrigin, url.path, plan.trailingSlash),
+        null,
+      ),
+      fetchSnapshot(
+        pageUrl(plan.previewOrigin, url.path, plan.trailingSlash),
+        access,
+      ),
+    ]);
+    return { url, base, preview };
+  });
   // A renderer cannot carry the preview access secret, so protected
   // previews keep the raw comparison.
   const toRender =
@@ -114,8 +120,6 @@ export async function checkBatch(
         ),
       ].slice(0, budget.assets ?? 0)
     : [];
-  const measured = await inPool(wanted, (url) => assetSize(url, access));
-  wanted.forEach((url, index) => sizes.set(url, measured[index]));
   // RFC-0015 5.3: axe-core on pages that loaded on both hosts.
   const a11yPaths = plan.packs.includes("accessibility")
     ? pages
@@ -125,9 +129,14 @@ export async function checkBatch(
         .map(({ url }) => url.path)
         .slice(0, budget.accessibility ?? 0)
     : [];
-  findings.push(
-    ...(await checkAccessibility(plan, a11yPaths, access !== null)),
-  );
+  const [measured, a11yFindings] = await Promise.all([
+    inPool(wanted, (url) => assetSize(url, access)),
+    checkAccessibility(plan, a11yPaths, access !== null),
+  ]);
+  wanted.forEach((url, index) => sizes.set(url, measured[index]));
+  findings.push(...a11yFindings);
+
+  const linkChecks: Array<{ path: string; link: string }> = [];
   for (const { url, base, preview } of pages) {
     if (seo)
       findings.push(
@@ -163,23 +172,24 @@ export async function checkBatch(
     );
     const checks = added.slice(0, Math.max(0, linkBudget - linksChecked));
     linksChecked += checks.length;
-    const statuses = await inPool(checks, (link) =>
-      linkStatus(pageUrl(plan.previewOrigin, link, plan.trailingSlash), access),
-    );
-    checks.forEach((link, index) => {
-      const status = statuses[index];
-      if (status && status >= 400)
-        findings.push({
-          path: url.path,
-          rule: "broken-internal-link",
-          pack: links ? "links" : "seo",
-          severity: links ? "blocking" : "warning",
-          before: null,
-          after: `${link} (${status})`,
-          message: "A link that is new on the preview is broken.",
-        });
-    });
+    for (const link of checks) linkChecks.push({ path: url.path, link });
   }
+  const linkStatuses = await inPool(linkChecks, ({ link }) =>
+    linkStatus(pageUrl(plan.previewOrigin, link, plan.trailingSlash), access),
+  );
+  linkChecks.forEach(({ path, link }, index) => {
+    const status = linkStatuses[index];
+    if (status && status >= 400)
+      findings.push({
+        path,
+        rule: "broken-internal-link",
+        pack: links ? "links" : "seo",
+        severity: links ? "blocking" : "warning",
+        before: null,
+        after: `${link} (${status})`,
+        message: "A link that is new on the preview is broken.",
+      });
+  });
   return {
     urls: pages.map(({ url, base, preview }) => ({
       ...url,
@@ -216,8 +226,9 @@ function siteWide(findings: Finding[]) {
 /** Adds the site rules, weighs and filters findings, and stores the result. */
 export async function finishCheck(plan: CheckPlan, batches: BatchResult[]) {
   const urls = batches.flatMap((batch) => batch.urls);
+  const plannedByPath = new Map(plan.urls.map((entry) => [entry.path, entry]));
   const traffic = (path: string) => {
-    const url = plan.urls.find((entry) => entry.path === path);
+    const url = plannedByPath.get(path);
     return url
       ? {
           clicks: url.clicks ?? 0,
@@ -231,11 +242,9 @@ export async function finishCheck(plan: CheckPlan, batches: BatchResult[]) {
       ...(plan.packs.includes("seo")
         ? compareSite({
             paths: plan.urls.map((url) => url.path),
-            baseAllows: (path) =>
-              plan.urls.find((url) => url.path === path)?.baseAllowed ?? true,
+            baseAllows: (path) => plannedByPath.get(path)?.baseAllowed ?? true,
             previewAllows: (path) =>
-              plan.urls.find((url) => url.path === path)?.previewAllowed ??
-              true,
+              plannedByPath.get(path)?.previewAllowed ?? true,
             baseSitemapCount: plan.baseSitemapCount,
             previewSitemapCount: plan.previewSitemapCount,
           })
@@ -265,42 +274,38 @@ export async function finishCheck(plan: CheckPlan, batches: BatchResult[]) {
   await runBatch((tx) => [
     tx.delete(ciCheckUrls).where(eq(ciCheckUrls.runId, plan.runId)),
     tx.delete(ciCheckFindings).where(eq(ciCheckFindings.runId, plan.runId)),
-    ...(urls.length
-      ? [
-          tx.insert(ciCheckUrls).values(
-            urls.map((url) => ({
-              id: crypto.randomUUID(),
-              runId: plan.runId,
-              projectId: plan.projectId,
-              path: url.path,
-              reason: url.reason,
-              sourceFile: url.file ?? null,
-              baseStatus: url.baseStatus,
-              previewStatus: url.previewStatus,
-              clicks28d: url.clicks,
-              impressions28d: url.impressions,
-            })),
-          ),
-        ]
-      : []),
-    ...(findings.length
-      ? [
-          tx.insert(ciCheckFindings).values(
-            findings.map((finding) => ({
-              id: crypto.randomUUID(),
-              runId: plan.runId,
-              projectId: plan.projectId,
-              path: finding.path,
-              rule: finding.rule,
-              pack: finding.pack ?? "seo",
-              severity: finding.severity,
-              beforeValue: finding.before,
-              afterValue: finding.after,
-              message: finding.message,
-            })),
-          ),
-        ]
-      : []),
+    ...chunk(urls, CI_CHECK_INSERT_CHUNK_SIZE).map((urlBatch) =>
+      tx.insert(ciCheckUrls).values(
+        urlBatch.map((url) => ({
+          id: crypto.randomUUID(),
+          runId: plan.runId,
+          projectId: plan.projectId,
+          path: url.path,
+          reason: url.reason,
+          sourceFile: url.file ?? null,
+          baseStatus: url.baseStatus,
+          previewStatus: url.previewStatus,
+          clicks28d: url.clicks,
+          impressions28d: url.impressions,
+        })),
+      ),
+    ),
+    ...chunk(findings, CI_CHECK_INSERT_CHUNK_SIZE).map((findingBatch) =>
+      tx.insert(ciCheckFindings).values(
+        findingBatch.map((finding) => ({
+          id: crypto.randomUUID(),
+          runId: plan.runId,
+          projectId: plan.projectId,
+          path: finding.path,
+          rule: finding.rule,
+          pack: finding.pack ?? "seo",
+          severity: finding.severity,
+          beforeValue: finding.before,
+          afterValue: finding.after,
+          message: finding.message,
+        })),
+      ),
+    ),
     tx
       .update(ciCheckRuns)
       .set({

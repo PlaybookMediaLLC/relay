@@ -1,10 +1,18 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { getTableColumns, getTableName, is, Table } from "drizzle-orm";
-import { getTableConfig as getSqliteTableConfig } from "drizzle-orm/sqlite-core";
-import { getTableConfig as getPgTableConfig } from "drizzle-orm/pg-core";
-import { sort } from "remeda";
+import type { Table } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
+import {
+  checkNames,
+  columnsOf,
+  foreignKeys,
+  indexKeys,
+  primaryKeyColumns,
+  secondaryIndexTuples,
+  sortStrings,
+  tablesFrom,
+  uniqueColumnTuples,
+} from "./schemaParityHelpers";
 import * as sqliteApp from "./app.schema";
 import * as sqliteProjectContext from "./project-context.schema";
 import * as sqliteReports from "./reports.schema";
@@ -32,8 +40,17 @@ import * as sqliteAuditEvents from "./audit-events.schema";
 import * as sqliteSeoChecks from "./seo-checks.schema";
 import * as sqliteSplitTests from "./split-tests.schema";
 import * as sqliteLocalSeo from "./local-seo.schema";
+import * as sqliteAccessibility from "./accessibility.schema";
+import * as sqliteDashboard from "./dashboard.schema";
+import * as sqliteDocs from "./docs.schema";
+import * as sqliteEmbeds from "./embeds.schema";
+import * as sqliteEveryAppTransfer from "./every-app-transfer.schema";
 import * as sqlitePortfolio from "./portfolio.schema";
 import * as sqliteProtection from "./protection.schema";
+import * as sqliteRevenue from "./revenue.schema";
+import * as sqliteStripeProjects from "./stripe-projects.schema";
+import * as sqliteSupport from "./support.schema";
+import * as sqliteWork from "./work.schema";
 import * as pgApp from "./pg/app.schema";
 import * as pgProjectContext from "./pg/project-context.schema";
 import * as pgReports from "./pg/reports.schema";
@@ -61,128 +78,23 @@ import * as pgAuditEvents from "./pg/audit-events.schema";
 import * as pgSeoChecks from "./pg/seo-checks.schema";
 import * as pgSplitTests from "./pg/split-tests.schema";
 import * as pgLocalSeo from "./pg/local-seo.schema";
+import * as pgAccessibility from "./pg/accessibility.schema";
+import * as pgDashboard from "./pg/dashboard.schema";
+import * as pgDocs from "./pg/docs.schema";
+import * as pgEmbeds from "./pg/embeds.schema";
+import * as pgEveryAppTransfer from "./pg/every-app-transfer.schema";
 import * as pgPortfolio from "./pg/portfolio.schema";
 import * as pgProtection from "./pg/protection.schema";
+import * as pgRevenue from "./pg/revenue.schema";
+import * as pgStripeProjects from "./pg/stripe-projects.schema";
+import * as pgSupport from "./pg/support.schema";
+import * as pgWork from "./pg/work.schema";
 
 // Guards the ONE structural artifact `db:generate` does not regenerate: the
 // hand-written Postgres schema. The provider-aware `db`/`@/db/schema` barrel
 // types Postgres as the SQLite schema via a cast, so these two schemas MUST stay
 // structurally interchangeable or that cast lies. This test fails loudly the
 // moment they drift (e.g. a table added to one dialect but not the other).
-
-type Dialect = "sqlite" | "pg";
-
-const sortStrings = (values: string[]) =>
-  sort(values, (a, b) => a.localeCompare(b));
-
-function asStringArray(value: unknown): string[] | null {
-  if (!Array.isArray(value)) return null;
-  return sortStrings(value.filter((v): v is string => typeof v === "string"));
-}
-
-function tablesFrom(...modules: Record<string, unknown>[]) {
-  const out = new Map<string, Table>();
-  for (const mod of modules) {
-    for (const value of Object.values(mod)) {
-      if (is(value, Table)) out.set(getTableName(value), value);
-    }
-  }
-  return out;
-}
-
-const getConfig = (table: Table, dialect: Dialect) =>
-  dialect === "pg" ? getPgTableConfig(table) : getSqliteTableConfig(table);
-
-type ColumnInfo = {
-  name: string;
-  notNull: boolean;
-  dataType: string;
-  hasDefault: boolean;
-  enumValues: string[] | null;
-};
-
-function columnsOf(table: Table): ColumnInfo[] {
-  return Object.values(getTableColumns(table)).map((col) => ({
-    name: col.name,
-    notNull: col.notNull,
-    // `dataType` resolves to `any` via Drizzle's column config generic; narrow it.
-    dataType: typeof col.dataType === "string" ? col.dataType : "unknown",
-    hasDefault: col.hasDefault,
-    enumValues: asStringArray(col.enumValues),
-  }));
-}
-
-function columnName(candidate: unknown): string | null {
-  if (
-    candidate &&
-    typeof candidate === "object" &&
-    "name" in candidate &&
-    typeof candidate.name === "string"
-  ) {
-    return candidate.name;
-  }
-  return null;
-}
-
-// Unique constraints reduced to "sortedCols[|partial]" — including whether the
-// index carries a WHERE predicate so a partial→full change (which alters the
-// onConflict invariant) is caught even though the predicate text is dialect-
-// specific.
-function uniqueColumnTuples(table: Table, dialect: Dialect): string[] {
-  const config = getConfig(table, dialect);
-  const tuples = new Set<string>();
-  for (const index of config.indexes) {
-    if (!index.config.unique) continue;
-    const cols = index.config.columns
-      .map(columnName)
-      .filter((name): name is string => name !== null);
-    tuples.add(
-      sortStrings(cols).join(",") + (index.config.where ? "|partial" : ""),
-    );
-  }
-  for (const constraint of config.uniqueConstraints) {
-    tuples.add(sortStrings(constraint.columns.map((c) => c.name)).join(","));
-  }
-  for (const col of Object.values(getTableColumns(table))) {
-    if (col.isUnique) tuples.add(col.name);
-  }
-  return sortStrings([...tuples]);
-}
-
-function primaryKeyColumns(table: Table, dialect: Dialect): string[] {
-  const config = getConfig(table, dialect);
-  const pk = new Set<string>();
-  for (const col of Object.values(getTableColumns(table))) {
-    if (col.primary) pk.add(col.name);
-  }
-  for (const composite of config.primaryKeys) {
-    for (const col of composite.columns) pk.add(col.name);
-  }
-  return sortStrings([...pk]);
-}
-
-// FK as "cols->refTable.refCols onDelete=action" so a dropped/changed cascade is
-// caught (the parity property repositories rely on for cascading deletes).
-function foreignKeys(table: Table, dialect: Dialect): string[] {
-  const config = getConfig(table, dialect);
-  return sortStrings(
-    config.foreignKeys.map((fk) => {
-      const ref = fk.reference();
-      const cols = sortStrings(ref.columns.map((c) => c.name)).join(",");
-      const refTable = getTableName(ref.foreignTable);
-      const refCols = sortStrings(ref.foreignColumns.map((c) => c.name)).join(
-        ",",
-      );
-      return `${cols}->${refTable}.${refCols} onDelete=${fk.onDelete ?? "none"}`;
-    }),
-  );
-}
-
-function checkNames(table: Table, dialect: Dialect): string[] {
-  return sortStrings(
-    getConfig(table, dialect).checks.map((check) => check.name),
-  );
-}
 
 const sqliteAppTables = tablesFrom(
   sqliteApp,
@@ -213,6 +125,15 @@ const sqliteAppTables = tablesFrom(
   sqliteLocalSeo,
   sqlitePortfolio,
   sqliteProtection,
+  sqliteAccessibility,
+  sqliteDashboard,
+  sqliteDocs,
+  sqliteEmbeds,
+  sqliteEveryAppTransfer,
+  sqliteRevenue,
+  sqliteStripeProjects,
+  sqliteSupport,
+  sqliteWork,
 );
 const pgAppTables = tablesFrom(
   pgApp,
@@ -243,6 +164,15 @@ const pgAppTables = tablesFrom(
   pgLocalSeo,
   pgPortfolio,
   pgProtection,
+  pgAccessibility,
+  pgDashboard,
+  pgDocs,
+  pgEmbeds,
+  pgEveryAppTransfer,
+  pgRevenue,
+  pgStripeProjects,
+  pgSupport,
+  pgWork,
 );
 const sqliteAuthTables = tablesFrom(sqliteAuth);
 const pgAuthTables = tablesFrom(pgAuth);
@@ -273,6 +203,11 @@ describe("schema parity: application tables", () => {
       it("has matching unique constraints (onConflict targets)", () => {
         expect(uniqueColumnTuples(pgTable, "pg")).toEqual(
           uniqueColumnTuples(sqliteTable, "sqlite"),
+        );
+      });
+      it("has matching secondary indexes", () => {
+        expect(secondaryIndexTuples(pgTable, "pg")).toEqual(
+          secondaryIndexTuples(sqliteTable, "sqlite"),
         );
       });
       it("has matching foreign keys (incl. onDelete)", () => {
@@ -331,14 +266,13 @@ describe("schema parity: better-auth tables", () => {
 // hand-added to both schema files for query performance. Running `auth:generate`
 // overwrites the files and drops them, so this guard fails loudly (on either
 // dialect) if a regen forgets to re-apply them. Columns are SQL column names.
-const REQUIRED_BETTER_AUTH_INDEXES: {
-  table: string;
-  columns: string[];
-  unique: boolean;
-}[] = [
+type RequiredAuthIndex = { table: string; columns: string[]; unique: boolean };
+const REQUIRED_BETTER_AUTH_INDEXES: RequiredAuthIndex[] = [
   { table: "session", columns: ["user_id"], unique: false },
+  { table: "session", columns: ["updated_at", "user_id"], unique: false },
   { table: "account", columns: ["user_id"], unique: false },
   { table: "account", columns: ["account_id", "provider_id"], unique: false },
+  { table: "account", columns: ["provider_id", "updated_at"], unique: false },
   { table: "verification", columns: ["identifier"], unique: false },
   { table: "verification", columns: ["expires_at"], unique: false },
   { table: "organization", columns: ["slug"], unique: true },
@@ -349,16 +283,6 @@ const REQUIRED_BETTER_AUTH_INDEXES: {
   { table: "invitation", columns: ["organization_id"], unique: false },
   { table: "invitation", columns: ["email"], unique: false },
 ];
-
-function indexKeys(table: Table, dialect: Dialect): string[] {
-  const config = getConfig(table, dialect);
-  return config.indexes.map((index) => {
-    const cols = index.config.columns
-      .map(columnName)
-      .filter((name): name is string => name !== null);
-    return `${sortStrings(cols).join(",")}|${index.config.unique ? "unique" : "index"}`;
-  });
-}
 
 describe("better-auth required indexes (CLI omits them; re-apply after auth:generate)", () => {
   for (const dialect of ["sqlite", "pg"] as const) {

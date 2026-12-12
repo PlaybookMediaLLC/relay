@@ -20,7 +20,7 @@ import type {
 import { OpportunityRepository } from "../repositories/OpportunityRepository";
 import { assign, review } from "./opportunityDecisions";
 import { authorize, get, type OpportunityContext } from "./opportunityAccess";
-import { detectOpportunities } from "./detectOpportunities";
+import { prepareOpportunityDetection } from "./detectOpportunities";
 import { requestDetectionData } from "./detectionRequests";
 import { withIdentityKeys } from "./opportunityIdentity";
 import {
@@ -204,15 +204,16 @@ async function detect(
           ? { rows: ga4Rows, currency: ga4Connection.propertyCurrencyCode }
           : null,
     };
-    // Detection is pure, so it runs again once inspection has confirmed the
-    // top technical candidates.
-    const first = detectOpportunities({ ...input, inspections: new Map() });
+    // Detection is pure; compute the 7 non-blocker detectors once and only
+    // re-run technicalBlockers when URL inspection adds results.
+    const prepared = prepareOpportunityDetection(input);
+    const first = prepared.finalize(new Map());
     const inspections = await Promise.race([
       inspectTopBlockers(projectId, first, signals.inspectionBudget),
       timeout,
     ]);
     const candidates = inspections.size
-      ? detectOpportunities({ ...input, inspections })
+      ? prepared.finalize(inspections)
       : first;
     const identified = await withIdentityKeys(
       projectId,

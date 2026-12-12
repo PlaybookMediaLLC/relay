@@ -1,6 +1,5 @@
 import { AppError, describeError } from "@/server/lib/errors";
 import { assertSpendRoom } from "@/server/billing/spendAdmission"; // playbook-seam
-import { pruneAiVisibility } from "./aiVisibilityRetention";
 import { AiVisibilityRepository as repo } from "../repositories/AiVisibilityRepository";
 import { AiVisibilityError } from "./aiVisibilityErrors";
 import { activeAiPrompts, trackerEngines } from "./aiVisibilityConfiguration";
@@ -16,11 +15,7 @@ const TICK_DEADLINE_MS = 2 * 60_000;
 
 /** Cron body: start a check for every due tracker. */
 export async function runScheduledAiVisibility() {
-  try {
-    await pruneAiVisibility();
-  } catch (error) {
-    console.error("[ai-visibility] retention sweep failed", error);
-  }
+  // playbook-seam: pruneAiVisibility moved to the daily 03:17 UTC cron in src/server.ts
   const deadline = Date.now() + TICK_DEADLINE_MS;
   let started = 0;
   let answersStarted = 0;

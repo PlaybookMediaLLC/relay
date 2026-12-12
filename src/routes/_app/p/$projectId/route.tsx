@@ -17,7 +17,10 @@ import {
   getSignInSearch,
 } from "@/lib/auth-redirect";
 import { switchToProjectOrganization } from "@/serverFunctions/organization";
-import { getProjectAccess } from "@/serverFunctions/projects";
+import {
+  getProjectAccess,
+  rememberLastProject,
+} from "@/serverFunctions/projects";
 
 export const Route = createFileRoute("/_app/p/$projectId")({
   // Everything under this subtree fetches its data client-side with
@@ -59,7 +62,8 @@ function useProjectAccessRedirect(projectId: string) {
     // agent set up before they signed up, or a teammate's): open it there.
     // Otherwise forget it if it's the remembered project, or the landing
     // redirect would bring the user straight back here.
-    switchToProjectOrganization({ data: { projectId } }).then(
+    // playbook-seam: pass targetProjectId to bypass active-org middleware guard
+    switchToProjectOrganization({ data: { targetProjectId: projectId } }).then(
       () => window.location.reload(),
       () => {
         if (getLastProjectId() === projectId) clearLastProjectId();
@@ -74,8 +78,9 @@ function ProjectLayout() {
   const { projectId } = Route.useParams();
   const hasAccess = useProjectAccessRedirect(projectId);
 
-  // Remember this as the last-visited project for the landing redirect, once
-  // the access check confirms it's one of the org's projects.
+  // Remember this as the last-visited project for the landing redirect and
+  // the weekly report email, once the access check confirms it's one of the
+  // org's projects.
   // Settings and its sub-pages are excluded: editing another project's
   // settings is administration, not a context switch, so it shouldn't change
   // which project the app opens next time. (An explicit choice still counts:
@@ -89,6 +94,8 @@ function ProjectLayout() {
   useEffect(() => {
     if (!hasAccess || isSettingsPage) return;
     setLastProjectId(projectId);
+    // Best effort: the weekly report email falls back to another project.
+    rememberLastProject({ data: { projectId } }).catch(() => undefined);
   }, [projectId, hasAccess, isSettingsPage]);
 
   return <Outlet />;

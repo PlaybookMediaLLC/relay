@@ -52,8 +52,8 @@ async function investigate(
   input: { projectId: string; opportunityId: string },
 ): Promise<OpportunityInvestigation> {
   const { projectId } = input;
-  const { opportunity } = await get(context, projectId, input.opportunityId);
   requireOrgPermission(context, MANAGE);
+  const { opportunity } = await get(context, projectId, input.opportunityId);
   if (opportunity.type !== "declining_page")
     throw new AppError(
       "VALIDATION_ERROR",

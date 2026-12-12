@@ -1,5 +1,15 @@
-import { and, desc, eq, gte, inArray, isNull } from "drizzle-orm";
+import {
+  and,
+  countDistinct,
+  desc,
+  eq,
+  gte,
+  inArray,
+  isNull,
+  sql,
+} from "drizzle-orm";
 import type { InferInsertModel } from "drizzle-orm";
+import { chunk } from "remeda"; // playbook-seam
 import { db } from "@/db";
 import { rankCheckRuns, rankSnapshots, rankTrackingConfigs } from "@/db/schema";
 import { toRankTrackingTimestamp } from "@/server/features/rank-tracking/rankTrackingTimestamps";
@@ -124,28 +134,34 @@ export async function getTaskUnitsInFlight(since: Date) {
 // Snapshots
 // ---------------------------------------------------------------------------
 
+// playbook-seam: 7 insert columns per rankSnapshot -> 12 rows = 84 params (< D1 100 cap).
+const SNAPSHOT_INSERT_CHUNK_SIZE = 12;
+
 export async function insertSnapshots(
   snapshots: Array<
     Omit<InferInsertModel<typeof rankSnapshots>, "id" | "checkedAt">
   >,
 ) {
+  if (snapshots.length === 0) return;
   // Target the (run, keyword, device) unique index explicitly. An UNtargeted
   // ON CONFLICT DO NOTHING also swallows a primary-key collision, which would
   // silently drop every row if the `id` serial sequence ever drifts behind
   // max(id) (e.g. after a data import that copied explicit ids). Scoping the
   // clause to the intended dedupe index keeps re-runs idempotent while letting
   // a pk collision surface as a loud duplicate-key error instead of data loss.
-  await executeInBatches(snapshots, (tx, snapshot) =>
-    tx
-      .insert(rankSnapshots)
-      .values(snapshot)
-      .onConflictDoNothing({
-        target: [
-          rankSnapshots.runId,
-          rankSnapshots.trackingKeywordId,
-          rankSnapshots.device,
-        ],
-      }),
+  await executeInBatches(
+    chunk(snapshots, SNAPSHOT_INSERT_CHUNK_SIZE),
+    (tx, batch) =>
+      tx
+        .insert(rankSnapshots)
+        .values(batch)
+        .onConflictDoNothing({
+          target: [
+            rankSnapshots.runId,
+            rankSnapshots.trackingKeywordId,
+            rankSnapshots.device,
+          ],
+        }),
   );
 }
 
@@ -155,22 +171,37 @@ export async function upsertSnapshots(
     Omit<InferInsertModel<typeof rankSnapshots>, "id" | "checkedAt">
   >,
 ) {
-  await executeInBatches(snapshots, (tx, snapshot) =>
-    tx
-      .insert(rankSnapshots)
-      .values(snapshot)
-      .onConflictDoUpdate({
-        target: [
-          rankSnapshots.runId,
-          rankSnapshots.trackingKeywordId,
-          rankSnapshots.device,
-        ],
-        set: {
-          position: snapshot.position,
-          url: snapshot.url,
-          serpFeatures: snapshot.serpFeatures,
-        },
-      }),
+  if (snapshots.length === 0) return;
+  // Deduplicate by unique key so Postgres ON CONFLICT DO UPDATE never sees
+  // duplicate target keys within a single multi-row VALUES statement.
+  const deduped = new Map<
+    string,
+    Omit<InferInsertModel<typeof rankSnapshots>, "id" | "checkedAt">
+  >();
+  for (const snapshot of snapshots) {
+    deduped.set(
+      `${snapshot.runId}\0${snapshot.trackingKeywordId}\0${snapshot.device}`,
+      snapshot,
+    );
+  }
+  await executeInBatches(
+    chunk([...deduped.values()], SNAPSHOT_INSERT_CHUNK_SIZE),
+    (tx, batch) =>
+      tx
+        .insert(rankSnapshots)
+        .values(batch)
+        .onConflictDoUpdate({
+          target: [
+            rankSnapshots.runId,
+            rankSnapshots.trackingKeywordId,
+            rankSnapshots.device,
+          ],
+          set: {
+            position: sql`excluded.position`,
+            url: sql`excluded.url`,
+            serpFeatures: sql`excluded.serp_features`,
+          },
+        }),
   );
 }
 
@@ -210,4 +241,15 @@ export async function deleteNotFoundSnapshots(
 
 export async function getSnapshotsForRun(runId: string) {
   return db.select().from(rankSnapshots).where(eq(rankSnapshots.runId, runId));
+}
+
+// playbook-seam: count distinct keywords in SQL instead of loading all snapshots into Worker heap
+export async function countDistinctKeywordsForRun(
+  runId: string,
+): Promise<number> {
+  const [row] = await db
+    .select({ total: countDistinct(rankSnapshots.trackingKeywordId) })
+    .from(rankSnapshots)
+    .where(eq(rankSnapshots.runId, runId));
+  return Number(row?.total ?? 0);
 }

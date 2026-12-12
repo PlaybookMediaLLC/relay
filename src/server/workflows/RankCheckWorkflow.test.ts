@@ -1,8 +1,12 @@
+import { activeRun, payload, keywords } from "./rankCheckFixtures";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { WorkflowStep } from "cloudflare:workers";
 import { AppError } from "@/server/lib/errors";
 import { AUTUMN_SEO_DATA_BALANCE_FEATURE_ID } from "@/shared/billing";
-import { RANK_CHECK_DELAYED_ERROR } from "@/shared/rank-tracking";
+import {
+  RANK_CHECK_DELAYED_ERROR,
+  rankCheckUnsupportedLocationError,
+} from "@/shared/rank-tracking";
 import { RankCheckWorkflow } from "./RankCheckWorkflow";
 
 const mocks = vi.hoisted(() => ({
@@ -22,6 +26,7 @@ const mocks = vi.hoisted(() => ({
   isHostedServerAuthMode: vi.fn(),
   assertSpendRoom: vi.fn(),
   sendCreditsExhaustedEvent: vi.fn(),
+  isSerpLocationCodeRejected: vi.fn(),
 }));
 
 vi.mock("cloudflare:workers", () => ({
@@ -40,6 +45,7 @@ vi.mock("@/server/features/rank-tracking/services/rankCheckRunGuards", () => ({
 }));
 vi.mock("@/server/workflows/rankCheckPaths", () => ({
   runQueuedCheck: mocks.runQueuedCheck,
+  SINGLE_ATTEMPT_STEP_CONFIG: {},
 }));
 vi.mock("@/server/workflows/rankCheckRetries", () => ({
   READ_WINDOW_MS: 0,
@@ -66,10 +72,13 @@ vi.mock("@/server/workflows/pgStep", () => ({
 vi.mock("@/server/lib/dataforseo", () => ({
   createDataforseoClient: mocks.createDataforseoClient,
   MAX_GOTO_URLS_PER_REQUEST: 2,
-  resolveGotoUrls: mocks.resolveGotoUrls,
+}));
+vi.mock("@/server/lib/dataforseo/serp-location-validate", () => ({
+  isSerpLocationCodeRejected: mocks.isSerpLocationCodeRejected,
 }));
 vi.mock("@/server/lib/posthog", () => ({
   captureServerEvent: mocks.captureServerEvent,
+  captureServerError: vi.fn().mockResolvedValue(undefined),
 }));
 vi.mock("@/server/billing/autumn", () => ({
   autumn: { check: mocks.autumnCheck },
@@ -80,6 +89,7 @@ vi.mock("@/server/billing/spendAdmission", () => ({
 }));
 vi.mock("@/server/lib/runtime-env", () => ({
   isHostedServerAuthMode: mocks.isHostedServerAuthMode,
+  getOptionalEnvValue: async () => undefined,
 }));
 vi.mock("@/server/email/onboarding-drip", () => ({
   sendCreditsExhaustedEvent: mocks.sendCreditsExhaustedEvent,
@@ -88,38 +98,6 @@ vi.mock("@/server/email/onboarding-drip", () => ({
 beforeEach(() => {
   mocks.assertSpendRoom.mockResolvedValue(undefined);
 });
-
-const billingCustomer = {
-  userId: "user_1",
-  userEmail: "user@example.com",
-  organizationId: "org_1",
-  projectId: "project_1",
-};
-
-const activeRun = {
-  id: "run_1",
-  status: "running",
-};
-
-const payload = {
-  runId: "run_1",
-  configId: "config_1",
-  billingCustomer,
-  projectId: "project_1",
-  domain: "example.com",
-  locationCode: 2840,
-  languageCode: "en",
-  devices: "desktop" as "desktop" | "mobile" | "both",
-  serpDepth: 10,
-  trigger: "manual" as const,
-};
-
-function keywords(count: number) {
-  return Array.from({ length: count }, (_, index) => ({
-    id: `kw_${index}`,
-    keyword: `keyword ${index}`,
-  }));
-}
 
 function runWorkflow(
   overrides: Partial<typeof payload> & { maxCostCredits?: number },
@@ -202,8 +180,14 @@ describe("rank check workflow credit ceiling", () => {
     mocks.getKeywordsForConfig.mockResolvedValue(keywords(5));
     // The SDK's response to a timed-out check.
     mocks.autumnCheck.mockResolvedValue({ allowed: true, balance: null });
+    vi.useFakeTimers();
 
-    await expect(runWorkflow({})).rejects.toThrow("no usage_credits balance");
+    const run = expect(runWorkflow({})).rejects.toThrow(
+      "no usage_credits balance",
+    );
+    await vi.runAllTimersAsync();
+    await run;
+    vi.useRealTimers();
 
     expect(mocks.failRunIfActive).not.toHaveBeenCalledWith(
       "run_1",
@@ -254,6 +238,37 @@ describe("rank check workflow credit ceiling", () => {
       expect.objectContaining({ keywords: keywords(count) }),
       expect.any(Number),
     );
+  });
+});
+
+describe("rank check location", () => {
+  beforeEach(() => {
+    mocks.getConfigById.mockResolvedValue({ isActive: true });
+    mocks.updateRun.mockResolvedValue(true);
+    mocks.getKeywordsForConfig.mockResolvedValue(keywords(1));
+    mocks.isHostedServerAuthMode.mockResolvedValue(false);
+    mocks.getRunById.mockResolvedValue(activeRun);
+    mocks.getSnapshotsForRun.mockResolvedValue([]);
+    mocks.isSerpLocationCodeRejected.mockResolvedValue(false);
+  });
+
+  it("fails the run with the reason, and posts nothing, for a country DataForSEO rejects", async () => {
+    mocks.isSerpLocationCodeRejected.mockResolvedValueOnce(true);
+
+    await runWorkflow({ locationCode: 2643 });
+
+    expect(mocks.failRunIfActive).toHaveBeenCalledWith(
+      "run_1",
+      rankCheckUnsupportedLocationError(2643),
+    );
+    expect(mocks.createDataforseoClient).not.toHaveBeenCalled();
+    expect(mocks.runQueuedCheck).not.toHaveBeenCalled();
+  });
+
+  it("runs a check for a city code DataForSEO accepts", async () => {
+    await runWorkflow({ locationCode: 1015150 });
+
+    expect(mocks.runQueuedCheck).toHaveBeenCalled();
   });
 });
 
@@ -379,6 +394,9 @@ describe("rank check goto URLs", () => {
       allowed: true,
       balance: { remaining: 1_000 },
     });
+    mocks.createDataforseoClient.mockReturnValue({
+      serp: { gotoUrls: mocks.resolveGotoUrls },
+    });
     mocks.resolveGotoUrls.mockResolvedValue(new Map());
   });
 
@@ -394,7 +412,9 @@ describe("rank check goto URLs", () => {
 
     await runWorkflow({});
 
-    expect(mocks.resolveGotoUrls).toHaveBeenCalledExactlyOnceWith([gotoUrl(1)]);
+    expect(mocks.resolveGotoUrls).toHaveBeenCalledExactlyOnceWith({
+      gotoUrls: [gotoUrl(1)],
+    });
     expect(mocks.updateSnapshotUrls).toHaveBeenCalledExactlyOnceWith([
       { id: 1, url: "https://example.com/page?id=1" },
     ]);
@@ -416,8 +436,8 @@ describe("rank check goto URLs", () => {
     await runWorkflow({});
 
     expect(mocks.resolveGotoUrls.mock.calls).toEqual([
-      [[gotoUrl(1), gotoUrl(2)]],
-      [[gotoUrl(3)]],
+      [{ gotoUrls: [gotoUrl(1), gotoUrl(2)] }],
+      [{ gotoUrls: [gotoUrl(3)] }],
     ]);
   });
 

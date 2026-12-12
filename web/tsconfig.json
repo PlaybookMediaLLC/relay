@@ -1,5 +1,6 @@
 {
   "include": ["**/*.ts", "**/*.tsx"],
+  "exclude": ["tests/free-tool-verification.spec.ts"],
   "compilerOptions": {
     "strict": true,
     "esModuleInterop": true,
@@ -17,6 +18,8 @@
     "baseUrl": ".",
     "paths": {
       "@/*": ["./src/*"],
+      "react": ["./node_modules/@types/react/index.d.ts"],
+      "react/*": ["./node_modules/@types/react/*"],
       "fumadocs-mdx:collections/*": [".source/*"]
     },
     "noEmit": true

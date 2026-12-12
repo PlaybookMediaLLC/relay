@@ -129,20 +129,18 @@ export async function handleMcpApiKeyRequest(
       }
     }
 
-    const user = await AuthRepository.getHostedUser(userId);
-    if (!user?.email) return apiKeyErrorResponse(null);
-
-    // A key is bound to the organization that was active when it was created
-    // and bills that org. The member row is the authorization fact, re-read
-    // per request so removing a member kills their keys immediately; the role
-    // is never stored on the key. A key with no organization predates the
-    // binding and was not backfilled, so it fails the same way rather than
-    // being rebound to some other org.
+    // playbook-seam: fetch hosted user and organization membership in parallel,
+    // and pass the verified membership into transport to skip a duplicate DB query.
     const organizationId = apiKeyMetadataSchema.safeParse(result.key.metadata)
       .data?.organizationId;
-    const membership = organizationId
-      ? await AuthRepository.getMembership(userId, organizationId)
-      : null;
+    const [user, membership] = await Promise.all([
+      AuthRepository.getHostedUser(userId),
+      organizationId
+        ? AuthRepository.getMembership(userId, organizationId)
+        : Promise.resolve(null),
+    ]);
+    if (!user?.email) return apiKeyErrorResponse(null);
+
     if (!organizationId || !membership) {
       return apiKeyErrorResponse({
         code: "FORBIDDEN",
@@ -167,7 +165,13 @@ export async function handleMcpApiKeyRequest(
 
     const { handleAuthenticatedOpenSeoMcpRequest } =
       await import("@/server/mcp/transport");
-    return await handleAuthenticatedOpenSeoMcpRequest(request, props, env, ctx);
+    return await handleAuthenticatedOpenSeoMcpRequest(
+      request,
+      props,
+      env,
+      ctx,
+      { verifiedMembership: membership },
+    );
   } catch (error) {
     // Without this, a throw here surfaces as a bare platform 500 with no log
     // breadcrumb.

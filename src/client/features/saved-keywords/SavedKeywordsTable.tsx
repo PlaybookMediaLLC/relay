@@ -1,3 +1,5 @@
+import { formatUsd } from "@/client/lib/money";
+import { useMoney } from "@/client/lib/useMoney";
 import {
   createColumnHelper,
   type ColumnDef,
@@ -52,6 +54,7 @@ export function SavedKeywordsTable({
   toolbar: ReactNode;
   footer: ReactNode;
 }) {
+  const money = useMoney();
   const selectAnchorRef = useSelectionAnchor();
   const columns = useMemo<ColumnDef<SavedKeywordRow>[]>(
     () => [
@@ -77,7 +80,7 @@ export function SavedKeywordsTable({
         ),
         cell: ({ getValue }) => {
           const value = getValue();
-          return value == null ? "-" : `$${value.toFixed(2)}`;
+          return formatUsd(value, money);
         },
         meta: RIGHT_ALIGNED,
       }),
@@ -133,7 +136,7 @@ export function SavedKeywordsTable({
         ),
       }),
     ],
-    [selectAnchorRef],
+    [money, selectAnchorRef],
   );
   const table = useDataTable({
     data: rows,

@@ -2,17 +2,10 @@ import {
   createStartHandler,
   defaultStreamHandler,
 } from "@tanstack/react-start/server";
-import { routeAgentRequest } from "agents";
 import { env as workerEnv } from "cloudflare:workers";
-import { everyApp } from "@every-app/sdk/server";
-import { serveEveryAppRequest } from "@/server/lib/gateway-attribution";
 import { resolveUserContextFromHeaders } from "@/middleware/ensure-user/resolve";
-import { ProjectRepository } from "@/server/features/projects/repositories/ProjectRepository";
+import { ProjectService } from "@/server/features/projects/services/ProjectService";
 import { SamSessionRepository } from "@/server/features/sam/SamSessionRepository";
-import { runScheduledRankChecks } from "@/server/features/rank-tracking/services/scheduledRankChecks";
-import { runGrowthCron } from "@/server/features/growth/cronScheduler"; // playbook-seam
-import { reconcileStaleAudits } from "@/server/features/audit/services/auditReconciler";
-import { sendFirstAuditEmails } from "@/server/features/audit/services/firstAuditEmails";
 import {
   getAuthMode,
   isHostedAuthMode,
@@ -28,21 +21,18 @@ import { MCP_ROUTE } from "@/server/mcp/context";
 import { withPgClient } from "@/db";
 import { ENFORCED_CSP, reportOnlyCsp } from "@/server/lib/csp";
 import { withDataforseoSlots } from "@/server/lib/dataforseo/request-slots";
-import {
-  AUTUMN_WEBHOOK_PATH,
-  handleAutumnWebhookRequest,
-} from "@/server/billing/autumn-webhook";
-import {
-  STRIPE_PROJECTS_PATH_PREFIX,
-  handleStripeProjectsRequest,
-} from "@/server/stripe-projects/handler";
-import { sweepDubReferredOrganizations } from "@/server/referrals/dub";
 import { maybeSendSelfHostHeartbeat } from "@/server/lib/self-host-telemetry";
-import { handleOperatorRequest } from "@/server/standalone/admin";
-import { handleImport, isLegacyImportActive } from "@/server/standalone/import";
+import { EVERY_APP_TRANSFER_PATH } from "@/server/features/every-app-transfer/protocol";
 import { hasOperatorSecret } from "@/server/standalone/operator-auth";
+import { parseRuntimeEnv } from "@/server/lib/runtime-env"; // playbook-seam
 import { installGrowthFixtures } from "@/server/e2e/growthFixtures"; // playbook-seam
 installGrowthFixtures(); // playbook-seam: growth E2E provider fake, inert outside E2E builds
+
+// playbook-seam: keep webhook prefixes as literals so server.ts can dynamic-import
+// webhook, cron, growth/docs MDX, standalone, and Every App modules on demand.
+const LOOPS_WEBHOOK_PATH = "/api/loops/webhook";
+const AUTUMN_WEBHOOK_PATH = "/api/autumn/webhook";
+const STRIPE_PROJECTS_PATH_PREFIX = "/api/stripe-projects/";
 
 const startHandler = createStartHandler(defaultStreamHandler);
 
@@ -95,7 +85,7 @@ async function appFetch(request: Request): Promise<Response> {
 
 const openSeoOAuthProvider = createOpenSeoOAuthProvider(appFetch);
 
-// Authorize a SAM agent connection in the Worker, before it reaches the Durable
+// Authorize a Sam agent connection in the Worker, before it reaches the Durable
 // Object. The DO instance name is the sessionId (set client-side); we resolve
 // the session here and authorize the caller against the session's project via
 // the same canonical project-access check the rest of the app uses, so the DO
@@ -116,10 +106,7 @@ async function authorizeSamChat(
     context.userId,
   );
   const project = session
-    ? await ProjectRepository.getProjectForOrganization(
-        session.projectId,
-        context.organizationId,
-      )
+    ? await ProjectService.getAccessibleProject(context, session.projectId)
     : null;
   if (!session || !project) {
     return new Response("Forbidden", { status: 403 });
@@ -140,10 +127,11 @@ function authorizeChatAgent(
   return new Response("Forbidden", { status: 403 });
 }
 
-// Route /agents/* to the SAM chat DO. Auth happens here (both the WS upgrade
+// Route /agents/* to the Sam chat DO. Auth happens here (both the WS upgrade
 // and any HTTP message-history fetch), keeping it off the OAuth wrapper and
 // TanStack route guard below.
 async function routeChatAgents(request: Request, env: Env): Promise<Response> {
+  const { routeAgentRequest } = await import("agents"); // playbook-seam
   const response = await routeAgentRequest(request, env, {
     onBeforeConnect: (req, lobby) => authorizeChatAgent(req, lobby),
     onBeforeRequest: (req, lobby) => authorizeChatAgent(req, lobby),
@@ -180,11 +168,23 @@ async function handleEveryAppRequest(
     return everyAppTools.fetch(request, env, ctx);
   }
   // everyApp() also drops any Set-Cookie on the way out.
-  return everyApp<Env>((verified, _env, _ctx, user) =>
-    serveEveryAppRequest(verified, user, () =>
+  // playbook-seam: load @every-app/sdk only in everyapp auth mode
+  const [{ everyApp }, { serveEveryAppRequest }] = await Promise.all([
+    import("@every-app/sdk/server"),
+    import("@/server/lib/gateway-attribution"),
+  ]);
+  return everyApp<Env>(async (verified, _env, _ctx, user) => {
+    // The one public route (everyapp.config.ts): a self-hosted install
+    // moving here, gated by the transfer code's secret, not a member.
+    if (new URL(verified.url).pathname === EVERY_APP_TRANSFER_PATH) {
+      const { EveryAppTransferReceiver } =
+        await import("@/server/features/every-app-transfer/EveryAppTransferReceiver");
+      return EveryAppTransferReceiver.handleTransferRequest(verified);
+    }
+    return serveEveryAppRequest(verified, user, () =>
       handleAppRequest(verified, env, ctx),
-    ),
-  ).fetch(request, env, ctx);
+    );
+  }).fetch(request, env, ctx);
 }
 
 function handleFetch(
@@ -203,6 +203,7 @@ async function handleAppRequest(
   env: Env,
   ctx: ExecutionContext,
 ): Promise<Response> {
+  parseRuntimeEnv(env); // playbook-seam: validate runtime env config at boundary
   const authMode = getAuthMode(env.AUTH_MODE);
   setRuntimeAuthMode(env.AUTH_MODE);
   const publicRequest = requestWithPublicOrigin(request);
@@ -213,14 +214,30 @@ async function handleAppRequest(
   // Both handlers answer 404 without the operator secret; the block is also
   // what keeps hosted from paying a KV read per request.
   if (hasOperatorSecret()) {
+    const { handleImport, isLegacyImportActive } =
+      await import("@/server/standalone/import");
     if (pathname === "/api/standalone/import")
       return handleImport(publicRequest);
     if (await isLegacyImportActive()) {
       return new Response("Data import in progress", { status: 503 });
     }
     if (pathname === "/api/standalone/admin") {
+      const { handleOperatorRequest } =
+        await import("@/server/standalone/admin");
       return handleOperatorRequest(publicRequest);
     }
+  }
+
+  if (pathname === "/api/internal/health/invariants") {
+    // playbook-seam: signed runtime invariant health probe
+    const [{ withApiErrorBoundary }, { handleInvariantHealthRequest }] =
+      await Promise.all([
+        import("@/server/lib/errorBoundary"),
+        import("@/server/features/health/invariantHealth"),
+      ]);
+    return withApiErrorBoundary(publicRequest, () =>
+      handleInvariantHealthRequest(publicRequest),
+    );
   }
 
   if (pathname === "/api/ai-visibility/download") {
@@ -235,13 +252,23 @@ async function handleAppRequest(
   }
 
   if (isHostedAuthMode(authMode) && pathname === AUTUMN_WEBHOOK_PATH) {
+    const { handleAutumnWebhookRequest } =
+      await import("@/server/billing/autumn-webhook");
     return handleAutumnWebhookRequest(publicRequest);
+  }
+
+  if (isHostedAuthMode(authMode) && pathname === LOOPS_WEBHOOK_PATH) {
+    const { handleLoopsWebhookRequest } =
+      await import("@/server/email/loops-webhook");
+    return handleLoopsWebhookRequest(publicRequest);
   }
 
   if (
     isHostedAuthMode(authMode) &&
     pathname.startsWith(STRIPE_PROJECTS_PATH_PREFIX)
   ) {
+    const { handleStripeProjectsRequest } =
+      await import("@/server/stripe-projects/handler");
     return handleStripeProjectsRequest(publicRequest);
   }
 
@@ -273,7 +300,8 @@ export { RankCheckWorkflow } from "./server/workflows/RankCheckWorkflow";
 export { AiVisibilityWorkflow } from "./server/workflows/AiVisibilityWorkflow";
 export { SeoCheckWorkflow } from "./server/features/seo-checks/SeoCheckWorkflow"; // playbook-seam
 export { LocalRankWorkflow } from "./server/workflows/LocalRankWorkflow";
-// Durable Object class for the SAM in-app agent (Agents SDK).
+export { WeeklyReportWorkflow } from "./server/workflows/WeeklyReportWorkflow";
+// Durable Object class for the Sam in-app agent (Agents SDK).
 export { SamChatAgent } from "./server/features/sam/SamChatAgent";
 
 // Daily OAuth KV garbage collection; must match a trigger in wrangler.jsonc.
@@ -287,7 +315,18 @@ export default {
     _ctx: ExecutionContext,
   ) {
     // A legacy Docker import owns the database until it finishes.
-    if (hasOperatorSecret() && (await isLegacyImportActive())) return;
+    if (hasOperatorSecret()) {
+      const { isLegacyImportActive } =
+        await import("@/server/standalone/import");
+      if (await isLegacyImportActive()) return;
+    }
+    // So does a move from a self-hosted install: a tracker that arrived
+    // before its keywords would run half a check.
+    if (getAuthMode(env.AUTH_MODE) === "everyapp") {
+      const { EveryAppTransferReceiver } =
+        await import("@/server/features/every-app-transfer/EveryAppTransferReceiver");
+      if (await EveryAppTransferReceiver.isTransferRunning()) return;
+    }
     if (controller.cron === MCP_OAUTH_PURGE_CRON) {
       const authMode = getAuthMode(env.AUTH_MODE);
       // Only the modes with their own accounts run the OAuth provider (and
@@ -302,6 +341,8 @@ export default {
         // Daily referral-sale sweep: catches paid Autumn invoices the
         // billing.updated webhook path misses (renewals, one-time top-ups).
         try {
+          const { sweepDubReferredOrganizations } =
+            await import("@/server/referrals/dub");
           await sweepDubReferredOrganizations();
         } catch (err) {
           console.error("[cron] Dub referral sale sweep failed:", err);
@@ -316,6 +357,15 @@ export default {
           console.log("[retention] purged unused Google data", purged);
         } catch (err) {
           console.error("[cron] Google data cleanup failed:", err);
+        }
+
+        // playbook-seam: AI visibility retention runs once daily instead of 288x/day on the 5-min cron
+        try {
+          const { pruneAiVisibility } =
+            await import("@/server/features/ai-visibility/services/aiVisibilityRetention");
+          await withPgClient(() => pruneAiVisibility());
+        } catch (err) {
+          console.error("[cron] AI visibility retention sweep failed:", err);
         }
 
         // Self-serve account deletions whose 14-day wait is over.
@@ -340,6 +390,8 @@ export default {
     // then rethrown so the invocation still reports as failed.
     let watchdogError: unknown;
     try {
+      const { reconcileStaleAudits } =
+        await import("@/server/features/audit/services/auditReconciler");
       await withPgClient(() => reconcileStaleAudits());
     } catch (err) {
       watchdogError = err;
@@ -350,14 +402,31 @@ export default {
     // the organization that owns the tracker, which every gateway call the
     // run makes names (gateway-attribution.ts).
     const checks = await Promise.allSettled([
-      withPgClient(() => runScheduledRankChecks(env)),
+      withPgClient(async () => {
+        const { runScheduledRankChecks } =
+          await import("@/server/features/rank-tracking/services/scheduledRankChecks");
+        await runScheduledRankChecks(env);
+      }),
       withPgClient(async () => {
         const { runScheduledAiVisibility } =
           await import("@/server/features/ai-visibility/services/scheduledAiVisibility");
         await runScheduledAiVisibility();
       }),
-      withPgClient(() => runGrowthCron(controller.scheduledTime)), // playbook-seam: growth jobs on the Worker cron
-      withPgClient(() => sendFirstAuditEmails()),
+      withPgClient(async () => {
+        const { runGrowthCron } =
+          await import("@/server/features/growth/cronScheduler"); // playbook-seam
+        await runGrowthCron(controller.scheduledTime);
+      }),
+      withPgClient(async () => {
+        const { sendFirstAuditEmails } =
+          await import("@/server/features/audit/services/firstAuditEmails");
+        await sendFirstAuditEmails();
+      }),
+      withPgClient(async () => {
+        const { enqueueWeeklyReportWorkflow } =
+          await import("@/server/features/weekly-report/sendWeeklyReports");
+        await enqueueWeeklyReportWorkflow(env);
+      }),
     ]);
     for (const result of checks)
       if (result.status === "rejected") throw result.reason;

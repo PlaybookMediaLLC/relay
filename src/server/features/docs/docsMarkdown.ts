@@ -4,7 +4,6 @@ import { fromMarkdown } from "mdast-util-from-markdown";
 import { mdxFromMarkdown } from "mdast-util-mdx";
 import { toString } from "mdast-util-to-string";
 import { mdxjs } from "micromark-extension-mdxjs";
-import { parse as parseYaml } from "yaml";
 
 // RFC-0017 5.2 and 5.5: one syntax tree for the docs index and the docs
 // edits, from the MDX tooling that the repository already uses.
@@ -27,19 +26,25 @@ export function parseDoc(source: string, mdx: boolean) {
 }
 
 function frontMatterTitle(frontMatter: string) {
-  try {
-    const value: unknown = parseYaml(
-      frontMatter.replace(/^---\r?\n/, "").replace(/---[ \t]*(\r?\n)?$/, ""),
-    );
-    return typeof value === "object" &&
-      value !== null &&
-      "title" in value &&
-      typeof value.title === "string"
-      ? value.title
-      : null;
-  } catch {
-    return null;
+  const body = frontMatter
+    .replace(/^---\r?\n/, "")
+    .replace(/---[ \t]*(\r?\n)?$/, "");
+  const match = /^title:[ \t]*(.+)$/m.exec(body);
+  if (!match) return null;
+  const raw = match[1].trim();
+  if (!raw || raw === "|" || raw === ">") return null;
+  if (raw.length >= 2 && raw.startsWith('"') && raw.endsWith('"')) {
+    try {
+      const parsed: unknown = JSON.parse(raw);
+      return typeof parsed === "string" ? parsed : null;
+    } catch {
+      return raw.slice(1, -1);
+    }
   }
+  if (raw.length >= 2 && raw.startsWith("'") && raw.endsWith("'")) {
+    return raw.slice(1, -1).replace(/''/g, "'");
+  }
+  return raw;
 }
 
 function headingsOf(node: Nodes, found: Array<Nodes & { type: "heading" }>) {

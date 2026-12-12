@@ -3,7 +3,7 @@ import { z } from "zod";
 import {
   researchScopeSchema,
   type ResearchScope,
-} from "@/shared/researchScope";
+} from "@/shared/researchScopeSchema";
 import {
   promptExplorerModelSchema,
   webSearchCountrySelectionSchema,

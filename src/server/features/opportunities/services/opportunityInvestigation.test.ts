@@ -107,23 +107,24 @@ async function decliningPage() {
   // The Postgres rank tables need full rows; SQLite covers the rank finding.
   if (database.isPostgres) return { projectId, ...(await access(projectId)) };
   const config = crypto.randomUUID();
-  const rankRun = crypto.randomUUID();
   await client.execute({
     sql: "INSERT INTO rank_tracking_configs (id, project_id, domain, serp_depth) VALUES (?, ?, 'example.com', 100)",
     args: [config, projectId],
   });
-  await client.execute({
-    sql: "INSERT INTO rank_check_runs (id, config_id, project_id, status) VALUES (?, ?, ?, 'completed')",
-    args: [rankRun, config, projectId],
-  });
   for (const [position, checkedAt] of [
     [4, "2026-08-20T00:00:00.000Z"],
     [11, "2026-10-08T00:00:00.000Z"],
-  ] as const)
+  ] as const) {
+    const rankRun = crypto.randomUUID();
+    await client.execute({
+      sql: "INSERT INTO rank_check_runs (id, config_id, project_id, status) VALUES (?, ?, ?, 'completed')",
+      args: [rankRun, config, projectId],
+    });
     await client.execute({
       sql: "INSERT INTO rank_snapshots (run_id, tracking_keyword_id, keyword, device, position, checked_at) VALUES (?, 'kw', 'Pricing', 'desktop', ?, ?)",
       args: [rankRun, position, checkedAt],
     });
+  }
   return { projectId, ...(await access(projectId)) };
 }
 

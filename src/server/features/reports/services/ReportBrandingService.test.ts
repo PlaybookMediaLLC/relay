@@ -22,13 +22,7 @@ vi.mock("cloudflare:workers", () => ({
 vi.mock("@/db", () => ({ db: database.db }));
 vi.mock("@/db/d1/client", () => ({ d1Db: database.db }));
 vi.mock("@/db/pg/client", () => ({ pgDb: database.db }));
-beforeAll(async () => {
-  await database.prepare();
-  if (!database.isPostgres)
-    await database.client.executeMultiple(
-      "CREATE TABLE billing_customer_status (organization_id TEXT PRIMARY KEY, is_paying INTEGER NOT NULL DEFAULT 0, paid_plan_id TEXT, paid_plan_status TEXT, customer_json TEXT NOT NULL, synced_at TEXT NOT NULL, created_at TEXT, updated_at TEXT);",
-    );
-});
+beforeAll(() => database.prepare());
 afterAll(() => database.close());
 
 // A 1x1 PNG.

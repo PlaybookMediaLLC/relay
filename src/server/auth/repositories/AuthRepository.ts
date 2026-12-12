@@ -8,11 +8,14 @@ import {
   gt,
   inArray,
   lt,
+  isNull,
+  lte,
   ne,
   notExists,
   or,
   sql,
 } from "drizzle-orm";
+import { chunk } from "remeda";
 import { db } from "@/db";
 import { runBatch } from "@/db/runBatch";
 import {
@@ -22,6 +25,8 @@ import {
   user as authUser,
   userSignupCampaigns,
 } from "@/db/schema";
+import type { Currency } from "@/shared/currency";
+import type { DistanceUnit } from "@/shared/distance-unit";
 
 type DelegatedOrganizationInput = {
   id: string;
@@ -113,13 +118,19 @@ async function getOrganizationOwner(organizationId: string) {
   return owner ?? null;
 }
 
-/** Names for a set of user ids in one query; missing ids are simply absent. */
+/** Names for a set of user ids (chunked for D1); missing ids are simply absent. */
 async function getHostedUserNames(userIds: string[]) {
-  if (userIds.length === 0) return [];
-  return db
-    .select({ id: authUser.id, name: authUser.name })
-    .from(authUser)
-    .where(inArray(authUser.id, userIds));
+  const uniqueIds = [...new Set(userIds)];
+  if (uniqueIds.length === 0) return [];
+  const rows: { id: string; name: string }[] = [];
+  for (const ids of chunk(uniqueIds, 90)) {
+    const batch = await db
+      .select({ id: authUser.id, name: authUser.name })
+      .from(authUser)
+      .where(inArray(authUser.id, ids));
+    rows.push(...batch);
+  }
+  return rows;
 }
 
 // The per-request membership check: session.activeOrganizationId is only an
@@ -345,6 +356,67 @@ async function setProductUpdatesOptIn(
     .where(eq(authUser.id, userId));
 }
 
+/** Syncs a Loops unsubscribe, hard bounce or spam report back to the user row.
+ *  Matches by Loops' userId when present, falling back to email for contacts
+ *  created before userId sync. */
+async function optOutProductUpdatesByContact(input: {
+  userId?: string;
+  email?: string;
+  changedAt: Date;
+}) {
+  const userId = input.userId?.trim();
+  const email = input.email?.trim().toLowerCase();
+  if (!userId && !email) return 0;
+  const updated = await db
+    .update(authUser)
+    .set({
+      productUpdatesOptIn: false,
+      productUpdatesChangedAt: input.changedAt,
+    })
+    .where(
+      and(
+        userId
+          ? eq(authUser.id, userId)
+          : eq(sql`lower(${authUser.email})`, email),
+        or(
+          isNull(authUser.productUpdatesChangedAt),
+          lte(authUser.productUpdatesChangedAt, input.changedAt),
+        ),
+      ),
+    )
+    .returning({ id: authUser.id });
+  return updated.length;
+}
+
+async function getDistanceUnit(userId: string) {
+  const [row] = await db
+    .select({ distanceUnit: authUser.distanceUnit })
+    .from(authUser)
+    .where(eq(authUser.id, userId))
+    .limit(1);
+  return row?.distanceUnit ?? null;
+}
+
+async function setDistanceUnit(userId: string, unit: DistanceUnit) {
+  await db
+    .update(authUser)
+    .set({ distanceUnit: unit })
+    .where(eq(authUser.id, userId));
+}
+
+async function getCurrency(userId: string) {
+  const [row] = await db
+    .select({ currency: authUser.currency })
+    .from(authUser)
+    .where(eq(authUser.id, userId))
+    .limit(1);
+  return row?.currency ?? null;
+}
+
+async function setCurrency(userId: string, currency: Currency) {
+  await db.update(authUser).set({ currency }).where(eq(authUser.id, userId));
+}
+
 export const AuthRepository = {
   upsertDelegatedOrganization,
   findFirstOrganizationIdForUser,
@@ -358,6 +430,11 @@ export const AuthRepository = {
   setLastActiveOrganization,
   setTermsAcceptance,
   setProductUpdatesOptIn,
+  optOutProductUpdatesByContact,
+  getDistanceUnit,
+  setDistanceUnit,
+  getCurrency,
+  setCurrency,
   getHostedUser,
   getHostedUserNames,
   getOrganizationOwner,

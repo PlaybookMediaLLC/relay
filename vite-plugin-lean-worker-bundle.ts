@@ -23,6 +23,7 @@ const EAGER_DENYLIST: Array<{
   // Enforced by code splitting rather than by a stub/alias, so it cannot
   // hold in the single-module standalone build (see vite.config.ts).
   requiresCodeSplitting?: boolean;
+  environments?: readonly string[];
 }> = [
   {
     requiresCodeSplitting: true,
@@ -65,11 +66,34 @@ const EAGER_DENYLIST: Array<{
   },
   {
     requiresCodeSplitting: true,
+    // Thousands of domain names that only sign-up reads.
+    pattern: /node_modules\/disposable-email-domains-js\//,
+    expected:
+      "lazy-loaded behind the dynamic import in " +
+      "src/server/auth/disposable-email.ts",
+  },
+  {
+    requiresCodeSplitting: true,
     // Pre-existing boundary from the site-audit engine, guarded here too.
     pattern: /node_modules\/cheerio\//,
     expected:
       "lazy-loaded behind the page-analyzer dynamic import " +
       "(site-audit-workflow-helpers.ts)",
+  },
+  // playbook-seam: keep heavy regex/YAML parsers out of eager Worker startup
+  {
+    requiresCodeSplitting: true,
+    environments: ["open_seo_audit"],
+    pattern: /node_modules\/re2js\//,
+    expected:
+      "kept out of DB schemas via src/shared/gatePacks.ts so open-seo-audit never loads re2js eagerly",
+  },
+  {
+    requiresCodeSplitting: true,
+    environments: ["open_seo_audit"],
+    pattern: /node_modules\/yaml\//,
+    expected:
+      "kept out of open-seo-audit via pure frontmatter parsing in samSkills.ts/docsMarkdown.ts",
   },
 ];
 
@@ -134,6 +158,12 @@ export function leanWorkerBundle(): Plugin {
       };
     },
     load(id) {
+      // playbook-seam: Elmo is a separately deployed Node + Postgres service (M20).
+      if (/(^|[\\/])vendor[\\/]elmo([\\/]|$)/.test(id)) {
+        this.error(
+          `[lean-worker-bundle] refusing to bundle "${id}" from vendor/elmo. Consume Elmo over its read-only REST API (docs/maintainers/ELMO-EVIDENCE-INTEGRATION.md).`,
+        );
+      }
       // zod v4's core/classic entrypoints re-export the full locales barrel
       // (`export * as locales from "../locales/index.js"`, every language,
       // ~208 kB) into the eager bundle. Zod's default English error map
@@ -161,7 +191,9 @@ export function leanWorkerBundle(): Plugin {
         denylist = CLIENT_ENTRY_DENYLIST;
       } else if (["ssr", "open_seo_audit"].includes(environment)) {
         denylist = EAGER_DENYLIST.filter(
-          (rule) => !standalone || !rule.requiresCodeSplitting,
+          (rule) =>
+            (!standalone || !rule.requiresCodeSplitting) &&
+            (!rule.environments || rule.environments.includes(environment)),
         );
       } else {
         return;

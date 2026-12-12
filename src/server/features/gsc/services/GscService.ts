@@ -21,6 +21,7 @@ import {
 export { GscNotConnectedError } from "@/server/lib/gscErrors";
 import {
   buildSearchAnalyticsRequest,
+  GSC_API_MAX_ROW_LIMIT,
   type GscPerformanceInput,
 } from "@/server/features/gsc/searchAnalytics";
 import {
@@ -214,6 +215,8 @@ async function setSite(input: {
     projectId: input.projectId,
     organizationId: input.organizationId,
     siteUrl: input.siteUrl,
+    platform: match.platformProperty?.platform ?? null,
+    platformHandle: match.platformProperty?.handle ?? null,
     connectedByUserId: input.userId,
     gscAccountId: input.accountId,
     connectedAccountEmail,
@@ -225,28 +228,90 @@ async function disconnect(input: { projectId: string }): Promise<void> {
   await DashboardCacheService.deleteGscCache(input.projectId);
 }
 
-/** Pass-through of GSC `searchAnalytics.query` for a project's connected property. */
-async function getPerformance(
+/** Fetch a project's weekly report data on one Search Console client so the
+ *  access token is minted once and sites with zero impressions (or a broken
+ *  grant) exit after the single 14-day date call instead of firing 6 calls. */
+async function getWeeklyPerformance(input: {
+  projectId: string;
+  range: { startDate: string; endDate: string };
+  previousRange: { startDate: string; endDate: string };
+  comparisonRowLimit: number;
+}) {
+  return withProjectClient(input.projectId, async (getRows, connection) => {
+    const query = async (
+      range: typeof input.range,
+      dimension: "date" | "query" | "page",
+      rowLimit = input.comparisonRowLimit,
+    ) =>
+      (
+        await getRows({
+          projectId: input.projectId,
+          ...range,
+          dimensions: [dimension],
+          rowLimit,
+        })
+      ).rows;
+
+    // Single 14-day daily call first: fails fast on revoked grants and skips
+    // zero-impression properties without spending four extra queries.
+    const combinedDays = await query(
+      {
+        startDate: input.previousRange.startDate,
+        endDate: input.range.endDate,
+      },
+      "date",
+      20,
+    );
+    const days: GscSearchAnalyticsRow[] = [];
+    const previousDays: GscSearchAnalyticsRow[] = [];
+    for (const row of combinedDays) {
+      const date = row.keys?.[0];
+      if (!date) continue;
+      if (date >= input.range.startDate && date <= input.range.endDate) {
+        days.push(row);
+      } else if (
+        date >= input.previousRange.startDate &&
+        date <= input.previousRange.endDate
+      ) {
+        previousDays.push(row);
+      }
+    }
+    if (!days.some((row) => row.impressions > 0)) return null;
+
+    const [queries, previousQueries, pages, previousPages] = await Promise.all([
+      query(input.range, "query"),
+      query(input.previousRange, "query"),
+      query(input.range, "page"),
+      query(input.previousRange, "page"),
+    ]);
+    return {
+      siteUrl: connection.siteUrl,
+      platform: connection.platform,
+      platformHandle: connection.platformHandle,
+      days,
+      previousDays,
+      queries,
+      previousQueries,
+      pages,
+      previousPages,
+    };
+  });
+}
+
+async function queryPerformanceWithClient(
+  connection: GscConnection,
+  client: ReturnType<typeof createGscClient>,
   input: GscPerformanceInput,
-  options: { signal?: AbortSignal } = {},
 ): Promise<GscPerformanceResult> {
-  const connection = await GscConnectionRepository.getByProjectId(
-    input.projectId,
-  );
-  if (!connection) {
-    throw new GscNotConnectedError(input.projectId);
-  }
   const request = buildSearchAnalyticsRequest(input);
   // The MCP input schema caps tool responses at 1,000; app consumers may
   // request Google's full page to compare low-click keywords accurately.
   if (input.rowLimit !== undefined)
-    request.rowLimit = Math.max(1, Math.min(25000, input.rowLimit));
+    request.rowLimit = Math.max(
+      1,
+      Math.min(GSC_API_MAX_ROW_LIMIT, input.rowLimit),
+    );
 
-  const client = createGscClient({
-    userId: connection.connectedByUserId,
-    gscAccountId: connection.gscAccountId ?? undefined,
-    signal: options.signal,
-  });
   const rows = await client.querySearchAnalytics(connection.siteUrl, request);
   return {
     siteUrl: connection.siteUrl,
@@ -254,6 +319,43 @@ async function getPerformance(
     request,
     rows,
   };
+}
+
+/**
+ * Resolve the project's GSC connection and OAuth client once, sharing the
+ * memoized token across multi-query endpoints.
+ */
+async function withProjectClient<T>(
+  projectId: string,
+  fn: (
+    getPerformanceForProject: (
+      input: GscPerformanceInput,
+    ) => Promise<GscPerformanceResult>,
+    connection: GscConnection,
+  ) => Promise<T>,
+  options: { signal?: AbortSignal } = {},
+): Promise<T> {
+  const connection = await GscConnectionRepository.getByProjectId(projectId);
+  if (!connection) {
+    throw new GscNotConnectedError(projectId);
+  }
+  const client = createGscClient({
+    userId: connection.connectedByUserId,
+    gscAccountId: connection.gscAccountId ?? undefined,
+    signal: options.signal,
+  });
+  return fn(
+    (input) => queryPerformanceWithClient(connection, client, input),
+    connection,
+  );
+}
+
+/** Pass-through of GSC `searchAnalytics.query` for a project's connected property. */
+async function getPerformance(
+  input: GscPerformanceInput,
+  options: { signal?: AbortSignal } = {},
+): Promise<GscPerformanceResult> {
+  return withProjectClient(input.projectId, (query) => query(input), options);
 }
 
 type GscUrlInspection = {
@@ -332,5 +434,7 @@ export const GscService = {
   setSite,
   disconnect,
   getPerformance,
+  getWeeklyPerformance,
+  withProjectClient, // playbook-seam
   inspectUrls,
 };

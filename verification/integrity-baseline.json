@@ -1,0 +1,56 @@
+{
+  "schemaVersion": 2,
+  "maxAgentsMdBytes": 16000,
+  "requiredAgentsSectionHeading": "## Mandatory Golden Path Protection and Regression Verification",
+  "requiredAgentsClauses": [
+    "## Relay product direction and priorities",
+    "## Reuse before writing new code",
+    "src/serverFunctions/middleware.ts",
+    "src/server/billing/",
+    "verification/golden-paths.json",
+    "verification/invariants.json",
+    "verification/formal/",
+    "docs/maintainers/adrs/",
+    "pnpm verify:impact",
+    "pnpm verify:all",
+    "pnpm verify:integrity",
+    "### Mandatory pre-implementation workflow",
+    "### Mandatory implementation requirements",
+    "### Mandatory post-implementation workflow",
+    "### Prohibited agent behavior",
+    ".agents/skills/pr-video-evidence/SKILL.md"
+  ],
+  "minGoldenPaths": 14,
+  "minInvariants": 16,
+  "minSpecMappings": 4,
+  "minIncidents": 13,
+  "minVerificationTestFiles": 12,
+  "minVerificationAssertions": 250,
+  "requiredOxlintErrorRules": [
+    "typescript/no-explicit-any",
+    "typescript/no-unsafe-type-assertion",
+    "typescript/no-non-null-assertion",
+    "typescript/ban-ts-comment",
+    "typescript/switch-exhaustiveness-check",
+    "import/no-cycle",
+    "eslint/no-restricted-imports"
+  ],
+  "requiredCiSteps": [
+    "pnpm run ci:check",
+    "verify:registry",
+    "verify:arch",
+    "verify:formal",
+    "verify:migrations",
+    "verify:integrity"
+  ],
+  "requiredCodeownersPaths": [
+    "/AGENTS.md",
+    "/.github/",
+    "/.claude/skills/",
+    "/verification/",
+    "/docs/maintainers/adrs/",
+    "/.oxlintrc.json",
+    "/tsconfig.json"
+  ],
+  "minMutationScorePercent": 90
+}

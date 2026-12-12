@@ -25,7 +25,10 @@ import {
 import { runAiResearchSetup } from "@/server/features/ai-visibility/services/aiResearchKeywords";
 import type { BillingCustomerContext } from "@/server/billing/subscription";
 import { AI_TRACKING_HOLD_TTL_MS } from "@/server/lib/dataforseo";
-import { describeError } from "@/server/lib/errors";
+import { buildDataforseoPingbackUrl } from "@/server/lib/dataforseo/pingback"; // playbook-seam
+import { AppError, describeError } from "@/server/lib/errors";
+import { withWorkflowErrorBoundary } from "@/server/lib/errorBoundary"; // playbook-seam
+import { aiVisibilityPayloadSchema } from "@/server/workflows/payloadSchemas"; // playbook-seam
 
 // One binding serves answer collection runs and the one-time research setup,
 // so setup needs no new workflow infrastructure.
@@ -36,10 +39,12 @@ type AiVisibilityPayload = (
   customer: BillingCustomerContext;
 };
 
-// Metered and paid steps run once: a retry could post (and bill) twice.
+// Metered and paid steps run once: a retry could post (and bill) twice. The
+// timeout leaves room for a credit hold and settle that each wait out an
+// Autumn outage (untilAutumnAnswers).
 const SINGLE_ATTEMPT = {
   retries: { limit: 0, delay: "1 second" as const },
-  timeout: "2 minutes" as const,
+  timeout: "5 minutes" as const,
 };
 // Steps that only read and write our own rows are free and safe to repeat, so
 // an engine failure on one attempt does not fail the run.
@@ -63,7 +68,8 @@ const LIVE_STEP = { ...SINGLE_ATTEMPT, timeout: "10 minutes" as const };
 // minutes, like rank check's: the engine cancels an invocation idling in a
 // longer sleep.
 const POLL_INTERVALS = [
-  "2 minutes",
+  // playbook-seam: tighten initial poll from 2m to 45s (also wakes earlier on pingback)
+  "45 seconds",
   "2 minutes",
   "3 minutes",
   "3 minutes",
@@ -88,7 +94,32 @@ export class AiVisibilityWorkflow extends WorkflowEntrypoint<
     event: WorkflowEvent<AiVisibilityPayload>,
     engineStep: WorkflowStep,
   ) {
-    const step = yieldingStep(engineStep);
+    const parsed = aiVisibilityPayloadSchema.safeParse(event.payload);
+    if (!parsed.success) {
+      throw new AppError(
+        "VALIDATION_ERROR",
+        "Invalid AiVisibilityWorkflow payload",
+      );
+    }
+    const silentInterrupts = new Set<unknown>();
+    return withWorkflowErrorBoundary(
+      "AiVisibilityWorkflow",
+      event.instanceId,
+      () =>
+        this.runValidated(event, yieldingStep(engineStep), silentInterrupts),
+      {
+        organizationId: event.payload.customer.organizationId,
+        projectId: event.payload.customer.projectId,
+        shouldReport: (error) => !silentInterrupts.has(error),
+      },
+    );
+  }
+
+  private async runValidated(
+    event: WorkflowEvent<AiVisibilityPayload>,
+    step: WorkflowStep,
+    silentInterrupts: Set<unknown>,
+  ) {
     const { payload } = event;
     if ("setupProjectId" in payload)
       // No retries: each attempt is a paid model call. The user can retry.
@@ -190,47 +221,71 @@ export class AiVisibilityWorkflow extends WorkflowEntrypoint<
     // A batch whose step fails, on the engine's own error or a timeout, leaves
     // its answers pending for finalize to fail. The other batches still run,
     // so the run keeps every answer it got.
+    const pingbackUrl = await buildDataforseoPingbackUrl(
+      "ai-visibility",
+      event.instanceId,
+    );
+    // playbook-seam: parallelize independent live/post/model step waves
+    const WAVE_SIZE = 2;
     if (plan.live)
-      // Live runs save each live batch as it returns, so nothing is left
-      // pending to poll.
-      for (const [index, tasks] of plan.batches.entries())
-        try {
-          await pgStep(step, `live-${index}`, LIVE_STEP, () =>
-            collectAiLiveBatch(runId, customer, plan.market, tasks),
-          );
-        } catch (error) {
-          console.warn(
-            `[ai-visibility] ${runId} live-${index}: ${describeError(error)}`,
-          );
-        }
-    else
-      for (const [index, batch] of plan.batches.entries())
-        try {
-          queue(
-            await pgStep(step, `post-${index}`, SINGLE_ATTEMPT, () =>
-              postAiBatch(runId, customer, plan.market, batch),
-            ),
-          );
-        } catch (error) {
-          console.warn(
-            `[ai-visibility] ${runId} post-${index}: ${describeError(error)}`,
-          );
-        }
-    // Claude and Perplexity answers come from the model API on every run.
-    // Queued answers process meanwhile, and each model batch is followed by
-    // one free read of them.
-    for (const [index, batch] of plan.modelBatches.entries()) {
-      try {
-        await pgStep(step, `model-${index}`, LIVE_STEP, () =>
-          collectAiModelBatch(runId, customer, plan.market, batch),
-        );
-      } catch (error) {
-        // Its unsaved answers fail at finalize; the other batches continue.
-        console.warn(
-          `[ai-visibility] ${runId} model-${index}: ${describeError(error)}`,
+      for (let i = 0; i < plan.batches.length; i += WAVE_SIZE) {
+        const wave = plan.batches.slice(i, i + WAVE_SIZE);
+        await Promise.all(
+          wave.map(async (tasks, offset) => {
+            const index = i + offset;
+            try {
+              await pgStep(step, `live-${index}`, LIVE_STEP, () =>
+                collectAiLiveBatch(runId, customer, plan.market, tasks),
+              );
+            } catch (error) {
+              console.warn(
+                `[ai-visibility] ${runId} live-${index}: ${describeError(error)}`,
+              );
+            }
+          }),
         );
       }
-      if (pending.length) await collect(`model-${index}`, true);
+    else
+      for (let i = 0; i < plan.batches.length; i += 3) {
+        const wave = plan.batches.slice(i, i + 3);
+        const postedWave = await Promise.all(
+          wave.map(async (batch, offset) => {
+            const index = i + offset;
+            try {
+              return await pgStep(step, `post-${index}`, SINGLE_ATTEMPT, () =>
+                postAiBatch(runId, customer, plan.market, batch, pingbackUrl),
+              );
+            } catch (error) {
+              console.warn(
+                `[ai-visibility] ${runId} post-${index}: ${describeError(error)}`,
+              );
+              return null;
+            }
+          }),
+        );
+        for (const posted of postedWave) if (posted) queue(posted);
+      }
+    // Claude and Perplexity answers come from the model API on every run.
+    // Queued answers process meanwhile, and each model wave is followed by
+    // one free read of them.
+    for (let i = 0; i < plan.modelBatches.length; i += WAVE_SIZE) {
+      const wave = plan.modelBatches.slice(i, i + WAVE_SIZE);
+      await Promise.all(
+        wave.map(async (batch, offset) => {
+          const index = i + offset;
+          try {
+            await pgStep(step, `model-${index}`, LIVE_STEP, () =>
+              collectAiModelBatch(runId, customer, plan.market, batch),
+            );
+          } catch (error) {
+            // Its unsaved answers fail at finalize; the other batches continue.
+            console.warn(
+              `[ai-visibility] ${runId} model-${index}: ${describeError(error)}`,
+            );
+          }
+        }),
+      );
+      if (pending.length) await collect(`model-${i}`, true);
     }
     for (
       let round = 0;
@@ -238,12 +293,26 @@ export class AiVisibilityWorkflow extends WorkflowEntrypoint<
       round++
     ) {
       try {
-        await step.sleep(`wait-${round}`, POLL_INTERVALS[round]);
+        if (
+          round === 0 &&
+          pingbackUrl &&
+          typeof step.waitForEvent === "function"
+        ) {
+          await step
+            .waitForEvent(`wait-${round}`, {
+              type: "dataforseo-ready",
+              timeout: POLL_INTERVALS[round],
+            })
+            .catch(() => null);
+        } else {
+          await step.sleep(`wait-${round}`, POLL_INTERVALS[round]);
+        }
       } catch (error) {
         // The engine cancels an invocation idling in a long sleep, which
         // rejects it here, then resumes the instance on wake. That interrupt
         // never runs mark-failed, so only a real failure fails the run. Don't
         // log it as one.
+        silentInterrupts.add(error);
         return markFailed(error);
       }
       // A task posted after the last round would never be read.
@@ -265,7 +334,12 @@ export class AiVisibilityWorkflow extends WorkflowEntrypoint<
       // Uncaught: the engine cancels an invocation idling this long and
       // resumes the instance on wake, so the rejection is no failure, and
       // settling here would charge before late answers arrive.
-      await step.sleepUntil(`late-wait-${round}`, wakeAt);
+      try {
+        await step.sleepUntil(`late-wait-${round}`, wakeAt);
+      } catch (error) {
+        silentInterrupts.add(error);
+        throw error;
+      }
       try {
         pending = await pgStep(step, `late-${round}`, COLLECT_STEP, () =>
           collectLateAiAnswers(runId, pending),

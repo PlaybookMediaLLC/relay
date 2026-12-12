@@ -162,9 +162,7 @@ describe("crawl pacing and cooldowns", () => {
     await vi.runAllTimersAsync();
     expect(await result).toEqual({ pagesCrawled: 210, completed: true });
     expect(starts).toHaveLength(210);
-    expect(starts.slice(1).every((at, i) => at - starts[i] >= 1_000)).toBe(
-      true,
-    );
+    expect(starts.slice(1).every((at, i) => at - starts[i] >= 250)).toBe(true);
     expect(mocks.claimChunk.mock.calls.length).toBeGreaterThan(1);
   });
 
@@ -184,7 +182,9 @@ describe("crawl pacing and cooldowns", () => {
     expect(peak).toBe(2);
   });
 
-  it("slows down after a 429 and speeds back up once the site keeps serving", async () => {
+  // Hostinger served every page at the slowed pace and refused pages again
+  // once the crawl sped back up, so the pace holds for the rest of the audit.
+  it("slows down after a 429 and stays slow while the site keeps serving", async () => {
     const starts: number[] = [];
     vi.spyOn(globalThis, "fetch").mockImplementation(async () => {
       starts.push(Date.now());
@@ -193,13 +193,14 @@ describe("crawl pacing and cooldowns", () => {
         headers: { "content-type": "text/html" },
       });
     });
-    const result = crawl(100);
+    const result = crawl(250);
     await vi.runAllTimersAsync();
-    expect(await result).toEqual({ pagesCrawled: 100, completed: true });
+    expect(await result).toEqual({ pagesCrawled: 250, completed: true });
     expect(starts[1]).toBe(30_000);
     const gaps = starts.slice(1).map((at, i) => at - starts[i]);
-    expect(gaps.slice(1, 15).every((gap) => gap >= 2_000)).toBe(true);
-    expect(gaps.slice(-20).every((gap) => gap < 2_000)).toBe(true);
+    expect(gaps.slice(1, 15).every((gap) => gap >= 500)).toBe(true);
+    expect(gaps.slice(-20).every((gap) => gap >= 500)).toBe(true);
+    expect(gaps.slice(1).every((gap) => gap >= 500)).toBe(true);
     expect(saved.every((page) => page.fetchClass === "ok")).toBe(true);
     expect(mocks.claimChunk.mock.calls.length).toBeGreaterThan(1);
   });
@@ -381,8 +382,8 @@ describe("rendering credit hold", () => {
       completed: false,
       stopIssue: { issueType: "crawl-time-limit" },
     });
-    // One request a second from t=0, none started at or after the deadline.
-    expect(fetchMock).toHaveBeenCalledTimes(5);
+    // Four requests a second from t=0, none started at or after the 5s deadline.
+    expect(fetchMock).toHaveBeenCalledTimes(20);
   });
 
   it("stops before rendering could cost more than the hold", async () => {

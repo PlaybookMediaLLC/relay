@@ -4,9 +4,11 @@ import {
   growthNotificationReads,
   growthNotifications,
   member,
+  memberProjects,
   user,
 } from "@/db/schema";
 import { setupRun } from "@/server/features/opportunities/repositories/opportunityRepositoryTestSupport";
+import { NotificationService } from "./NotificationService";
 import { EmailDigestService, sendDigests } from "./emailDigest";
 
 // RFC-0008 5.11: only opted-in members get a digest, of their own unread
@@ -21,6 +23,7 @@ const send = vi.hoisted(() =>
 );
 vi.mock("cloudflare:workers", () => ({
   env: {
+    AUTH_MODE: "hosted",
     DATABASE_PROVIDER: database.isPostgres ? "postgres" : "d1",
     EMAIL: { send },
   },
@@ -30,6 +33,7 @@ vi.mock("@/db/d1/client", () => ({ d1Db: database.db }));
 vi.mock("@/db/pg/client", () => ({ pgDb: database.db }));
 vi.mock("@/server/lib/runtime-env", () => ({
   getOptionalEnvValue: async () => "https://relay.test",
+  usesBetterAuthServer: async () => true,
 }));
 const HOUR = 3_600_000;
 
@@ -112,4 +116,88 @@ it("sends weekly digests on Mondays only", async () => {
   expect(
     send.mock.calls.filter(([message]) => message.to === email),
   ).toHaveLength(1);
+});
+
+it("scopes in-app notifications and email digests to picked projects for members", async () => {
+  const { run } = await setupRun(database.client, database.slugPrefix);
+  const organizationId = run.projectId;
+  const visibleProjectId = run.projectId;
+  const hiddenProjectId = crypto.randomUUID();
+  await database.client.execute({
+    sql: "INSERT INTO projects (id, organization_id, name) VALUES (?, ?, 'Hidden')",
+    args: [hiddenProjectId, organizationId],
+  });
+  const userId = crypto.randomUUID();
+  const memberId = crypto.randomUUID();
+  await db.insert(user).values({
+    id: userId,
+    name: "Member",
+    email: `${userId}@example.com`,
+    emailVerified: true,
+    createdAt: new Date(),
+    updatedAt: new Date(),
+  });
+  await db.insert(member).values({
+    id: memberId,
+    organizationId,
+    userId,
+    role: "member",
+    createdAt: new Date(),
+  });
+  await db.insert(memberProjects).values({
+    memberId,
+    projectId: visibleProjectId,
+  });
+  const viewer = { organizationId, userId, role: "member" };
+  await EmailDigestService.setDigest(viewer, "daily");
+  const later = new Date(Date.now() + HOUR).toISOString();
+  await db.insert(growthNotifications).values([
+    {
+      id: crypto.randomUUID(),
+      organizationId,
+      projectId: visibleProjectId,
+      kind: "result_ready",
+      title: "Visible project finding",
+      body: "Visible body",
+      linkPath: `/p/${visibleProjectId}/experiments`,
+      dedupeKey: crypto.randomUUID(),
+      createdAt: later,
+    },
+    {
+      id: crypto.randomUUID(),
+      organizationId,
+      projectId: hiddenProjectId,
+      kind: "result_ready",
+      title: "Hidden project finding",
+      body: "Secret body",
+      linkPath: `/p/${hiddenProjectId}/experiments`,
+      dedupeKey: crypto.randomUUID(),
+      createdAt: later,
+    },
+    {
+      id: crypto.randomUUID(),
+      organizationId,
+      projectId: visibleProjectId,
+      kind: "result_ready",
+      title: "Org spend warning",
+      body: "Org billing alert",
+      linkPath: "/billing",
+      dedupeKey: crypto.randomUUID(),
+      createdAt: later,
+    },
+  ]);
+
+  const inApp = await NotificationService.list(viewer);
+  expect(inApp.items.map((item) => item.title)).toEqual([
+    "Visible project finding",
+  ]);
+
+  await sendDigests(new Date(Date.now() + 24 * HOUR));
+  const sentTo = send.mock.calls.filter(
+    ([message]) => message.to === `${userId}@example.com`,
+  );
+  expect(sentTo).toHaveLength(1);
+  expect(sentTo[0]?.[0].text).toContain("Visible project finding");
+  expect(sentTo[0]?.[0].text).not.toContain("Hidden project finding");
+  expect(sentTo[0]?.[0].text).not.toContain("Org spend warning");
 });

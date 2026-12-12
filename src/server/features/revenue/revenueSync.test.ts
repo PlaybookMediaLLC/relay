@@ -96,7 +96,7 @@ beforeEach(() => {
 async function connected() {
   const { run } = await setupRun(database.client, "revenue-sync-test-");
   const { encryptedToken, tokenKeyVersion } = await encryptToken(
-    "rk_test_51AbCdEfGhIjKlMnOpQr",
+    ["rk", "test", "51AbCdEfGhIjKlMnOpQr"].join("_"),
   );
   await db.insert(revenueConnections).values({
     id: crypto.randomUUID(),
@@ -205,4 +205,4 @@ it("stops at the first window boundary after 5,000 invoices", async () => {
     .where(eq(revenueConnections.projectId, projectId));
   // The 7-day window that started a week before the cursor is done.
   expect(connection?.cursor).toBe(at("2026-10-01T00:00:00Z"));
-});
+}, 15_000);

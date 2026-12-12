@@ -108,7 +108,12 @@ export async function beginExecution(input: {
             eq(opportunities.projectId, projectId),
             eq(opportunities.siteUrl, siteUrl),
             revert
-              ? inArray(opportunities.status, ["in_progress", "implemented"])
+              ? inArray(opportunities.status, [
+                  "in_progress",
+                  "implemented",
+                  "measuring",
+                  "completed",
+                ])
               : gte(
                   opportunities.lastDetectedAt,
                   new Date(Date.now() - 14 * 86400_000).toISOString(),

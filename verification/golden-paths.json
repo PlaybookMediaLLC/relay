@@ -1,0 +1,1206 @@
+{
+  "schemaVersion": 1,
+  "goldenPaths": [
+    {
+      "id": "GP-01",
+      "name": "Authentication & Multi-Mode Request Identity Resolution",
+      "description": "Resolves caller identity across hosted, password, everyapp, cloudflare_access, and local_noauth modes with CSRF, rate limiting, email verification, and session hooks.",
+      "criticality": "P0",
+      "ownerModule": "src/middleware/ensure-user/resolve.ts",
+      "entryPoints": [
+        "src/start.ts",
+        "src/server.ts",
+        "src/routes/api/auth/$.ts",
+        "src/routes/api/verify-email-link.ts",
+        "src/routes/api/sign-up-status.ts",
+        "src/serverFunctions/stripe-projects.ts",
+        "src/serverFunctions/everyApp.ts",
+        "src/serverFunctions/everyAppTransfer.ts",
+        "src/serverFunctions/currency.ts"
+      ],
+      "canonicalImplementation": [
+        "src/lib/auth.ts",
+        "src/lib/auth-mode.ts",
+        "src/middleware/ensureUser.ts",
+        "src/middleware/ensure-user/resolve.ts",
+        "src/middleware/ensure-user/hosted.ts",
+        "src/middleware/ensure-user/everyApp.ts",
+        "src/middleware/ensure-user/cloudflareAccess.ts",
+        "src/middleware/ensure-user/delegated.ts"
+      ],
+      "protectedFiles": [
+        "src/lib/auth.ts",
+        "src/lib/auth-mode.ts",
+        "src/lib/auth-config.ts",
+        "src/lib/auth-options.ts",
+        "src/lib/auth-api-key.ts",
+        "src/lib/auth-redirect.ts",
+        "src/lib/auth-turnstile.ts",
+        "src/middleware/ensureUser.ts",
+        "src/middleware/ensure-user/resolve.ts",
+        "src/middleware/ensure-user/hosted.ts",
+        "src/middleware/ensure-user/everyApp.ts",
+        "src/middleware/ensure-user/cloudflareAccess.ts",
+        "src/middleware/ensure-user/delegated.ts",
+        "src/server/auth/auth-rate-limit.ts",
+        "src/server/auth/chatgpt-sign-in.ts",
+        "src/server/auth/default-hosted-organization.ts",
+        "src/server/auth/delegated-organization.ts",
+        "src/server/auth/disposable-email.ts",
+        "src/server/auth/emailLinks.ts",
+        "src/server/auth/guest-accounts.ts",
+        "src/server/auth/guest-cookies.ts",
+        "src/server/auth/org-slug.ts",
+        "src/server/auth/product-updates.ts",
+        "src/server/auth/sign-up-analytics.ts",
+        "src/server/auth/verifyEmailLink.ts",
+        "src/server/auth/distance-unit.ts",
+        "src/server/auth/currency.ts"
+      ],
+      "transitiveDependencies": [
+        "src/server/auth/repositories/AuthRepository.ts",
+        "src/server/auth/repositories/GuestAccountRepository.ts",
+        "src/server/lib/errors.ts",
+        "src/shared/error-codes.ts"
+      ],
+      "databaseTables": [
+        "user",
+        "session",
+        "account",
+        "verification",
+        "organization",
+        "member",
+        "apikey",
+        "guest_accounts",
+        "user_signup_campaigns"
+      ],
+      "invariants": ["INV-01", "INV-03"],
+      "specifications": ["verification/formal/TenantAuthz.tla"],
+      "tests": {
+        "unit": [
+          "src/lib/auth-mode.test.ts",
+          "src/lib/auth.test.ts",
+          "src/middleware/ensure-user/everyApp.test.ts",
+          "src/server/auth/auth-rate-limit.test.ts",
+          "src/server/auth/verifyEmailLink.test.ts"
+        ],
+        "integration": [
+          "src/server/auth/repositories/AuthRepository.query.test.ts",
+          "src/server/auth/guest-accounts.test.ts"
+        ],
+        "property": ["verification/tests/property-boundary.test.ts"],
+        "contract": ["verification/tests/contracts.test.ts"],
+        "stateMachine": ["verification/tests/formal-conformance.test.ts"],
+        "security": ["verification/tests/adversarial-security.test.ts"],
+        "concurrency": ["verification/tests/concurrency-resilience.test.ts"],
+        "e2e": [
+          "tests/core-flows.e2e.ts",
+          "tests/mcp-tenant-isolation.spec.ts"
+        ],
+        "performance": ["verification/tests/performance-budgets.test.ts"]
+      },
+      "securityRequirements": [
+        "Unset or invalid AUTH_MODE fails closed to cloudflare_access",
+        "Client headers/inputs cannot forge userId, organizationId, or role",
+        "Email verification tokens travel via fragment POST with autoSignInAfterVerification=false"
+      ],
+      "performanceBudgets": ["PERF-06", "PERF-07"],
+      "adrs": ["ADR-002", "ADR-007", "ADR-013"],
+      "requiredCiChecks": ["static", "unit", "build"]
+    },
+    {
+      "id": "GP-02",
+      "name": "Tenant Isolation, RBAC & Picked-Project Access Control",
+      "description": "Enforces organization isolation, composite role permissions (owner/admin/member/approver), and picked-project access across server functions, MCP tools, and raw HTTP routes.",
+      "criticality": "P0",
+      "ownerModule": "src/lib/org-permissions.ts",
+      "entryPoints": [
+        "src/serverFunctions/middleware.ts",
+        "src/serverFunctions/approvals.ts",
+        "src/serverFunctions/activity.ts"
+      ],
+      "canonicalImplementation": [
+        "src/lib/org-permissions.ts",
+        "src/server/auth/org-gate.ts",
+        "src/server/auth/member-approval.ts",
+        "src/server/features/publishing/publishingAccess.ts",
+        "src/server/features/opportunities/services/opportunityAccess.ts"
+      ],
+      "protectedFiles": [
+        "src/lib/org-permissions.ts",
+        "src/server/auth/org-gate.ts",
+        "src/server/auth/member-approval.ts",
+        "src/server/auth/repositories/MemberApprovalRepository.ts",
+        "src/serverFunctions/middleware.ts",
+        "src/serverFunctions/approvals.ts",
+        "src/serverFunctions/activity.ts",
+        "src/server/features/activity/auditLog.ts",
+        "src/server/features/activity/authAudit.ts"
+      ],
+      "transitiveDependencies": [
+        "src/server/features/projects/services/projects.ts",
+        "src/server/features/projects/repositories/ProjectRepository.ts",
+        "src/db/runBatch.ts"
+      ],
+      "databaseTables": [
+        "member",
+        "projects",
+        "member_projects",
+        "project_publishing_approvers",
+        "audit_events"
+      ],
+      "invariants": ["INV-01", "INV-02", "INV-03", "INV-16"],
+      "specifications": ["verification/formal/TenantAuthz.tla"],
+      "tests": {
+        "unit": [
+          "src/server/features/publishing/publishingAccess.test.ts",
+          "src/server/features/publishing/PublishingApproverService.test.ts"
+        ],
+        "integration": [
+          "src/server/features/projects/services/projectAccess.test.ts",
+          "src/server/features/growth/tenancy.test.ts"
+        ],
+        "property": ["verification/tests/property-boundary.test.ts"],
+        "contract": ["verification/tests/contracts.test.ts"],
+        "stateMachine": ["verification/tests/formal-conformance.test.ts"],
+        "security": ["verification/tests/adversarial-security.test.ts"],
+        "concurrency": ["verification/tests/concurrency-resilience.test.ts"],
+        "e2e": [
+          "tests/mcp-tenant-isolation.spec.ts",
+          "tests/core-flows.e2e.ts"
+        ],
+        "performance": ["verification/tests/performance-budgets.test.ts"]
+      },
+      "securityRequirements": [
+        "Composite roles authorize multi-resource requests across union of valid roles and fail closed on unknown roles",
+        "Restricted members can access only active projects present in member_projects",
+        "Foreign organization project IDs always fail with NOT_FOUND"
+      ],
+      "performanceBudgets": ["PERF-04"],
+      "adrs": ["ADR-003", "ADR-007", "ADR-008"],
+      "requiredCiChecks": ["static", "unit", "build"]
+    },
+    {
+      "id": "GP-03",
+      "name": "Organization Management, Team Invitations, Ownership Transfer & Agency Portfolio",
+      "description": "Manages organization membership, team invitations, atomic role and picked-project assignment, ownership transfer, agency client links, and workspace merge.",
+      "criticality": "P0",
+      "ownerModule": "src/server/auth/team-access.ts",
+      "entryPoints": [
+        "src/serverFunctions/organization.ts",
+        "src/serverFunctions/portfolio.ts",
+        "src/serverFunctions/workspace.ts"
+      ],
+      "canonicalImplementation": [
+        "src/server/auth/team-access.ts",
+        "src/server/auth/repositories/TeamAccessRepository.ts",
+        "src/server/auth/ownership-transfer.ts",
+        "src/server/auth/invited-member.ts",
+        "src/server/auth/invitation-send-limit.ts",
+        "src/server/auth/workspace-merge.ts"
+      ],
+      "protectedFiles": [
+        "src/serverFunctions/organization.ts",
+        "src/serverFunctions/portfolio.ts",
+        "src/serverFunctions/workspace.ts",
+        "src/server/auth/team-access.ts",
+        "src/server/auth/repositories/TeamAccessRepository.ts",
+        "src/server/auth/ownership-transfer.ts",
+        "src/server/auth/invited-member.ts",
+        "src/server/auth/invitation-send-limit.ts",
+        "src/server/auth/workspace-merge.ts"
+      ],
+      "transitiveDependencies": [
+        "src/lib/org-permissions.ts",
+        "src/server/auth/org-gate.ts",
+        "src/db/runBatch.ts"
+      ],
+      "databaseTables": [
+        "organization",
+        "member",
+        "invitation",
+        "member_projects",
+        "invitation_projects",
+        "agency_client_links",
+        "audit_events"
+      ],
+      "invariants": ["INV-01", "INV-02", "INV-03", "INV-16"],
+      "specifications": ["verification/formal/TenantAuthz.tla"],
+      "tests": {
+        "unit": ["src/server/auth/workspace-merge.test.ts"],
+        "integration": [
+          "src/server/features/projects/services/projectAccess.test.ts",
+          "src/server/features/portfolio/services/PortfolioService.test.ts"
+        ],
+        "property": ["verification/tests/property-boundary.test.ts"],
+        "contract": ["verification/tests/contracts.test.ts"],
+        "stateMachine": ["verification/tests/formal-conformance.test.ts"],
+        "security": ["verification/tests/adversarial-security.test.ts"],
+        "concurrency": ["verification/tests/concurrency-resilience.test.ts"],
+        "e2e": ["tests/core-flows.e2e.ts"],
+        "performance": ["verification/tests/performance-budgets.test.ts"]
+      },
+      "securityRequirements": [
+        "Role and member_projects update atomically inside runBatch fenced on expectedRole and non-owner role",
+        "Ownership transfer requires billing:manage (owner-only)",
+        "Agency links cannot grant restricted agency members access to client orgs"
+      ],
+      "performanceBudgets": ["PERF-04"],
+      "adrs": ["ADR-006", "ADR-007", "ADR-008"],
+      "requiredCiChecks": ["static", "unit", "build"]
+    },
+    {
+      "id": "GP-04",
+      "name": "Project Lifecycle & Onboarding / Terms Acceptance",
+      "description": "Controls project creation, default singleton project invariant, website setup, atomic non-last archive, restore, permanent deletion, onboarding completion, and terms acceptance.",
+      "criticality": "P0",
+      "ownerModule": "src/server/features/projects/services/projects.ts",
+      "entryPoints": [
+        "src/serverFunctions/projects.ts",
+        "src/serverFunctions/projectWebsite.ts",
+        "src/serverFunctions/projectContext.ts",
+        "src/serverFunctions/onboarding.ts",
+        "src/serverFunctions/terms.ts",
+        "src/serverFunctions/dashboard.ts"
+      ],
+      "canonicalImplementation": [
+        "src/server/features/projects/services/projects.ts",
+        "src/server/features/projects/repositories/ProjectRepository.ts",
+        "src/server/features/projects/services/ProjectWebsiteService.ts",
+        "src/server/auth/terms-acceptance.ts"
+      ],
+      "protectedFiles": [
+        "src/serverFunctions/projects.ts",
+        "src/serverFunctions/projectWebsite.ts",
+        "src/serverFunctions/projectContext.ts",
+        "src/serverFunctions/onboarding.ts",
+        "src/serverFunctions/terms.ts",
+        "src/serverFunctions/dashboard.ts",
+        "src/server/features/projects/services/projects.ts",
+        "src/server/features/projects/services/deleteProject.ts",
+        "src/server/features/projects/repositories/ProjectRepository.ts",
+        "src/server/features/projects/services/ProjectWebsiteService.ts",
+        "src/server/auth/terms-acceptance.ts"
+      ],
+      "transitiveDependencies": [
+        "src/lib/org-permissions.ts",
+        "src/shared/terms.ts",
+        "src/db/runBatch.ts"
+      ],
+      "databaseTables": [
+        "projects",
+        "member_projects",
+        "project_context_sections",
+        "project_competitors",
+        "user_onboarding_answers",
+        "organization_activation_state",
+        "project_activation_state"
+      ],
+      "invariants": ["INV-01", "INV-02", "INV-04"],
+      "specifications": ["verification/formal/TenantAuthz.tla"],
+      "tests": {
+        "unit": [
+          "src/server/features/projects/services/projects.test.ts",
+          "src/server/auth/terms-acceptance.test.ts",
+          "src/server/features/projects/services/ProjectWebsiteService.test.ts"
+        ],
+        "integration": [
+          "src/server/features/projects/services/projectAccess.test.ts",
+          "src/server/features/activation/repositories/ActivationRepository.test.ts"
+        ],
+        "property": ["verification/tests/property-boundary.test.ts"],
+        "contract": ["verification/tests/contracts.test.ts"],
+        "stateMachine": ["verification/tests/formal-conformance.test.ts"],
+        "security": ["verification/tests/adversarial-security.test.ts"],
+        "concurrency": ["verification/tests/concurrency-resilience.test.ts"],
+        "e2e": ["tests/core-flows.e2e.ts"],
+        "performance": ["verification/tests/performance-budgets.test.ts"]
+      },
+      "securityRequirements": [
+        "archiveProject atomically enforces >= 1 active project per organization",
+        "Terms acceptance writes server-owned CURRENT_TERMS_VERSION only",
+        "Project deletion scopes delete to verified organizationId and archived state"
+      ],
+      "performanceBudgets": ["PERF-04"],
+      "adrs": ["ADR-003", "ADR-007", "ADR-008"],
+      "requiredCiChecks": ["static", "unit", "build"]
+    },
+    {
+      "id": "GP-05",
+      "name": "Self-Serve Account Deletion & GDPR Erasure",
+      "description": "Schedules and executes GDPR erasure across D1/Postgres, Autumn, PostHog, Loops, Trustpilot, OAuth KV grants, R2 objects, Durable Objects, and active Workflows.",
+      "criticality": "P0",
+      "ownerModule": "src/server/account-deletion/AccountDeletionService.ts",
+      "entryPoints": ["src/serverFunctions/account-deletion.ts"],
+      "canonicalImplementation": [
+        "src/server/account-deletion/AccountDeletionService.ts",
+        "src/server/account-deletion/AccountDeletionRepository.ts",
+        "src/server/account-deletion/relayErasure.ts",
+        "src/server/account-deletion/signInBlock.ts"
+      ],
+      "protectedFiles": [
+        "src/serverFunctions/account-deletion.ts",
+        "src/server/account-deletion/AccountDeletionService.ts",
+        "src/server/account-deletion/AccountDeletionRepository.ts",
+        "src/server/account-deletion/relayErasure.ts",
+        "src/server/account-deletion/signInBlock.ts",
+        "src/server/account-deletion/storage.ts",
+        "src/server/account-deletion/vendors.ts"
+      ],
+      "transitiveDependencies": [
+        "src/db/runBatch.ts",
+        "src/shared/account-deletion.ts"
+      ],
+      "databaseTables": [
+        "account_deletion_requests",
+        "user",
+        "session",
+        "organization",
+        "member",
+        "audit_events",
+        "spend_ledger"
+      ],
+      "invariants": ["INV-01", "INV-14"],
+      "specifications": ["verification/formal/TenantAuthz.tla"],
+      "tests": {
+        "unit": [
+          "src/server/account-deletion/AccountDeletionRepository.test.ts"
+        ],
+        "integration": [
+          "src/server/account-deletion/AccountDeletionRepository.test.ts"
+        ],
+        "property": ["verification/tests/property-boundary.test.ts"],
+        "contract": ["verification/tests/contracts.test.ts"],
+        "stateMachine": ["verification/tests/formal-conformance.test.ts"],
+        "security": ["verification/tests/adversarial-security.test.ts"],
+        "concurrency": ["verification/tests/concurrency-resilience.test.ts"],
+        "e2e": ["tests/core-flows.e2e.ts"],
+        "performance": ["verification/tests/performance-budgets.test.ts"]
+      },
+      "securityRequirements": [
+        "Requires fresh DB session (disableCookieCache=true) and exact email confirmation",
+        "Blocks deletion while owning a multi-member organization",
+        "Scheduled users are blocked from creating new sessions via assertNotScheduledForDeletion"
+      ],
+      "performanceBudgets": ["PERF-06"],
+      "adrs": ["ADR-006", "ADR-007"],
+      "requiredCiChecks": ["static", "unit", "build"]
+    },
+    {
+      "id": "GP-06",
+      "name": "Billing Checkout, Subscriptions, Plan Upgrades, Auto-Reload & Autumn Webhooks",
+      "description": "Manages server-constructed Autumn checkout, top-ups, self-serve monthly upgrades, auto-reload controls, Svix-verified webhooks, and lifecycle sync to Loops and DB.",
+      "criticality": "P0",
+      "ownerModule": "src/server/billing/checkout.ts",
+      "entryPoints": [
+        "src/serverFunctions/billing.ts",
+        "src/routes/api/autumn/$.ts",
+        "src/routes/api/internal/webhooks/autumn.ts"
+      ],
+      "canonicalImplementation": [
+        "src/server/billing/checkout.ts",
+        "src/server/billing/billing-account.ts",
+        "src/server/billing/plan-upgrade.ts",
+        "src/server/billing/auto-reload.ts",
+        "src/server/billing/autumn-webhook.ts",
+        "src/server/lib/svix.ts",
+        "src/server/billing/customer-status-sync.ts"
+      ],
+      "protectedFiles": [
+        "src/serverFunctions/billing.ts",
+        "src/routes/api/autumn/$.ts",
+        "src/routes/api/internal/webhooks/autumn.ts",
+        "src/server/billing/autumn.ts",
+        "src/server/billing/autumnErrors.ts",
+        "src/server/billing/autumnOutage.ts",
+        "src/server/billing/autumn-webhook.ts",
+        "src/server/billing/billing-account.ts",
+        "src/server/billing/checkout.ts",
+        "src/server/billing/plan-upgrade.ts",
+        "src/server/billing/auto-reload.ts",
+        "src/server/billing/auto-reload-status.ts",
+        "src/server/billing/invoices.ts",
+        "src/server/billing/usage.ts",
+        "src/server/lib/svix.ts",
+        "src/server/billing/customer-status-model.ts",
+        "src/server/billing/customer-status-sync.ts",
+        "src/server/billing/lifecycle-events.ts",
+        "src/server/billing/loops-contact-properties.ts",
+        "src/server/billing/loops-sync.ts",
+        "src/server/stripe-projects/handler.ts",
+        "src/server/stripe-projects/repository.ts",
+        "src/server/stripe-projects/service.ts",
+        "src/server/stripe-projects/signature.ts",
+        "src/server/lib/request-body.ts"
+      ],
+      "transitiveDependencies": [
+        "src/shared/billing.ts",
+        "src/lib/org-permissions.ts",
+        "src/server/auth/org-gate.ts"
+      ],
+      "databaseTables": ["billing_customer_status"],
+      "invariants": ["INV-05", "INV-07", "INV-12"],
+      "specifications": ["verification/formal/SpendLedger.tla"],
+      "tests": {
+        "unit": [
+          "src/server/billing/billing-account.test.ts",
+          "src/server/billing/checkout.test.ts",
+          "src/server/billing/plan-upgrade.test.ts",
+          "src/server/billing/auto-reload.test.ts",
+          "src/server/lib/svix.test.ts",
+          "src/server/billing/lifecycle-events.test.ts"
+        ],
+        "integration": [
+          "verification/tests/cross-module.test.ts",
+          "src/server/stripe-projects/handler.test.ts"
+        ],
+        "property": ["verification/tests/property-boundary.test.ts"],
+        "contract": ["verification/tests/contracts.test.ts"],
+        "stateMachine": ["verification/tests/formal-conformance.test.ts"],
+        "security": ["verification/tests/adversarial-security.test.ts"],
+        "concurrency": ["verification/tests/concurrency-resilience.test.ts"],
+        "e2e": ["tests/core-flows.e2e.ts"],
+        "performance": ["verification/tests/performance-budgets.test.ts"]
+      },
+      "securityRequirements": [
+        "Svix HMAC-SHA256 signature verified against raw webhook body before parsing",
+        "Autumn billing parameters built server-side from fixed plan IDs only",
+        "Empty-customer Autumn outage responses fail closed via assertAutumnCustomerPresent"
+      ],
+      "performanceBudgets": ["PERF-01"],
+      "adrs": ["ADR-001", "ADR-009", "ADR-010"],
+      "requiredCiChecks": ["static", "unit", "build"]
+    },
+    {
+      "id": "GP-07",
+      "name": "Spend Limits, Spend Ledger Holds, Paid Provider Metering & Reconciliation",
+      "description": "Enforces RFC-0009 monthly spend limits, atomic split-pool Autumn holds, exact integer credit conversion, DataForSEO/OpenRouter/Rendering metering, and failed-settlement reconciliation.",
+      "criticality": "P0",
+      "ownerModule": "src/server/billing/spendAdmission.ts",
+      "entryPoints": [
+        "src/serverFunctions/spendLimits.ts",
+        "src/routes/api/internal/billing/reconcile.ts"
+      ],
+      "canonicalImplementation": [
+        "src/shared/billing.ts",
+        "src/server/billing/subscription.ts",
+        "src/server/billing/spendAdmission.ts",
+        "src/server/billing/spendLedger.ts",
+        "src/server/billing/spendQueries.ts",
+        "src/server/billing/spendReconcile.ts",
+        "src/server/billing/researchHold.ts",
+        "src/server/billing/researchSpend.ts",
+        "src/server/billing/assistantSpend.ts",
+        "src/server/lib/dataforseo/client.ts"
+      ],
+      "protectedFiles": [
+        "src/shared/billing.ts",
+        "src/shared/spendLimits.ts",
+        "src/shared/research-costs.ts",
+        "src/serverFunctions/spendLimits.ts",
+        "src/routes/api/internal/billing/reconcile.ts",
+        "src/server/billing/subscription.ts",
+        "src/server/billing/spendAdmission.ts",
+        "src/server/billing/spendLedger.ts",
+        "src/server/billing/spendQueries.ts",
+        "src/server/billing/spendReconcile.ts",
+        "src/server/billing/researchHold.ts",
+        "src/server/billing/researchSpend.ts",
+        "src/server/billing/assistantSpend.ts",
+        "src/server/lib/dataforseo/client.ts",
+        "src/server/lib/dataforseo/envelope.ts",
+        "src/server/lib/audit/rendering-billing.ts",
+        "src/server/lib/context/metered-call.ts"
+      ],
+      "transitiveDependencies": [
+        "src/db/runBatch.ts",
+        "src/server/billing/autumnErrors.ts",
+        "src/server/billing/autumnOutage.ts"
+      ],
+      "databaseTables": [
+        "spend_limits",
+        "spend_ledger",
+        "audit_events",
+        "growth_notifications"
+      ],
+      "invariants": ["INV-05", "INV-06", "INV-07", "INV-08"],
+      "specifications": ["verification/formal/SpendLedger.tla"],
+      "tests": {
+        "unit": [
+          "src/server/billing/subscription.test.ts",
+          "src/server/billing/assistantSpend.test.ts",
+          "src/server/billing/aiSpend.test.ts",
+          "src/shared/research-costs.test.ts"
+        ],
+        "integration": [
+          "src/server/billing/spendAdmission.test.ts",
+          "src/server/billing/spendReconcile.test.ts",
+          "src/server/mcp/tools/web-research-tools.test.ts"
+        ],
+        "property": ["verification/tests/property-boundary.test.ts"],
+        "contract": ["verification/tests/contracts.test.ts"],
+        "stateMachine": ["verification/tests/formal-conformance.test.ts"],
+        "security": ["verification/tests/adversarial-security.test.ts"],
+        "concurrency": ["verification/tests/concurrency-resilience.test.ts"],
+        "e2e": ["tests/core-flows.e2e.ts"],
+        "performance": ["verification/tests/performance-budgets.test.ts"]
+      },
+      "securityRequirements": [
+        "Monthly spend admission is atomic and race-safe under concurrent requests",
+        "creditsForProviderUsd uses exact integer arithmetic without IEEE-754 +1 drift",
+        "Reconcile endpoint requires HMAC-SHA256 internal signature"
+      ],
+      "performanceBudgets": ["PERF-01", "PERF-05"],
+      "adrs": ["ADR-001", "ADR-005", "ADR-008", "ADR-009"],
+      "requiredCiChecks": ["static", "unit", "build"]
+    },
+    {
+      "id": "GP-08",
+      "name": "M13 Core Acquisition Execution Loop",
+      "description": "End-to-end source-backed opportunity detection, investigation, human review/approval, exact-change GitHub PR proposal/execution, live deployment verification, measurement, and revert.",
+      "criticality": "P0",
+      "ownerModule": "src/server/features/opportunities/services/OpportunityService.ts",
+      "entryPoints": [
+        "src/serverFunctions/opportunities.ts",
+        "src/serverFunctions/publishing.ts",
+        "src/serverFunctions/copyText.ts",
+        "src/serverFunctions/experiments.ts",
+        "src/serverFunctions/conversion.ts",
+        "src/serverFunctions/revenue.ts",
+        "src/routes/api/github/app/setup.ts"
+      ],
+      "canonicalImplementation": [
+        "src/server/features/opportunities/services/OpportunityService.ts",
+        "src/server/features/opportunities/services/opportunityDecisions.ts",
+        "src/server/features/publishing/MetadataProposalService.ts",
+        "src/server/features/publishing/CopyProposalService.ts",
+        "src/server/features/publishing/MetadataExecutionService.ts",
+        "src/server/features/experiments/ExperimentService.ts",
+        "src/server/features/experiments/DeploymentSignalService.ts",
+        "src/server/features/experiments/MeasurementService.ts",
+        "src/server/features/experiments/RevertService.ts"
+      ],
+      "protectedFiles": [
+        "src/serverFunctions/opportunities.ts",
+        "src/serverFunctions/publishing.ts",
+        "src/serverFunctions/copyText.ts",
+        "src/serverFunctions/experiments.ts",
+        "src/serverFunctions/conversion.ts",
+        "src/serverFunctions/revenue.ts",
+        "src/routes/api/github/app/setup.ts",
+        "src/server/features/opportunities/services/OpportunityService.ts",
+        "src/server/features/opportunities/services/opportunityDecisions.ts",
+        "src/server/features/opportunities/repositories/opportunityReview.ts",
+        "src/server/features/opportunities/repositories/opportunityCompletion.ts",
+        "src/server/features/publishing/MetadataProposalService.ts",
+        "src/server/features/publishing/CopyProposalService.ts",
+        "src/server/features/publishing/MetadataExecutionService.ts",
+        "src/server/features/publishing/repositories/beginExecution.ts",
+        "src/server/features/publishing/repositories/checkpoint.ts",
+        "src/server/features/publishing/repositories/publishingProposals.ts",
+        "src/server/features/publishing/repositories/markReverted.ts",
+        "src/server/features/experiments/ExperimentService.ts",
+        "src/server/features/experiments/DeploymentSignalService.ts",
+        "src/server/features/experiments/MeasurementService.ts",
+        "src/server/features/experiments/RevertService.ts"
+      ],
+      "transitiveDependencies": [
+        "src/server/features/publishing/repositories/publishingSql.ts",
+        "src/server/features/publishing/publishingAccess.ts",
+        "src/db/runBatch.ts"
+      ],
+      "databaseTables": [
+        "opportunity_runs",
+        "opportunities",
+        "opportunity_evidence",
+        "opportunity_decisions",
+        "proposal_drafts",
+        "opportunity_proposals",
+        "proposal_text_edits",
+        "proposal_approvals",
+        "proposal_executions",
+        "proposal_execution_events",
+        "growth_experiments",
+        "experiment_deployment_signals",
+        "measurement_runs",
+        "audit_events"
+      ],
+      "invariants": ["INV-01", "INV-03", "INV-09", "INV-10"],
+      "specifications": ["verification/formal/OpportunityLifecycle.tla"],
+      "tests": {
+        "unit": [
+          "src/server/features/experiments/RevertService.test.ts",
+          "src/server/features/publishing/publishingAccess.test.ts"
+        ],
+        "integration": [
+          "src/server/features/publishing/repositories/publishingExecution.test.ts",
+          "src/server/features/publishing/repositories/publishingRecovery.test.ts",
+          "src/server/features/publishing/repositories/revertGate.test.ts",
+          "src/server/features/opportunities/repositories/OpportunityRepository.test.ts",
+          "src/server/features/experiments/repositories/ExperimentRepository.test.ts"
+        ],
+        "property": ["verification/tests/property-boundary.test.ts"],
+        "contract": ["verification/tests/contracts.test.ts"],
+        "stateMachine": ["verification/tests/formal-conformance.test.ts"],
+        "security": ["verification/tests/adversarial-security.test.ts"],
+        "concurrency": ["verification/tests/concurrency-resilience.test.ts"],
+        "e2e": ["tests/growth-workflow.e2e.ts"],
+        "performance": ["verification/tests/performance-budgets.test.ts"]
+      },
+      "securityRequirements": [
+        "No automatic PR merge or automatic customer deployment",
+        "PR execution requires verified approver permission and exact SHA-256 changeHash match",
+        "Merged changes remain revertible across in_progress, implemented, measuring, and completed states"
+      ],
+      "performanceBudgets": ["PERF-06"],
+      "adrs": ["ADR-001", "ADR-005", "ADR-007", "ADR-008", "ADR-011"],
+      "requiredCiChecks": ["static", "unit", "build"]
+    },
+    {
+      "id": "GP-09",
+      "name": "CI SEO Release Gate",
+      "description": "Verifies PR preview deployments via Bearer CI tokens or signed GitHub App webhooks, executing SeoCheckWorkflow against base vs preview URLs and posting GitHub Check Runs.",
+      "criticality": "P1",
+      "ownerModule": "src/server/features/seo-checks/CheckApi.ts",
+      "entryPoints": [
+        "src/serverFunctions/seoChecks.ts",
+        "src/routes/api/ci/v1/checks.ts",
+        "src/routes/api/ci/v1/checks/$id.ts",
+        "src/routes/api/github/app/webhook.ts",
+        "src/routes/api/internal/webhooks/github-app.ts"
+      ],
+      "canonicalImplementation": [
+        "src/server/features/seo-checks/CheckApi.ts",
+        "src/server/features/seo-checks/githubAppMode.ts",
+        "src/server/features/seo-checks/SeoCheckWorkflow.ts",
+        "src/shared/releaseGate.ts"
+      ],
+      "protectedFiles": [
+        "src/serverFunctions/seoChecks.ts",
+        "src/routes/api/ci/v1/checks.ts",
+        "src/routes/api/ci/v1/checks/$id.ts",
+        "src/routes/api/github/app/webhook.ts",
+        "src/routes/api/internal/webhooks/github-app.ts",
+        "src/server/features/seo-checks/CheckApi.ts",
+        "src/server/features/seo-checks/githubAppMode.ts",
+        "src/server/features/seo-checks/SeoCheckWorkflow.ts",
+        "src/server/features/seo-checks/ciTokens.ts",
+        "src/shared/releaseGate.ts"
+      ],
+      "transitiveDependencies": [
+        "src/server/lib/cryptoHex.ts",
+        "src/server/lib/audit/url-policy.ts",
+        "src/server/workflows/pgStep.ts"
+      ],
+      "databaseTables": [
+        "ci_tokens",
+        "ci_check_runs",
+        "ci_check_urls",
+        "ci_check_findings",
+        "ci_webhook_deliveries"
+      ],
+      "invariants": ["INV-11", "INV-12"],
+      "specifications": ["verification/formal/WorkflowExecution.tla"],
+      "tests": {
+        "unit": ["src/shared/releaseGate.test.ts"],
+        "integration": ["verification/tests/contracts.test.ts"],
+        "property": ["verification/tests/property-boundary.test.ts"],
+        "contract": ["verification/tests/contracts.test.ts"],
+        "stateMachine": ["verification/tests/formal-conformance.test.ts"],
+        "security": ["verification/tests/adversarial-security.test.ts"],
+        "concurrency": ["verification/tests/concurrency-resilience.test.ts"],
+        "e2e": ["tests/core-flows.e2e.ts"],
+        "performance": ["verification/tests/performance-budgets.test.ts"]
+      },
+      "securityRequirements": [
+        "GitHub App webhook verifies constant-time HMAC-SHA256 x-hub-signature-256 and deduplicates x-github-delivery",
+        "Preview host allowlist + SSRF normalizeAndValidateStartUrl enforced before fetching preview URLs"
+      ],
+      "performanceBudgets": ["PERF-03"],
+      "adrs": ["ADR-001", "ADR-007", "ADR-013"],
+      "requiredCiChecks": ["static", "unit", "build"]
+    },
+    {
+      "id": "GP-10",
+      "name": "Recurring Growth Jobs, Weekly Work Cycles, Split Tests & Protection",
+      "description": "Schedules and executes recurring Trigger.dev/cron growth jobs, weekly work cycle snapshots, page-group split tests, and protection enrollment.",
+      "criticality": "P1",
+      "ownerModule": "src/server/features/growth/GrowthJobService.ts",
+      "entryPoints": [
+        "trigger/growth.ts",
+        "src/routes/api/internal/growth/due.ts",
+        "src/routes/api/internal/growth/run.ts",
+        "src/routes/api/internal/growth/ondemand.ts",
+        "src/routes/api/internal/growth/digests.ts",
+        "src/routes/api/internal/growth/retention.ts",
+        "src/serverFunctions/automation.ts",
+        "src/serverFunctions/work.ts",
+        "src/serverFunctions/splitTests.ts",
+        "src/serverFunctions/protection.ts",
+        "src/server/workflows/WeeklyReportWorkflow.ts"
+      ],
+      "canonicalImplementation": [
+        "src/server/features/growth/GrowthJobService.ts",
+        "src/server/features/growth/repositories/GrowthJobRepository.ts",
+        "src/server/features/growth/internalAuth.ts",
+        "src/server/features/growth/jobs/deploymentCheck.ts",
+        "src/server/features/growth/jobs/measurementRefresh.ts",
+        "src/server/features/work/WorkService.ts",
+        "src/server/features/split-tests/SplitTestService.ts",
+        "src/server/features/protection/ProtectionService.ts"
+      ],
+      "protectedFiles": [
+        "trigger/growth.ts",
+        "src/routes/api/internal/growth/due.ts",
+        "src/routes/api/internal/growth/run.ts",
+        "src/routes/api/internal/growth/ondemand.ts",
+        "src/routes/api/internal/growth/digests.ts",
+        "src/routes/api/internal/growth/retention.ts",
+        "src/serverFunctions/automation.ts",
+        "src/serverFunctions/work.ts",
+        "src/serverFunctions/splitTests.ts",
+        "src/serverFunctions/protection.ts",
+        "src/server/features/growth/GrowthJobService.ts",
+        "src/server/features/growth/repositories/GrowthJobRepository.ts",
+        "src/server/features/growth/internalAuth.ts",
+        "src/server/features/growth/jobs/deploymentCheck.ts",
+        "src/server/features/growth/jobs/measurementRefresh.ts",
+        "src/server/features/protection/ProtectionService.ts",
+        "src/server/features/weekly-report/WeeklyReportRepository.ts",
+        "src/server/features/weekly-report/sendWeeklyReports.ts"
+      ],
+      "transitiveDependencies": [
+        "src/server/lib/cryptoHex.ts",
+        "src/db/runBatch.ts"
+      ],
+      "databaseTables": [
+        "growth_schedules",
+        "growth_job_runs",
+        "growth_job_logs",
+        "growth_notifications",
+        "work_cycles",
+        "work_cycle_entries",
+        "split_tests",
+        "protection_enrollments"
+      ],
+      "invariants": ["INV-09", "INV-12", "INV-15"],
+      "specifications": ["verification/formal/OpportunityLifecycle.tla"],
+      "tests": {
+        "unit": [
+          "src/server/features/growth/GrowthJobService.test.ts",
+          "src/server/features/protection/ProtectionService.test.ts"
+        ],
+        "integration": [
+          "src/server/features/growth/tenancy.test.ts",
+          "verification/tests/concurrency-resilience.test.ts",
+          "src/server/features/weekly-report/sendWeeklyReports.test.ts"
+        ],
+        "property": ["verification/tests/property-boundary.test.ts"],
+        "contract": ["verification/tests/contracts.test.ts"],
+        "stateMachine": ["verification/tests/formal-conformance.test.ts"],
+        "security": ["verification/tests/adversarial-security.test.ts"],
+        "concurrency": ["verification/tests/concurrency-resilience.test.ts"],
+        "e2e": ["tests/growth-workflow.e2e.ts"],
+        "performance": ["verification/tests/performance-budgets.test.ts"]
+      },
+      "securityRequirements": [
+        "Internal Trigger.dev endpoints enforce +/-300s timestamp skew and HMAC-SHA256 signature verification",
+        "Scheduled jobs re-verify schedule owner membership and permissions at runtime",
+        "Per-project jobs serialize claim-acquiring refreshes and clear exhausted queued rows on final failure"
+      ],
+      "performanceBudgets": ["PERF-06"],
+      "adrs": ["ADR-001", "ADR-007", "ADR-008"],
+      "requiredCiChecks": ["static", "unit", "build"]
+    },
+    {
+      "id": "GP-11",
+      "name": "Site Audit Crawl, Rendering, Lighthouse & Accessibility Workflow",
+      "description": "Runs bounded multi-phase site crawls, JS rendering, Lighthouse, and axe-core accessibility audits in the auxiliary open-seo-audit worker with AuditScratchpad DO and SSRF guards.",
+      "criticality": "P0",
+      "ownerModule": "src/server/features/audit/services/AuditService.ts",
+      "entryPoints": [
+        "src/serverFunctions/audit.ts",
+        "src/serverFunctions/crawlerAccess.ts",
+        "src/serverFunctions/lighthouse.ts",
+        "src/serverFunctions/accessibility.ts",
+        "src/serverFunctions/performance.ts"
+      ],
+      "canonicalImplementation": [
+        "src/server/features/audit/services/AuditService.ts",
+        "src/server/workflows/SiteAuditWorkflow.ts",
+        "src/server/lib/audit/url-policy.ts",
+        "src/server/workflows/pgStep.ts",
+        "src/server/lib/startWorkflow.ts"
+      ],
+      "protectedFiles": [
+        "src/serverFunctions/audit.ts",
+        "src/serverFunctions/crawlerAccess.ts",
+        "src/serverFunctions/lighthouse.ts",
+        "src/serverFunctions/accessibility.ts",
+        "src/serverFunctions/performance.ts",
+        "src/server/features/audit/services/AuditService.ts",
+        "src/server/workflows/SiteAuditWorkflow.ts",
+        "src/server/workflows/pgStep.ts",
+        "src/server/lib/audit/url-policy.ts",
+        "src/server/lib/startWorkflow.ts"
+      ],
+      "transitiveDependencies": [
+        "src/server/lib/audit/rendering-billing.ts",
+        "src/shared/audit-status.ts"
+      ],
+      "databaseTables": [
+        "audits",
+        "audit_pages",
+        "audit_issues",
+        "audit_lighthouse_results",
+        "crawler_credentials"
+      ],
+      "invariants": ["INV-07", "INV-11", "INV-15"],
+      "specifications": ["verification/formal/WorkflowExecution.tla"],
+      "tests": {
+        "unit": [
+          "src/server/features/audit/services/AuditService.rendering.test.ts",
+          "src/server/lib/audit/url-policy.test.ts",
+          "src/server/lib/startWorkflow.test.ts"
+        ],
+        "integration": ["src/server/workflows/SiteAuditWorkflow.test.ts"],
+        "property": ["verification/tests/property-boundary.test.ts"],
+        "contract": ["verification/tests/contracts.test.ts"],
+        "stateMachine": ["verification/tests/formal-conformance.test.ts"],
+        "security": ["verification/tests/adversarial-security.test.ts"],
+        "concurrency": ["verification/tests/concurrency-resilience.test.ts"],
+        "e2e": ["tests/core-flows.e2e.ts", "tests/growth-workflow.e2e.ts"],
+        "performance": ["verification/tests/performance-budgets.test.ts"]
+      },
+      "securityRequirements": [
+        "All crawled start URLs and redirect hops pass normalizeAndValidateStartUrl with manual redirect handling",
+        "Paid Lighthouse and rendering settlement steps use retries.limit = 0",
+        "All DB workflow steps execute via pgStep"
+      ],
+      "performanceBudgets": ["PERF-06"],
+      "adrs": ["ADR-001", "ADR-006", "ADR-008", "ADR-013"],
+      "requiredCiChecks": ["static", "unit", "build"]
+    },
+    {
+      "id": "GP-12",
+      "name": "SEO Research, Rank Tracking, AI Visibility, Local SEO & IndexNow",
+      "description": "Delivers metered keyword/domain/backlinks research, scheduled & manual rank tracking, AI visibility tracking, Google Maps local grid scans, and IndexNow URL submission.",
+      "criticality": "P1",
+      "ownerModule": "src/server/features/rank-tracking/services/RankTrackingService.ts",
+      "entryPoints": [
+        "src/serverFunctions/keywords.ts",
+        "src/serverFunctions/domain.ts",
+        "src/serverFunctions/backlinks.ts",
+        "src/serverFunctions/rank-tracking.ts",
+        "src/serverFunctions/ai-visibility.ts",
+        "src/serverFunctions/ai-search.ts",
+        "src/serverFunctions/local-seo.ts",
+        "src/serverFunctions/google-maps.ts",
+        "src/serverFunctions/indexnow.ts",
+        "src/serverFunctions/serp-locations.ts",
+        "src/routes/api/webhooks/dataforseo.ts",
+        "src/routes/api/local-seo/maps/$projectId/$z/$x/$y.ts"
+      ],
+      "canonicalImplementation": [
+        "src/server/workflows/RankCheckWorkflow.ts",
+        "src/server/workflows/AiVisibilityWorkflow.ts",
+        "src/server/workflows/LocalRankWorkflow.ts",
+        "src/server/lib/dataforseo/pingback.ts",
+        "src/server/lib/scrape.ts"
+      ],
+      "protectedFiles": [
+        "src/serverFunctions/keywords.ts",
+        "src/serverFunctions/domain.ts",
+        "src/serverFunctions/backlinks.ts",
+        "src/serverFunctions/rank-tracking.ts",
+        "src/serverFunctions/ai-visibility.ts",
+        "src/serverFunctions/ai-search.ts",
+        "src/serverFunctions/local-seo.ts",
+        "src/serverFunctions/google-maps.ts",
+        "src/serverFunctions/indexnow.ts",
+        "src/serverFunctions/serp-locations.ts",
+        "src/routes/api/webhooks/dataforseo.ts",
+        "src/routes/api/local-seo/maps/$projectId/$z/$x/$y.ts",
+        "src/server/workflows/RankCheckWorkflow.ts",
+        "src/server/workflows/AiVisibilityWorkflow.ts",
+        "src/server/workflows/LocalRankWorkflow.ts",
+        "src/server/lib/dataforseo/pingback.ts",
+        "src/server/lib/scrape.ts",
+        "src/server/mcp/tools/set-rank-tracker-schedule.ts"
+      ],
+      "transitiveDependencies": [
+        "src/server/lib/dataforseo/client.ts",
+        "src/shared/billing.ts",
+        "src/server/lib/audit/url-policy.ts"
+      ],
+      "databaseTables": [
+        "saved_keywords",
+        "keyword_metrics",
+        "rank_tracking_configs",
+        "rank_check_runs",
+        "rank_snapshots",
+        "ai_trackers",
+        "ai_runs",
+        "ai_observations",
+        "local_rank_checks"
+      ],
+      "invariants": ["INV-05", "INV-11", "INV-12", "INV-15", "INV-17"],
+      "specifications": ["verification/formal/WorkflowExecution.tla"],
+      "tests": {
+        "unit": [
+          "src/server/lib/scrape.test.ts",
+          "src/server/workflows/RankCheckWorkflow.test.ts",
+          "src/server/workflows/AiVisibilityWorkflow.test.ts"
+        ],
+        "integration": [
+          "src/server/features/rank-tracking/services/RankTrackingService.test.ts",
+          "src/server/features/rank-tracking/repositories/RankTrackingRepository.query.test.ts"
+        ],
+        "property": ["verification/tests/property-boundary.test.ts"],
+        "contract": ["verification/tests/contracts.test.ts"],
+        "stateMachine": ["verification/tests/formal-conformance.test.ts"],
+        "security": ["verification/tests/adversarial-security.test.ts"],
+        "concurrency": ["verification/tests/concurrency-resilience.test.ts"],
+        "e2e": [
+          "tests/core-flows.e2e.ts",
+          "tests/domain-overview-filters.spec.ts",
+          "tests/keyword-research-navigation.spec.ts"
+        ],
+        "performance": [
+          "verification/tests/performance-budgets.test.ts",
+          "tests/domain-overview-filters.perf.spec.ts"
+        ]
+      },
+      "securityRequirements": [
+        "DataForSEO pingback verifies HMAC-SHA256 signature in constant time",
+        "Sitemap URL parsing enforces exact origin equality (no prefix confusion)",
+        "Google Maps API key stays server-side in tile proxy header"
+      ],
+      "performanceBudgets": ["PERF-01"],
+      "adrs": ["ADR-008", "ADR-009", "ADR-013"],
+      "requiredCiChecks": ["static", "unit", "build"]
+    },
+    {
+      "id": "GP-13",
+      "name": "Sandboxed Reports, Google Integrations (GSC/GA4 OAuth) & SAM Assistant",
+      "description": "Serves double-sandboxed reports and embeds, manages PKCE/JWKS-verified Google OAuth for GSC/GA4, and runs the project-scoped SAM Durable Object chat assistant.",
+      "criticality": "P1",
+      "ownerModule": "src/server/features/reports/services/ReportService.ts",
+      "entryPoints": [
+        "src/serverFunctions/reports.ts",
+        "src/serverFunctions/reportTemplates.ts",
+        "src/serverFunctions/reportBranding.ts",
+        "src/serverFunctions/embeds.ts",
+        "src/serverFunctions/gsc.ts",
+        "src/serverFunctions/ga4.ts",
+        "src/serverFunctions/googleAccounts.ts",
+        "src/serverFunctions/searchPerformance.ts",
+        "src/serverFunctions/sam.ts",
+        "src/serverFunctions/samAccess.ts",
+        "src/routes/api/gsc/oauth/callback.ts",
+        "src/routes/api/ga4/oauth/callback.ts",
+        "src/serverFunctions/wrapped.ts"
+      ],
+      "canonicalImplementation": [
+        "src/shared/report-sandbox.ts",
+        "src/shared/relative-time.ts",
+        "src/server/features/reports/sharePage.tsx",
+        "src/server/features/google/googleOAuth.ts",
+        "src/server/features/sam/SamChatAgent.ts"
+      ],
+      "protectedFiles": [
+        "src/serverFunctions/reports.ts",
+        "src/serverFunctions/reportTemplates.ts",
+        "src/serverFunctions/reportBranding.ts",
+        "src/serverFunctions/embeds.ts",
+        "src/serverFunctions/gsc.ts",
+        "src/serverFunctions/ga4.ts",
+        "src/serverFunctions/googleAccounts.ts",
+        "src/serverFunctions/searchPerformance.ts",
+        "src/serverFunctions/sam.ts",
+        "src/serverFunctions/samAccess.ts",
+        "src/routes/api/gsc/oauth/callback.ts",
+        "src/routes/api/ga4/oauth/callback.ts",
+        "src/shared/report-sandbox.ts",
+        "src/shared/report-branding.ts",
+        "src/shared/relative-time.ts",
+        "src/shared/safe-url.ts",
+        "src/server/features/reports/sharePage.tsx",
+        "src/server/features/google/googleOAuth.ts",
+        "src/server/features/sam/SamChatAgent.ts",
+        "src/server/features/sam/samChatTools.ts",
+        "src/server/features/sam/samScrapeTools.ts",
+        "src/server/features/wrapped/WrappedService.ts"
+      ],
+      "transitiveDependencies": [
+        "src/server/features/projects/services/projects.ts",
+        "src/server/billing/assistantSpend.ts"
+      ],
+      "databaseTables": [
+        "reports",
+        "report_templates",
+        "gsc_connections",
+        "ga4_connections",
+        "sam_sessions",
+        "account",
+        "verification"
+      ],
+      "invariants": ["INV-01", "INV-11", "INV-13"],
+      "specifications": ["verification/formal/TenantAuthz.tla"],
+      "tests": {
+        "unit": [
+          "src/shared/report-sandbox.test.ts",
+          "src/shared/safe-url.test.ts",
+          "src/server/features/reports/sharePage.test.ts",
+          "src/server/features/google/googleOAuth.test.ts",
+          "src/server/features/sam/samChatTools.test.ts"
+        ],
+        "integration": [
+          "src/serverFunctions/searchPerformance.test.ts",
+          "src/server/features/wrapped/WrappedService.test.ts"
+        ],
+        "property": ["verification/tests/property-boundary.test.ts"],
+        "contract": ["verification/tests/contracts.test.ts"],
+        "stateMachine": ["verification/tests/formal-conformance.test.ts"],
+        "security": ["verification/tests/adversarial-security.test.ts"],
+        "concurrency": ["verification/tests/concurrency-resilience.test.ts"],
+        "e2e": ["tests/core-flows.e2e.ts"],
+        "performance": ["verification/tests/performance-budgets.test.ts"]
+      },
+      "securityRequirements": [
+        "Reports use opaque-origin CSP sandbox without allow-same-origin",
+        "Google OAuth consumes single-use state atomically and verifies Google id_token via JWKS",
+        "SAM strips model-supplied projectId and strips query strings from invented scrape URLs"
+      ],
+      "performanceBudgets": ["PERF-02"],
+      "adrs": ["ADR-002", "ADR-007", "ADR-013"],
+      "requiredCiChecks": ["static", "unit", "build"]
+    },
+    {
+      "id": "GP-14",
+      "name": "MCP Server (OAuth/API Keys/Isolation) & Dual-Dialect DB Persistence",
+      "description": "Serves authenticated MCP tools with live tenant isolation and forward-compatible output schemas, backed by provider-aware SQLite/D1 and Postgres dual-dialect persistence and safe migrations.",
+      "criticality": "P0",
+      "ownerModule": "src/server/mcp/server.ts",
+      "entryPoints": ["src/serverFunctions/mcp-connections.ts"],
+      "canonicalImplementation": [
+        "src/server/mcp/server.ts",
+        "src/server/mcp/transport.ts",
+        "src/server/mcp/project-auth.ts",
+        "src/server/mcp/instrumentation.ts",
+        "src/server/mcp/api-key-auth.ts",
+        "src/server/mcp/oauth-provider.ts",
+        "src/db/index.ts",
+        "src/db/schema.ts",
+        "src/db/runBatch.ts"
+      ],
+      "protectedFiles": [
+        "src/serverFunctions/mcp-connections.ts",
+        "src/server/mcp/server.ts",
+        "src/server/mcp/transport.ts",
+        "src/server/mcp/project-auth.ts",
+        "src/server/mcp/instrumentation.ts",
+        "src/server/mcp/api-key-auth.ts",
+        "src/server/mcp/oauth-provider.ts",
+        "src/server/mcp/output-schemas.ts",
+        "src/db/index.ts",
+        "src/db/schema.ts",
+        "src/db/runBatch.ts",
+        "src/db/provider.ts",
+        "src/db/pg/schema.ts",
+        "src/db/app.schema.ts"
+      ],
+      "transitiveDependencies": [
+        "src/server/features/projects/services/projects.ts",
+        "src/server/auth/repositories/AuthRepository.ts",
+        "src/shared/error-codes.ts"
+      ],
+      "databaseTables": ["apikey", "projects", "member", "member_projects"],
+      "invariants": ["INV-01", "INV-02", "INV-14"],
+      "specifications": ["verification/formal/TenantAuthz.tla"],
+      "tests": {
+        "unit": [
+          "src/server/mcp/project-auth.test.ts",
+          "src/server/mcp/api-key-auth.test.ts",
+          "src/server/mcp/transport.test.ts",
+          "src/server/mcp/instrumentation.test.ts",
+          "src/server/mcp/oauth-provider.test.ts",
+          "src/db/runBatch.test.ts"
+        ],
+        "integration": [
+          "src/db/schema-parity.test.ts",
+          "src/db/sqliteMigrations.test.ts",
+          "verification/tests/migrations-integrity.test.ts"
+        ],
+        "property": ["verification/tests/property-boundary.test.ts"],
+        "contract": [
+          "src/server/mcp/output-schema-contract.test.ts",
+          "verification/tests/contracts.test.ts"
+        ],
+        "stateMachine": ["verification/tests/formal-conformance.test.ts"],
+        "security": ["verification/tests/adversarial-security.test.ts"],
+        "concurrency": ["verification/tests/concurrency-resilience.test.ts"],
+        "e2e": ["tests/mcp-tenant-isolation.spec.ts"],
+        "performance": ["verification/tests/performance-budgets.test.ts"]
+      },
+      "securityRequirements": [
+        "All 87 project-scoped MCP tools wrap handlers in withMcpProjectAuth and register via instrumentMcpToolHandler",
+        "Live org membership and role are verified on every MCP request",
+        "SQLite and Postgres schemas remain semantically equivalent with safe reviewed migrations"
+      ],
+      "performanceBudgets": ["PERF-04", "PERF-06", "PERF-07"],
+      "adrs": ["ADR-002", "ADR-006", "ADR-007", "ADR-010"],
+      "requiredCiChecks": ["static", "unit", "build"]
+    }
+  ],
+  "nonCriticalExclusions": [
+    {
+      "path": "src/routes/api/health.ts",
+      "reason": "Public liveness health probe with no tenant state or mutations."
+    },
+    {
+      "path": "src/routes/api/csp-report.ts",
+      "reason": "Browser CSP violation telemetry sink with no database writes."
+    },
+    {
+      "path": "src/routes/api/docs/$.ts",
+      "reason": "Static Fumadocs markdown route with no tenant state."
+    },
+    {
+      "path": "src/routes/api/search.ts",
+      "reason": "Public documentation search index endpoint."
+    },
+    {
+      "path": "src/routes/api/privacy-region.ts",
+      "reason": "Read-only Cloudflare geolocation header echo for cookie consent UI."
+    },
+    {
+      "path": "src/serverFunctions/config.ts",
+      "reason": "Read-only client auth/runtime mode flags."
+    },
+    {
+      "path": "src/serverFunctions/docs.ts",
+      "reason": "Read-only documentation page loader."
+    },
+    {
+      "path": "src/serverFunctions/distance-unit.ts",
+      "reason": "Non-critical user preference toggle (miles vs km)."
+    },
+    {
+      "path": "src/serverFunctions/product-updates.ts",
+      "reason": "Marketing email preference opt-in toggle."
+    },
+    {
+      "path": "src/serverFunctions/notifications.ts",
+      "reason": "In-app notification read-state display helper."
+    },
+    {
+      "path": "src/serverFunctions/support.ts",
+      "reason": "Help/support doc search helper (embedding spend risk tracked in RISK-019)."
+    },
+    {
+      "path": "src/serverFunctions/ahrefs.ts",
+      "reason": "Legacy read-only CSV import helper for Ahrefs keywords."
+    }
+  ]
+}

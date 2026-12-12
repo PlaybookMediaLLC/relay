@@ -1,0 +1,461 @@
+{
+  "schemaVersion": 1,
+  "incidents": [
+    {
+      "id": "INC-001",
+      "title": "IEEE-754 float-ceil +1 credit drift in creditsForProviderUsd",
+      "discoveredDate": "2026-12-06",
+      "severity": "P0",
+      "rootCause": "creditsForProviderUsd divided by 100000 in roundUsdForBilling and multiplied by 1000 before Math.ceil, causing 731 exact-credit USD amounts (e.g. 2.007 / 1.28) to round up by +1 credit due to binary float representation noise.",
+      "whyMissed": "Existing tests checked only a few hand-picked small USD examples rather than property-based verification across thousands of exact-credit inputs.",
+      "siblingAudit": "Audited all callers of creditsForProviderUsd, applyBillingMarkupUsd, and researchCost; consolidated LOCAL_VOLUME_COST_USD / GOOGLE_ADS_LIVE_TASK_USD onto one constant.",
+      "fixedFiles": ["src/shared/billing.ts"],
+      "regressionTestFile": "verification/tests/property-boundary.test.ts",
+      "regressionTestName": "INC-001: creditsForProviderUsd has zero IEEE-754 +1 credit drift across exact-credit amounts",
+      "goldenPaths": ["GP-07", "GP-12"],
+      "invariants": ["INV-05"]
+    },
+    {
+      "id": "INC-002",
+      "title": "SSRF origin prefix-confusion in parseSitemapUrls",
+      "discoveredDate": "2026-12-06",
+      "severity": "P0",
+      "rootCause": "parseSitemapUrls checked resolved.startsWith(origin) instead of parsed.origin === origin, allowing a hostile sitemap entry like https://example.com.evil.com/page to pass as same-origin for https://example.com.",
+      "whyMissed": "Existing scrape.test.ts only tested different base domains (other.com) rather than prefix-matched hostile hostnames.",
+      "siblingAudit": "Audited url-policy.ts, discovery.ts, safe-url.ts, and liveMetadata.ts; confirmed discovery.ts already used URL origin equality.",
+      "fixedFiles": ["src/server/lib/scrape.ts"],
+      "regressionTestFile": "verification/tests/adversarial-security.test.ts",
+      "regressionTestName": "INC-002: discoverSiteUrls rejects prefix-matched hostile origin in sitemap",
+      "goldenPaths": ["GP-12", "GP-13"],
+      "invariants": ["INV-11"]
+    },
+    {
+      "id": "INC-003",
+      "title": "Composite role multi-resource authorization failure in hasOrgPermission",
+      "discoveredDate": "2026-12-06",
+      "severity": "P0",
+      "rootCause": "hasOrgPermission called candidate.authorize(permissions) with .some() across comma-separated roles, so checking { integration: ['manage'], publishing: ['approve'] } on 'admin,approver' failed because neither single role held both.",
+      "whyMissed": "org-permissions.ts had no dedicated unit test file covering composite roles with multi-resource checks.",
+      "siblingAudit": "Audited org-gate.ts, publishingAccess.ts, and GrowthJobService.ts callers of hasOrgPermission.",
+      "fixedFiles": ["src/lib/org-permissions.ts"],
+      "regressionTestFile": "verification/tests/adversarial-security.test.ts",
+      "regressionTestName": "INC-003: hasOrgPermission authorizes multi-resource checks across composite roles while failing closed on missing permissions",
+      "goldenPaths": ["GP-02", "GP-03", "GP-08"],
+      "invariants": ["INV-03"]
+    },
+    {
+      "id": "INC-004",
+      "title": "Revert workflow rejected opportunities after measurement started or completed",
+      "discoveredDate": "2026-12-06",
+      "severity": "P0",
+      "rootCause": "completeMeasurement moved opportunities to 'measuring' or 'completed', while RevertService, publishingProposals, and beginExecution only allowed ['in_progress', 'implemented'].",
+      "whyMissed": "RevertService.test.ts only tested status='implemented' with latestRun=null instead of post-measurement negative outcomes.",
+      "siblingAudit": "Audited RevertService.prepare, RevertService.confirmDeployed, publishingProposals.revertEligible, beginExecution, and markReverted.",
+      "fixedFiles": [
+        "src/server/features/experiments/RevertService.ts",
+        "src/server/features/publishing/repositories/publishingProposals.ts",
+        "src/server/features/publishing/repositories/beginExecution.ts"
+      ],
+      "regressionTestFile": "verification/tests/formal-conformance.test.ts",
+      "regressionTestName": "INC-004: merged opportunities in measuring and completed states remain eligible for revert",
+      "goldenPaths": ["GP-08"],
+      "invariants": ["INV-10"]
+    },
+    {
+      "id": "INC-005",
+      "title": "Self-inflicted project-wide claim lock contention in deploymentCheck and measurementRefresh jobs",
+      "discoveredDate": "2026-12-06",
+      "severity": "P1",
+      "rootCause": "Both jobs ran up to 4 experiments for the same project in parallel via Promise.all, colliding on the exclusive project-wide publishing:${projectId} claim.",
+      "whyMissed": "Unit tests mocked the services or used a single experiment per project.",
+      "siblingAudit": "Audited all growth jobs under src/server/features/growth/jobs/ for intra-project lock collisions.",
+      "fixedFiles": [
+        "src/server/features/growth/jobs/deploymentCheck.ts",
+        "src/server/features/growth/jobs/measurementRefresh.ts"
+      ],
+      "regressionTestFile": "verification/tests/concurrency-resilience.test.ts",
+      "regressionTestName": "INC-005: deploymentCheckJob and measurementRefreshJob serialize per-project refreshes without claim collisions",
+      "goldenPaths": ["GP-08", "GP-10"],
+      "invariants": ["INV-09"]
+    },
+    {
+      "id": "INC-006",
+      "title": "Non-atomic member.role and member_projects update in TeamAccessRepository",
+      "discoveredDate": "2026-12-06",
+      "severity": "P1",
+      "rootCause": "TeamAccessRepository.setMemberAccess updated member.role outside the runBatch that replaced member_projects, leaving a partial-failure and concurrency race window.",
+      "whyMissed": "Tests did not inject mid-operation failure or concurrent role mutations across the two statements.",
+      "siblingAudit": "Audited setInvitationAccess (already in runBatch), MemberApprovalRepository, and AuthRepository.transferOwnership (already in runBatch).",
+      "fixedFiles": ["src/server/auth/repositories/TeamAccessRepository.ts"],
+      "regressionTestFile": "verification/tests/concurrency-resilience.test.ts",
+      "regressionTestName": "INC-006: TeamAccessRepository.setMemberAccess updates role and picked projects atomically and rejects stale expectedRole",
+      "goldenPaths": ["GP-02", "GP-03"],
+      "invariants": ["INV-02", "INV-16"]
+    },
+    {
+      "id": "INC-007",
+      "title": "Exhausted audit_followup queued rows looped forever on final failure",
+      "discoveredDate": "2026-12-06",
+      "severity": "P1",
+      "rootCause": "GrowthJobRepository.finishRun skipped deleting status='queued' rows whenever status==='failed', so audit_followup jobs without a schedule re-queued indefinitely after exhausting maxAttempts.",
+      "whyMissed": "GrowthJobService.test.ts did not test final-attempt failure of a queued audit_followup run.",
+      "siblingAudit": "Audited GrowthJobService.ts, GrowthJobRepository.ts, auditFollowup.ts, and cronScheduler.ts.",
+      "fixedFiles": [
+        "src/server/features/growth/repositories/GrowthJobRepository.ts",
+        "src/server/features/growth/GrowthJobService.ts"
+      ],
+      "regressionTestFile": "verification/tests/concurrency-resilience.test.ts",
+      "regressionTestName": "INC-007: GrowthJobRepository.finishRun clears queued rows when final attempt fails",
+      "goldenPaths": ["GP-10"],
+      "invariants": ["INV-15"]
+    },
+    {
+      "id": "INC-008",
+      "title": "Non-atomic split-hold attachHolds and zero-credit settle_failed reconciliation status",
+      "discoveredDate": "2026-12-06",
+      "severity": "P1",
+      "rootCause": "attachHolds updated hold #1 and inserted hold #2 in separate statements; spendReconcile marked reconciled 0-credit rows as 'settled' instead of 'released'.",
+      "whyMissed": "spendLedger.ts had no dedicated unit test and spendReconcile.test.ts only tested positive-credit rows.",
+      "siblingAudit": "Audited spendLedger.ts, spendReconcile.ts, and subscription.ts; unified HOLD_TTL_MS into src/shared/billing.ts.",
+      "fixedFiles": [
+        "src/server/billing/spendLedger.ts",
+        "src/server/billing/spendReconcile.ts",
+        "src/shared/billing.ts"
+      ],
+      "regressionTestFile": "verification/tests/concurrency-resilience.test.ts",
+      "regressionTestName": "INC-008: reconcileSpend transitions zero-credit settle_failed rows to released rather than settled",
+      "goldenPaths": ["GP-07"],
+      "invariants": ["INV-06", "INV-08"]
+    },
+    {
+      "id": "INC-009",
+      "title": "Autumn SDK empty-customer outage responses bypassed fail-closed guard",
+      "discoveredDate": "2026-12-06",
+      "severity": "P1",
+      "rootCause": "autumn-js returns an empty customer object without an id on 5xx/network outages; checkUsageCreditsDepleted, plan-upgrade, and auto-reload did not check !customer.id.",
+      "whyMissed": "Only billing-account.ts had an inline !customer.id guard and outage test.",
+      "siblingAudit": "Extracted canonical assertAutumnCustomerPresent in autumnErrors.ts and applied it across billing-account.ts, subscription.ts, auto-reload.ts, and plan-upgrade.ts.",
+      "fixedFiles": [
+        "src/server/billing/autumnErrors.ts",
+        "src/server/billing/billing-account.ts",
+        "src/server/billing/subscription.ts",
+        "src/server/billing/auto-reload.ts",
+        "src/server/billing/plan-upgrade.ts"
+      ],
+      "regressionTestFile": "verification/tests/cross-module.test.ts",
+      "regressionTestName": "INC-009: assertAutumnCustomerPresent fails closed with UPSTREAM_UNAVAILABLE on empty Autumn outage responses",
+      "goldenPaths": ["GP-06", "GP-07"],
+      "invariants": ["INV-07"]
+    },
+    {
+      "id": "INC-010",
+      "title": "recordSettlement lacked non-terminal status guard and could overwrite settled/released ledger rows",
+      "discoveredDate": "2026-12-08",
+      "severity": "P0",
+      "rootCause": "recordSettlement filtered only by holdLockId without requiring status in ('admitted', 'settle_failed'), allowing late or duplicate settlement callbacks to overwrite terminal rows.",
+      "whyMissed": "SpendLedger.tla modeled terminal immutability, but verify:formal did not trace-validate production recordSettlement writes.",
+      "siblingAudit": "Audited closeSpend (already guarded), recordSettlement, and reconcileSpend terminal updates.",
+      "fixedFiles": ["src/server/billing/spendLedger.ts"],
+      "regressionTestFile": "src/server/billing/spendAdmission.test.ts",
+      "regressionTestName": "INC-010: recordSettlement refuses to overwrite terminal settled or released ledger rows",
+      "goldenPaths": ["GP-07"],
+      "invariants": ["INV-06"]
+    },
+    {
+      "id": "INC-011",
+      "title": "admitSpend accepted invalid non-integer/non-positive estimatedCredits and generated random idempotency keys on every retry",
+      "discoveredDate": "2026-12-08",
+      "severity": "P1",
+      "rootCause": "admitSpend interpolated unvalidated estimatedCredits directly into SQL and always generated a fresh UUID for idempotencyKey, disabling UNIQUE-key deduplication on retries.",
+      "whyMissed": "Tests only passed positive integer literals without exercising malformed estimates or explicit caller idempotency keys.",
+      "siblingAudit": "Audited admitSpend, assertSpendRoom, and recordChargedSpend.",
+      "fixedFiles": [
+        "src/server/billing/spendAdmission.ts",
+        "src/server/billing/spendLedger.ts"
+      ],
+      "regressionTestFile": "src/server/billing/spendAdmission.test.ts",
+      "regressionTestName": "INC-011: admitSpend validates positive integer estimatedCredits and deduplicates retries by idempotencyKey",
+      "goldenPaths": ["GP-07"],
+      "invariants": ["INV-05", "INV-06"]
+    },
+    {
+      "id": "INC-012",
+      "title": "Paid-action rate limit failed open in hosted mode when PAID_ACTION_RATE_LIMIT binding was missing",
+      "discoveredDate": "2026-12-08",
+      "severity": "P1",
+      "rootCause": "assertPaidActionRate only logged a console warning when env.PAID_ACTION_RATE_LIMIT was undefined, even in hosted production mode.",
+      "whyMissed": "spendAdmission.test.ts always mocked PAID_ACTION_RATE_LIMIT as present.",
+      "siblingAudit": "Audited spendAdmission.ts rate-limit binding handling across hosted vs self-hosted modes.",
+      "fixedFiles": ["src/server/billing/spendAdmission.ts"],
+      "regressionTestFile": "src/server/billing/spendAdmission.test.ts",
+      "regressionTestName": "INC-012: admitSpend fails closed in hosted mode when PAID_ACTION_RATE_LIMIT binding is absent",
+      "goldenPaths": ["GP-07"],
+      "invariants": ["INV-07"]
+    },
+    {
+      "id": "INC-013",
+      "title": "reconcileSpend silently dead-lettered rows at MAX_ATTEMPTS without operator error capture",
+      "discoveredDate": "2026-12-08",
+      "severity": "P1",
+      "rootCause": "spendReconcile stopped retrying settle_failed rows at attempts >= 10 without calling captureServerError or emitting a structured dead-letter alert.",
+      "whyMissed": "spendReconcile.test.ts asserted attempts === 10 without checking observability/alerting.",
+      "siblingAudit": "Audited spendReconcile.ts dead-letter path and spendLedger.ts logLedgerError.",
+      "fixedFiles": [
+        "src/server/billing/spendReconcile.ts",
+        "src/server/billing/spendLedger.ts"
+      ],
+      "regressionTestFile": "src/server/billing/spendReconcile.test.ts",
+      "regressionTestName": "INC-013: reconcileSpend alerts via captureServerError when a row dead-letters at max attempts",
+      "goldenPaths": ["GP-07"],
+      "invariants": ["INV-08"]
+    },
+    {
+      "id": "INC-014",
+      "title": "Hosted web research bypassed monthly spend limits",
+      "discoveredDate": "2026-12-11",
+      "severity": "P1",
+      "rootCause": "The upstream Context client reserved provider credits directly, bypassing spend admission.",
+      "whyMissed": "Tests covered the provider balance but did not exercise organization or project spend limits.",
+      "siblingAudit": "Checked both web research and web insights calls and the reconciliation provider mapping.",
+      "fixedFiles": [
+        "src/server/lib/context/metered-call.ts",
+        "src/server/billing/spendAdmission.ts",
+        "src/server/billing/spendReconcile.ts"
+      ],
+      "regressionTestFile": "src/server/mcp/tools/web-research-tools.test.ts",
+      "regressionTestName": "INC-014: refuses web research before contacting the provider when the spend limit is reached",
+      "goldenPaths": ["GP-07", "GP-14"],
+      "invariants": ["INV-06", "INV-07"]
+    },
+    {
+      "id": "INC-015",
+      "title": "Simultaneous Stripe JWT deliveries could both pass replay checks",
+      "discoveredDate": "2026-12-11",
+      "severity": "P1",
+      "rootCause": "A separate lookup and insert allowed both requests to see an unused identifier.",
+      "whyMissed": "A sequential replay missed the race.",
+      "siblingAudit": "Checked the signature expiry, signed method, target and body binding and legacy signature fallback.",
+      "fixedFiles": [
+        "src/server/stripe-projects/signature.ts",
+        "src/server/stripe-projects/repository.ts"
+      ],
+      "regressionTestFile": "src/server/stripe-projects/handler.test.ts",
+      "regressionTestName": "INC-015: accepts Stripe's JWT signature once, and only for the request it was signed for",
+      "goldenPaths": ["GP-06"],
+      "invariants": ["INV-12"]
+    },
+    {
+      "id": "INC-016",
+      "title": "Concurrent Stripe key rotation left a usable orphan key",
+      "discoveredDate": "2026-12-11",
+      "severity": "P1",
+      "rootCause": "Credential rotation replaced the key without checking which key it had read.",
+      "whyMissed": "Tests rotated one credential at a time.",
+      "siblingAudit": "Checked resource lookup, removal, key revocation and retry handling.",
+      "fixedFiles": [
+        "src/server/stripe-projects/service.ts",
+        "src/server/stripe-projects/repository.ts"
+      ],
+      "regressionTestFile": "src/server/stripe-projects/handler.test.ts",
+      "regressionTestName": "INC-016: concurrent credential rotations leave only the winning key",
+      "goldenPaths": ["GP-06", "GP-14"],
+      "invariants": ["INV-01"]
+    },
+    {
+      "id": "INC-017",
+      "title": "A weekly report could reach a former project member",
+      "discoveredDate": "2026-12-11",
+      "severity": "P2",
+      "rootCause": "Report delivery used membership and recipient details loaded before the provider request and delivery queue.",
+      "whyMissed": "Tests removed access only before candidate selection.",
+      "siblingAudit": "Checked the verified email, product opt-in, deletion status, membership and project access immediately before sending.",
+      "fixedFiles": [
+        "src/server/features/weekly-report/sendWeeklyReports.ts",
+        "src/server/features/weekly-report/WeeklyReportRepository.ts"
+      ],
+      "regressionTestFile": "src/server/features/weekly-report/sendWeeklyReports.test.ts",
+      "regressionTestName": "INC-017: skips reports when membership is revoked during the Search Console fetch",
+      "goldenPaths": ["GP-02", "GP-10"],
+      "invariants": ["INV-01", "INV-02"]
+    },
+    {
+      "id": "INC-018",
+      "title": "Stripe provisioning buffered an unbounded request before signature verification",
+      "discoveredDate": "2026-12-11",
+      "severity": "P2",
+      "rootCause": "The request body was read in full before verifying the signature.",
+      "whyMissed": "Signature fixtures only exercised small payloads.",
+      "siblingAudit": "Checked the shared body reader for audit responses and text webhook limits.",
+      "fixedFiles": [
+        "src/server/stripe-projects/handler.ts",
+        "src/server/lib/request-body.ts"
+      ],
+      "regressionTestFile": "src/server/stripe-projects/handler.test.ts",
+      "regressionTestName": "INC-018: rejects oversized Stripe payloads before checking signatures",
+      "goldenPaths": ["GP-06"],
+      "invariants": ["INV-12"]
+    },
+    {
+      "id": "INC-019",
+      "title": "Rank tracker repricing could undo a concurrent pause",
+      "discoveredDate": "2026-12-11",
+      "severity": "P2",
+      "rootCause": "Rollback restored the old interval regardless of updates after the schedule was saved.",
+      "whyMissed": "The cost change test had only one writer.",
+      "siblingAudit": "Checked the MCP pricing rollback and conditional schedule update against the rank tracker repository.",
+      "fixedFiles": [
+        "src/server/features/rank-tracking/repositories/RankTrackingRepository.ts",
+        "src/server/features/rank-tracking/services/RankTrackingService.ts",
+        "src/server/mcp/tools/set-rank-tracker-schedule.ts"
+      ],
+      "regressionTestFile": "src/server/features/rank-tracking/repositories/RankTrackingRepository.query.test.ts",
+      "regressionTestName": "INC-019: a failed reprice cannot undo a concurrent pause",
+      "goldenPaths": ["GP-07", "GP-12"],
+      "invariants": ["INV-15"]
+    },
+    {
+      "id": "INC-020",
+      "title": "Repeating an unchanged tracking schedule issued an empty update",
+      "discoveredDate": "2026-12-11",
+      "severity": "P2",
+      "rootCause": "The service sent an empty patch to Drizzle on a schedule-only retry.",
+      "whyMissed": "The existing same-interval test changed the device too.",
+      "siblingAudit": "Checked the schedule-only MCP call and conditional rollback for no-op updates.",
+      "fixedFiles": [
+        "src/server/features/rank-tracking/services/RankTrackingService.ts",
+        "src/server/mcp/tools/set-rank-tracker-schedule.ts"
+      ],
+      "regressionTestFile": "src/server/features/rank-tracking/services/RankTrackingService.test.ts",
+      "regressionTestName": "INC-020: repeated schedule-only saves preserve manual and anchored trackers without writing",
+      "goldenPaths": ["GP-12", "GP-14"],
+      "invariants": ["INV-15"]
+    },
+    {
+      "id": "INC-021",
+      "title": "Interrupted web research responses lost reported charges",
+      "discoveredDate": "2026-12-11",
+      "severity": "P1",
+      "rootCause": "An errored response stream discarded credit usage sent in the response headers.",
+      "whyMissed": "Fixtures covered invalid JSON but the body stream always completed.",
+      "siblingAudit": "Checked audit rendering and web research settlement through the shared Context client.",
+      "fixedFiles": ["src/server/lib/context/client.ts"],
+      "regressionTestFile": "src/server/mcp/tools/web-research-tools.test.ts",
+      "regressionTestName": "INC-021: settles reported credits even when the response stream fails",
+      "goldenPaths": ["GP-07"],
+      "invariants": ["INV-07", "INV-08"]
+    },
+    {
+      "id": "INC-022",
+      "title": "A manual tracker could acquire unapproved recurring spend during keyword insertion",
+      "discoveredDate": "2026-12-11",
+      "severity": "P1",
+      "rootCause": "The post-insert approval check used the schedule from before the insert.",
+      "whyMissed": "The concurrent addition test kept the schedule fixed.",
+      "siblingAudit": "Checked the inverse race during MCP schedule changes and the scope of keyword rollback.",
+      "fixedFiles": [
+        "src/server/features/rank-tracking/services/RankTrackingKeywordService.ts"
+      ],
+      "regressionTestFile": "src/server/features/rank-tracking/services/RankTrackingService.management.test.ts",
+      "regressionTestName": "INC-022: removes only new keywords when a manual tracker becomes scheduled during an MCP insert",
+      "goldenPaths": ["GP-07", "GP-12"],
+      "invariants": ["INV-06", "INV-15"]
+    },
+    {
+      "id": "INC-023",
+      "title": "Late email opt-outs could override a newer preference or target a replacement account",
+      "discoveredDate": "2026-12-11",
+      "severity": "P2",
+      "rootCause": "A signed event unconditionally updated the preference and retried missing user IDs by email.",
+      "whyMissed": "Tests covered current contacts and legacy email-only contacts.",
+      "siblingAudit": "Checked legacy email matching, new opt-ins, and signed webhook handling.",
+      "fixedFiles": ["src/server/auth/repositories/AuthRepository.ts"],
+      "regressionTestFile": "src/server/email/loops-webhook.test.ts",
+      "regressionTestName": "INC-023: ignores delayed opt-outs after re-subscription or account replacement",
+      "goldenPaths": ["GP-01", "GP-10"],
+      "invariants": ["INV-01", "INV-12"]
+    },
+    {
+      "id": "INC-024",
+      "title": "Small primary buttons could lose their label color",
+      "discoveredDate": "2026-12-11",
+      "severity": "P2",
+      "rootCause": "The class merger treated the custom text-ui size as a color and removed the foreground color. Small primary buttons inherited a color matching the background.",
+      "whyMissed": "Accessible names remained available even when the button appeared blank.",
+      "siblingAudit": "Checked the shared small button variant used by Add Domain and Add Keywords. The base text-sm utility already uses the Relay UI size.",
+      "fixedFiles": ["src/client/components/ui/button.tsx"],
+      "regressionTestFile": "tests/core-flows.e2e.ts",
+      "regressionTestName": "INC-024: rank tracking keeps primary action labels visible",
+      "goldenPaths": ["GP-12"],
+      "invariants": ["INV-17"]
+    },
+    {
+      "id": "INC-025",
+      "title": "Hosted audits lacked their paid action limiter",
+      "discoveredDate": "2026-12-12",
+      "severity": "P1",
+      "rootCause": "The audit worker called the same spend admission code as the app without a binding for its rate limiter. Hosted paid checks failed closed.",
+      "whyMissed": "Only the application worker's bindings were tested.",
+      "siblingAudit": "Checked deployment wiring for both workers and the existing missing-limiter denial test.",
+      "fixedFiles": [
+        "deploy/alchemy/alchemy.run.ts",
+        "deploy/alchemy/relay-env.ts"
+      ],
+      "regressionTestFile": "deploy/alchemy/relay-env.test.ts",
+      "regressionTestName": "INC-025: both deployed workers enforce the same paid action limit",
+      "goldenPaths": ["GP-07", "GP-11"],
+      "invariants": ["INV-07"]
+    },
+    {
+      "id": "INC-026",
+      "title": "A lost enqueue response could repeat paid work",
+      "discoveredDate": "2026-12-12",
+      "severity": "P1",
+      "rootCause": "A paid task could be accepted remotely before the request timed out. Inline fallback or a task retry could then repeat the charge.",
+      "whyMissed": "A request timeout was treated like a rejected enqueue.",
+      "siblingAudit": "Checked lab checks and support processing. Both now use the direct path and the background endpoint only accepts docs indexing.",
+      "fixedFiles": [
+        "src/serverFunctions/performance.ts",
+        "src/serverFunctions/support.ts",
+        "src/routes/api/internal/growth/ondemand.ts",
+        "src/types/schemas/growthJobs.ts",
+        "trigger/growthSchemas.ts"
+      ],
+      "regressionTestFile": "src/serverFunctions/paidActions.test.ts",
+      "regressionTestName": "INC-026: a lost queue acknowledgement cannot duplicate a paid lab check",
+      "goldenPaths": ["GP-07", "GP-10"],
+      "invariants": ["INV-15"]
+    },
+    {
+      "id": "INC-027",
+      "title": "Queued docs indexing trusted stale organization roles",
+      "discoveredDate": "2026-12-12",
+      "severity": "P2",
+      "rootCause": "The worker used the signed role from submission without checking that membership was still valid.",
+      "whyMissed": "The original request was authorized before queueing. Membership changes during the delay were untested.",
+      "siblingAudit": "Checked both membership removal and demotion before indexing. Other on-demand jobs are rejected.",
+      "fixedFiles": ["src/routes/api/internal/growth/ondemand.ts"],
+      "regressionTestFile": "src/routes/api/internal/growth/-ondemand.test.ts",
+      "regressionTestName": "INC-027: rejects a removed member even if the queued role was admin",
+      "goldenPaths": ["GP-02", "GP-10"],
+      "invariants": ["INV-01", "INV-02"]
+    },
+    {
+      "id": "INC-028",
+      "title": "Progress polling used an invalid scope or the wrong token issuer",
+      "discoveredDate": "2026-12-12",
+      "severity": "P2",
+      "rootCause": "The token endpoint expected a list of string scopes. The browser always polled the default host even when a custom issuer minted the token.",
+      "whyMissed": "Tests did not check the serialized scope or a custom API host.",
+      "siblingAudit": "Checked the remaining docs progress consumer. Polling stops after three failed responses and reports unavailable progress.",
+      "fixedFiles": [
+        "src/server/features/growth/triggerClient.ts",
+        "src/client/hooks/useTriggerRunProgress.ts",
+        "src/client/features/docs/DocsSettings.tsx"
+      ],
+      "regressionTestFile": "src/server/features/growth/triggerClient.test.ts",
+      "regressionTestName": "INC-028: requests read access to only the accepted docs run",
+      "goldenPaths": ["GP-10"],
+      "invariants": ["INV-01", "INV-12"]
+    }
+  ]
+}

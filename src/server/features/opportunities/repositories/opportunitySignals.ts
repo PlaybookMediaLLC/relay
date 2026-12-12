@@ -6,8 +6,11 @@ import {
   getTableColumns,
   gte,
   inArray,
+  or,
+  sql,
   sum,
 } from "drizzle-orm";
+import { AuditStatus } from "@/shared/audit-status";
 import { db } from "@/db";
 import {
   auditAccessibilityResults,
@@ -56,19 +59,31 @@ async function accessibilityClusters(auditId: string) {
     .where(eq(auditAccessibilityResults.auditId, auditId))
     .orderBy(asc(auditPages.url), asc(auditAccessibilityViolations.clusterKey));
   const clusters = new Map<string, AccessibilityCluster>();
+  const seenUrls = new Map<string, Set<string>>();
   for (const row of rows) {
-    const cluster = clusters.get(row.clusterKey) ?? {
-      clusterKey: row.clusterKey,
-      ruleId: row.ruleId,
-      impact: row.impact,
-      wcagTags: row.wcagTags,
-      pageUrls: [],
-      example: { url: row.url, selector: row.selector, snippet: row.snippet },
-    };
+    let cluster = clusters.get(row.clusterKey);
+    if (!cluster) {
+      cluster = {
+        clusterKey: row.clusterKey,
+        ruleId: row.ruleId,
+        impact: row.impact,
+        wcagTags: row.wcagTags,
+        pageUrls: [],
+        example: { url: row.url, selector: row.selector, snippet: row.snippet },
+      };
+      clusters.set(row.clusterKey, cluster);
+    }
     if (IMPACT_RANK[row.impact] > IMPACT_RANK[cluster.impact])
       cluster.impact = row.impact;
-    if (!cluster.pageUrls.includes(row.url)) cluster.pageUrls.push(row.url);
-    clusters.set(row.clusterKey, cluster);
+    let urls = seenUrls.get(row.clusterKey);
+    if (!urls) {
+      urls = new Set<string>();
+      seenUrls.set(row.clusterKey, urls);
+    }
+    if (!urls.has(row.url)) {
+      urls.add(row.url);
+      cluster.pageUrls.push(row.url);
+    }
   }
   return [...clusters.values()];
 }
@@ -85,7 +100,7 @@ async function latestAudit(
     .where(
       and(
         eq(audits.projectId, projectId),
-        eq(audits.status, "completed"),
+        eq(audits.status, AuditStatus.Completed),
         gte(audits.completedAt, since),
       ),
     )
@@ -154,25 +169,51 @@ async function rankHistory(
   projectId: string,
   since: string,
 ): Promise<Map<string, RankEvidence[]>> {
-  const rows = await db
-    .select({
-      trackingKeywordId: rankSnapshots.trackingKeywordId,
-      keyword: rankSnapshots.keyword,
-      device: rankSnapshots.device,
-      position: rankSnapshots.position,
-      checkedAt: rankSnapshots.checkedAt,
-    })
-    .from(rankSnapshots)
-    .innerJoin(rankCheckRuns, eq(rankCheckRuns.id, rankSnapshots.runId))
-    .where(
-      and(
-        eq(rankCheckRuns.projectId, projectId),
-        gte(rankSnapshots.checkedAt, since),
+  // SQL window function selects at most 2 rows (first + last) per
+  // (trackingKeywordId, device) instead of materializing 30 days of snapshots.
+  const ranked = db.$with("ranked_snapshots").as(
+    db
+      .select({
+        trackingKeywordId: rankSnapshots.trackingKeywordId,
+        keyword: rankSnapshots.keyword,
+        device: rankSnapshots.device,
+        position: rankSnapshots.position,
+        checkedAt: rankSnapshots.checkedAt,
+        id: rankSnapshots.id,
+        rnAsc:
+          sql<number>`row_number() over (partition by ${rankSnapshots.trackingKeywordId}, ${rankSnapshots.device} order by ${rankSnapshots.checkedAt} asc, ${rankSnapshots.id} asc)`.as(
+            "rn_asc",
+          ),
+        rnDesc:
+          sql<number>`row_number() over (partition by ${rankSnapshots.trackingKeywordId}, ${rankSnapshots.device} order by ${rankSnapshots.checkedAt} desc, ${rankSnapshots.id} desc)`.as(
+            "rn_desc",
+          ),
+      })
+      .from(rankSnapshots)
+      .innerJoin(rankCheckRuns, eq(rankCheckRuns.id, rankSnapshots.runId))
+      .where(
+        and(
+          eq(rankCheckRuns.projectId, projectId),
+          gte(rankSnapshots.checkedAt, since),
+        ),
       ),
-    )
-    .orderBy(asc(rankSnapshots.checkedAt), asc(rankSnapshots.id));
+  );
+  const rows = await db
+    .with(ranked)
+    .select({
+      trackingKeywordId: ranked.trackingKeywordId,
+      keyword: ranked.keyword,
+      device: ranked.device,
+      position: ranked.position,
+      checkedAt: ranked.checkedAt,
+    })
+    .from(ranked)
+    .where(or(eq(ranked.rnAsc, 1), eq(ranked.rnDesc, 1)))
+    .orderBy(asc(ranked.checkedAt), asc(ranked.id));
   const history = new Map<string, RankEvidence>();
+  const keywords = new Map<string, string>();
   for (const row of rows) {
+    keywords.set(row.trackingKeywordId, row.keyword.toLowerCase());
     const key = `${row.trackingKeywordId} ${row.device}`;
     const entry = history.get(key);
     if (entry) {
@@ -188,14 +229,13 @@ async function rankHistory(
         lastCheckedAt: row.checkedAt,
       });
   }
-  const keywords = new Map(
-    rows.map((row) => [row.trackingKeywordId, row.keyword.toLowerCase()]),
-  );
   const byKeyword = new Map<string, RankEvidence[]>();
   for (const entry of history.values()) {
     // oxlint-disable-next-line typescript/no-non-null-assertion -- keywords and history come from the same rows, so every entry's id has a keyword
     const keyword = keywords.get(entry.trackingKeywordId)!;
-    byKeyword.set(keyword, [...(byKeyword.get(keyword) ?? []), entry]);
+    const list = byKeyword.get(keyword);
+    if (list) list.push(entry);
+    else byKeyword.set(keyword, [entry]);
   }
   return byKeyword;
 }
