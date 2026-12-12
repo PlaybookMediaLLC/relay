@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { ConfigProvider, Effect } from "effect";
 import { expect, it } from "vitest";
-import { relayObservability } from "./relay-env.ts";
+import { relayBindings, relayObservability } from "./relay-env.ts";
 
 const base = { enabled: true, traces: { enabled: true } };
 const deploy = (env: Record<string, string>) =>
@@ -53,4 +53,15 @@ it("keeps fork rate-limit namespaceIds disjoint from upstream alchemy.run.ts", (
   expect(fork.length).toBeGreaterThan(0);
   expect(new Set(fork).size).toBe(fork.length);
   expect(fork.filter((id) => upstream.includes(id))).toEqual([]);
+});
+
+it("INC-025: both deployed workers enforce the same paid action limit", () => {
+  const { app, audit } = relayBindings();
+  expect(audit.PAID_ACTION_RATE_LIMIT).toMatchObject({
+    name: "PAID_ACTION_RATE_LIMIT",
+    namespaceId: "2001",
+    simple: { limit: 30, period: 60 },
+  });
+  expect(app.PAID_ACTION_RATE_LIMIT).toBe(audit.PAID_ACTION_RATE_LIMIT);
+  expect(audit).not.toHaveProperty("CI_CHECK_RATE_LIMIT");
 });

@@ -3,8 +3,6 @@ import { PerformanceFixService } from "@/server/features/performance/Performance
 import { PerformanceLabService } from "@/server/features/performance/PerformanceLabService";
 import { PerformanceVitalsService } from "@/server/features/performance/PerformanceVitalsService";
 import { PerformanceResultService } from "@/server/features/performance/PerformanceResultService";
-import { authorizePublishing } from "@/server/features/publishing/publishingAccess";
-import { triggerRealtimeTask } from "@/server/features/growth/triggerClient";
 import { requireProjectContext } from "@/serverFunctions/middleware";
 import { accessibilityProjectInputSchema } from "@/types/schemas/accessibility";
 import { performanceFixInputSchema } from "@/types/schemas/performance";
@@ -56,38 +54,12 @@ export const getPerformanceLab = createServerFn({ method: "POST" })
 export const runPerformanceLab = createServerFn({ method: "POST" })
   .middleware(requireProjectContext)
   .validator(opportunityDraftInputSchema)
-  .handler(async ({ context, data }) => {
-    await authorizePublishing(context, context.projectId, true);
-    const triggerRun = await triggerRealtimeTask(
-      "ondemand-project-job",
-      {
-        kind: "run_performance_lab",
-        projectId: context.projectId,
-        organizationId: context.organizationId,
-        userId: context.userId,
-        userEmail: context.userEmail,
-        role: context.role,
-        opportunityId: data.opportunityId,
-      },
-      {
-        concurrencyKey: context.projectId,
-        tags: [`project:${context.projectId}`, "ondemand:lab"],
-      },
-    );
-    if (triggerRun) {
-      return {
-        ok: true,
-        message:
-          "Lab check started in background. Results will appear shortly.",
-        triggerRun,
-      };
-    }
-    const result = await PerformanceLabService.run(context, {
+  .handler(({ context, data }) =>
+    PerformanceLabService.run(context, {
       ...data,
       projectId: context.projectId,
-    });
-    return { ...result, triggerRun: null };
-  });
+    }),
+  );
 
 // RFC-0014 5.7: the snippet's events from the site's own GA4.
 export const getWebVitalsReport = createServerFn({ method: "POST" })
