@@ -373,6 +373,20 @@
       "regressionTestName": "INC-023: ignores delayed opt-outs after re-subscription or account replacement",
       "goldenPaths": ["GP-01", "GP-10"],
       "invariants": ["INV-01", "INV-12"]
+    },
+    {
+      "id": "INC-024",
+      "title": "Small primary buttons could lose their label color",
+      "discoveredDate": "2026-12-11",
+      "severity": "P2",
+      "rootCause": "The class merger treated the custom text-ui size as a color and removed the foreground color. Small primary buttons inherited a color matching the background.",
+      "whyMissed": "Accessible names remained available even when the button appeared blank.",
+      "siblingAudit": "Checked the shared small button variant used by Add Domain and Add Keywords. The base text-sm utility already uses the Relay UI size.",
+      "fixedFiles": ["src/client/components/ui/button.tsx"],
+      "regressionTestFile": "tests/core-flows.e2e.ts",
+      "regressionTestName": "INC-024: rank tracking keeps primary action labels visible",
+      "goldenPaths": ["GP-12"],
+      "invariants": ["INV-17"]
     }
   ]
 }

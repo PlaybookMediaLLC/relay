@@ -98,6 +98,45 @@ test("project settings keep a rejected domain and say why", async ({
   await page.waitForURL(/\/p\/[^/]+\/?$/);
 });
 
+test("INC-024: rank tracking keeps primary action labels visible", async ({
+  page,
+}) => {
+  const projectUrl = await openDefaultProject(page);
+  await page.goto(`${projectUrl}/rank-tracking`);
+  const button = page
+    .getByRole("button", { name: "Add Domain", exact: true })
+    .first();
+  await expect(button).toBeVisible();
+  const [label, background] = await button.evaluate((element) => {
+    const style = getComputedStyle(element);
+    return [style.color, style.backgroundColor];
+  });
+  expect(label).not.toBe(background);
+});
+
+test("audit scope follows a path and keeps an explicit selection", async ({
+  page,
+}) => {
+  const projectUrl = await openDefaultProject(page);
+  await page.goto(`${projectUrl}/audit`);
+  const url = page.getByPlaceholder("https://example.com", { exact: true });
+  await url.fill("https://example.org/blog");
+  await expect(
+    page.getByText("Crawl only /blog and its subpages."),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Domain", exact: true }).click();
+  await url.fill("https://example.org/docs");
+  await expect(
+    page.getByText("Crawl pages across the whole site."),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Subfolder", exact: true }).click();
+  await url.fill("https://example.org");
+  await page.getByRole("button", { name: "Start Audit", exact: true }).click();
+  await expect(
+    page.getByText("Add a path to use Subfolder (e.g. example.com/blog)"),
+  ).toBeVisible();
+});
+
 test("rank tracking names a duplicate domain", async ({ page }) => {
   const domain = `e2e-${Date.now()}.com`;
   const projectUrl = await openDefaultProject(page);

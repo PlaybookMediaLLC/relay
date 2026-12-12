@@ -175,12 +175,16 @@ export function CostEstimate({
     <div className="space-y-0.5 rounded-lg bg-muted px-3 py-2.5 text-xs text-muted-foreground">
       <div>
         <span className="font-mono font-semibold text-foreground">
-          up to ${costPerCheck.toFixed(4)}
+          Estimated ${costPerCheck.toFixed(4)}
         </span>{" "}
         {keywordCount
-          ? `per check for ${keywordCount} copied keywords`
+          ? `per check for ${keywordCount} copied keyword${keywordCount === 1 ? "" : "s"}`
           : "per keyword per check"}
       </div>
+      <p>
+        Estimates assume standard keywords. Advanced search operators can cost
+        5× as much.
+      </p>
       {keywordCount && (
         <p>
           Copying keywords refreshes their metrics and starts a rank check
@@ -191,8 +195,8 @@ export function CostEstimate({
       {schedule !== "manual" && (
         <div>
           {keywordCount
-            ? "Scheduled checks cost up to"
-            : "50 keywords would cost up to"}{" "}
+            ? "Estimated cost for scheduled checks"
+            : "Estimated cost for 50 keywords"}{" "}
           <span className="font-mono font-semibold text-foreground">
             $
             {(costPerCheck * (keywordCount ? 1 : 50) * checksPerMonth).toFixed(
