@@ -5,9 +5,11 @@ import type {
   StandardSchemaWithJSON,
 } from "@modelcontextprotocol/server";
 import type { z } from "zod";
-import { AppError, asAppError, describeError } from "@/server/lib/errors";
+import { AppError, asAppError } from "@/server/lib/errors";
 import { recordExternalMcpToolCall } from "@/server/features/activation/mcpActivation";
+import { logError } from "@/server/lib/logger";
 import { captureServerError, captureServerEvent } from "@/server/lib/posthog";
+import { withSpan } from "@/server/lib/tracing";
 import { shouldCaptureAppErrorCode } from "@/shared/error-codes";
 import {
   createMcpToolContext,
@@ -148,129 +150,166 @@ export function instrumentMcpToolInput(
  *    failure into a -32602 JSON-RPC error it never rethrows, so we re-run the
  *    same validation to surface the mismatch instead of shipping it silently.
  */
+async function recordMcpToolOutcome(params: {
+  toolName: string;
+  context: ToolContext;
+  result: CallToolResult;
+  outputSchema: z.ZodType | undefined;
+  startedAt: number;
+  span:
+    | { setAttribute(key: string, value: string | number | boolean): void }
+    | undefined;
+}): Promise<void> {
+  const { toolName, context, result, outputSchema, startedAt, span } = params;
+  // The SDK converts an output-schema mismatch into a client-visible
+  // JSON-RPC error, so count it as a failed call, not a success.
+  let outputValidationFailed = false;
+  if (outputSchema && !result.isError && result.structuredContent) {
+    const validation = await outputSchema.safeParseAsync(
+      result.structuredContent,
+    );
+    if (!validation.success) {
+      outputValidationFailed = true;
+      // Keep this type-level and privacy-safe: output schemas must not gain
+      // value-echoing refinements that would surface response data here.
+      waitUntil(
+        captureServerError(
+          new Error(`MCP output validation failed for ${toolName}`),
+          {
+            errorCode: "MCP_OUTPUT_VALIDATION",
+            tool: toolName,
+            issues: formatValidationIssues(validation.error),
+          },
+          context.auth.userId,
+        ),
+      );
+    }
+  }
+  const structured = isRecord(result.structuredContent)
+    ? result.structuredContent
+    : undefined;
+  const returnedFailure =
+    structured?.status === "error" || structured?.ok === false;
+  const returnedError =
+    structured?.status === "error" && isRecord(structured.error)
+      ? structured.error.code
+      : undefined;
+  const returnedReason =
+    structured?.ok === false ? structured.reason : undefined;
+  const meta = isRecord(structured?.meta) ? structured.meta : undefined;
+  const quota = isRecord(structured?.quota) ? structured.quota : undefined;
+  const tokensPerDay = isRecord(quota?.tokensPerDay)
+    ? quota.tokensPerDay
+    : undefined;
+  const returnedFailureCode =
+    typeof returnedError === "string"
+      ? returnedError
+      : typeof returnedReason === "string"
+        ? returnedReason
+        : undefined;
+  const succeeded =
+    !result.isError && !outputValidationFailed && !returnedFailure;
+  captureMcpToolCall(
+    toolName,
+    context,
+    outputValidationFailed
+      ? {
+          success: false,
+          errorCode: "MCP_OUTPUT_VALIDATION",
+          durationMs: Math.round(performance.now() - startedAt),
+        }
+      : {
+          success: succeeded,
+          errorCode: returnedFailureCode,
+          durationMs: Math.round(performance.now() - startedAt),
+          projectId:
+            typeof meta?.projectId === "string" ? meta.projectId : undefined,
+          rowCount:
+            typeof structured?.rowCount === "number"
+              ? structured.rowCount
+              : undefined,
+          quotaRemaining:
+            typeof tokensPerDay?.remaining === "number"
+              ? tokensPerDay.remaining
+              : undefined,
+        },
+  );
+  // Activation milestone for the dashboard and the onboarding emails: a
+  // successful call from an external MCP client (OAuth clientId or API
+  // key; Sam and the self-hosted transport are first-party with clientId
+  // null). Awaited so the write stays inside
+  // the request's DB scope; a per-isolate memo keeps this off the hot
+  // path after the first call.
+  if (succeeded && context.auth.clientId) {
+    await recordExternalMcpToolCall(context.auth);
+  }
+  span?.setAttribute("mcp.tool.success", succeeded);
+  if (!succeeded && (outputValidationFailed || returnedFailureCode)) {
+    span?.setAttribute(
+      "error.type",
+      outputValidationFailed
+        ? "MCP_OUTPUT_VALIDATION"
+        : (returnedFailureCode ?? "MCP_TOOL_ERROR"),
+    );
+  }
+}
+
 export function instrumentMcpToolHandler<TArgs>(
   toolName: string,
   outputSchema: z.ZodType | undefined,
   handler: ToolHandler<TArgs>,
 ): (args: TArgs, context: ToolContext) => Promise<CallToolResult> {
-  return async (args, context) => {
-    const startedAt = performance.now();
-    try {
-      const result = await handler(args, context);
-      // The SDK converts an output-schema mismatch into a client-visible
-      // JSON-RPC error, so count it as a failed call, not a success.
-      let outputValidationFailed = false;
-      if (outputSchema && !result.isError && result.structuredContent) {
-        const validation = await outputSchema.safeParseAsync(
-          result.structuredContent,
-        );
-        if (!validation.success) {
-          outputValidationFailed = true;
-          // Keep this type-level and privacy-safe: output schemas must not gain
-          // value-echoing refinements that would surface response data here.
-          waitUntil(
-            captureServerError(
-              new Error(`MCP output validation failed for ${toolName}`),
-              {
-                errorCode: "MCP_OUTPUT_VALIDATION",
-                tool: toolName,
-                issues: formatValidationIssues(validation.error),
-              },
-              context.auth.userId,
-            ),
-          );
-        }
-      }
-      const structured = isRecord(result.structuredContent)
-        ? result.structuredContent
-        : undefined;
-      const returnedFailure =
-        structured?.status === "error" || structured?.ok === false;
-      const returnedError =
-        structured?.status === "error" && isRecord(structured.error)
-          ? structured.error.code
-          : undefined;
-      const returnedReason =
-        structured?.ok === false ? structured.reason : undefined;
-      const meta = isRecord(structured?.meta) ? structured.meta : undefined;
-      const quota = isRecord(structured?.quota) ? structured.quota : undefined;
-      const tokensPerDay = isRecord(quota?.tokensPerDay)
-        ? quota.tokensPerDay
-        : undefined;
-      const returnedFailureCode =
-        typeof returnedError === "string"
-          ? returnedError
-          : typeof returnedReason === "string"
-            ? returnedReason
-            : undefined;
-      const succeeded =
-        !result.isError && !outputValidationFailed && !returnedFailure;
-      captureMcpToolCall(
-        toolName,
-        context,
-        outputValidationFailed
-          ? {
-              success: false,
-              errorCode: "MCP_OUTPUT_VALIDATION",
-              durationMs: Math.round(performance.now() - startedAt),
-            }
-          : {
-              success: succeeded,
-              errorCode: returnedFailureCode,
-              durationMs: Math.round(performance.now() - startedAt),
-              projectId:
-                typeof meta?.projectId === "string"
-                  ? meta.projectId
-                  : undefined,
-              rowCount:
-                typeof structured?.rowCount === "number"
-                  ? structured.rowCount
-                  : undefined,
-              quotaRemaining:
-                typeof tokensPerDay?.remaining === "number"
-                  ? tokensPerDay.remaining
-                  : undefined,
-            },
-      );
-      // Activation milestone for the dashboard and the onboarding emails: a
-      // successful call from an external MCP client (OAuth clientId or API
-      // key; Sam and the self-hosted transport are first-party with clientId
-      // null). Awaited so the write stays inside
-      // the request's DB scope; a per-isolate memo keeps this off the hot
-      // path after the first call.
-      if (succeeded) {
-        const auth = context.auth;
-        if (auth.clientId) {
-          await recordExternalMcpToolCall(auth);
-        }
-      }
-      return result;
-    } catch (error) {
-      const appError = asAppError(error);
-      captureMcpToolCall(toolName, context, {
-        success: false,
-        errorCode: appError?.code ?? "INTERNAL_ERROR",
-        durationMs: Math.round(performance.now() - startedAt),
-      });
-      if (shouldCaptureAppErrorCode(appError?.code)) {
-        console.error(
-          `mcp.tool error (${toolName}): ${describeError(error)}`,
-          error,
-        );
-        waitUntil(
-          captureServerError(
-            error,
-            {
-              errorCode: appError?.code ?? "INTERNAL_ERROR",
+  return async (args, context) =>
+    withSpan(
+      "mcp.tool",
+      {
+        "mcp.tool.name": toolName,
+        "relay.organization_id": context.auth.organizationId ?? undefined,
+        "mcp.source": context.auth.clientId ? "mcp_client" : "in_app_agent",
+      },
+      async (span) => {
+        const startedAt = performance.now();
+        try {
+          const result = await handler(args, context);
+          await recordMcpToolOutcome({
+            toolName,
+            context,
+            result,
+            outputSchema,
+            startedAt,
+            span,
+          });
+          return result;
+        } catch (error) {
+          const appError = asAppError(error);
+          const errorCode = appError?.code ?? "INTERNAL_ERROR";
+          span?.setAttribute("mcp.tool.success", false);
+          span?.setAttribute("error.type", errorCode);
+          captureMcpToolCall(toolName, context, {
+            success: false,
+            errorCode,
+            durationMs: Math.round(performance.now() - startedAt),
+          });
+          if (shouldCaptureAppErrorCode(appError?.code)) {
+            logError("mcp.tool.error", error, {
               tool: toolName,
-            },
-            context.auth.userId,
-          ),
-        );
-      }
-      throw agentFacingError(error, appError, context.auth);
-    }
-  };
+              organizationId: context.auth.organizationId ?? undefined,
+            });
+            waitUntil(
+              captureServerError(
+                error,
+                {
+                  errorCode,
+                  tool: toolName,
+                },
+                context.auth.userId,
+              ),
+            );
+          }
+          throw agentFacingError(error, appError, context.auth);
+        }
+      },
+    );
 }
 
 // The agent sees only the error message, and a bare INSUFFICIENT_CREDITS code

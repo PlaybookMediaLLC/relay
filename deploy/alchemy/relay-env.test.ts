@@ -37,10 +37,37 @@ it("exports 1% of traces, and logs only on their own switch", () => {
   });
 });
 
+it("supports independent OTEL_LOGS_SAMPLING_RATE for error-preserving log capture", () => {
+  expect(
+    deploy({
+      OTEL_ENABLED: "true",
+      OTEL_LOGS_ENABLED: "true",
+      OTEL_SAMPLING_RATE: "0.01",
+      OTEL_LOGS_SAMPLING_RATE: "1",
+    }),
+  ).toEqual({
+    enabled: true,
+    traces: {
+      enabled: true,
+      headSamplingRate: 0.01,
+      destinations: ["axiom-traces"],
+    },
+    logs: {
+      enabled: true,
+      invocationLogs: true,
+      headSamplingRate: 1,
+      destinations: ["axiom-logs"],
+    },
+  });
+});
+
 it("stops the deploy on a sample rate outside 0 to 1", () => {
   expect(() =>
     deploy({ OTEL_ENABLED: "true", OTEL_SAMPLING_RATE: "2" }),
   ).toThrow(/OTEL_SAMPLING_RATE/);
+  expect(() =>
+    deploy({ OTEL_LOGS_ENABLED: "true", OTEL_LOGS_SAMPLING_RATE: "2" }),
+  ).toThrow(/OTEL_LOGS_SAMPLING_RATE/);
 });
 
 it("keeps fork rate-limit namespaceIds disjoint from upstream alchemy.run.ts", () => {

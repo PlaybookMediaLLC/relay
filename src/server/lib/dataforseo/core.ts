@@ -1,5 +1,7 @@
 import { gatewayRefusal } from "@every-app/sdk/server";
 import { AppError } from "@/server/lib/errors";
+import { logWarn } from "@/server/lib/logger";
+import { withSpan } from "@/server/lib/tracing";
 import type { ErrorCode } from "@/shared/error-codes";
 import { DATAFORSEO_NOT_SET_UP_MESSAGE } from "@/shared/gateway-setup-messages";
 import { getDataforseoFetch } from "@/server/lib/provider-access";
@@ -136,85 +138,111 @@ function createAuthenticatedFetch(
   maxServerErrorRetries = DATAFORSEO_MAX_RETRIES,
 ) {
   return async (url: RequestInfo, init?: RequestInit): Promise<Response> => {
-    const providerFetch = await getDataforseoFetch();
-    // Resolve the signal once so retries share the overall request timeout
-    // rather than restarting a fresh 60s budget on each attempt.
-    const signal =
-      init?.signal ?? AbortSignal.timeout(DATAFORSEO_REQUEST_TIMEOUT_MS);
-    // Ask for gzip explicitly: the Docker edition's runtime sends no
-    // Accept-Encoding, so DataForSEO answers uncompressed (~9.9 MB vs ~0.6 MB
-    // for the US location list) and slow links hit the timeout. That runtime
-    // then leaves the body gzipped, so read it with readDataforseoText.
-    const headers = new Headers(init?.headers);
-    if (!headers.has("Accept-Encoding")) headers.set("Accept-Encoding", "gzip");
+    const providerPath = formatDataforseoRequestPath(url);
+    const method = (init?.method ?? "POST").toUpperCase();
+    const startedAt = Date.now();
+    return withSpan(
+      "provider.dataforseo",
+      {
+        "relay.provider": "dataforseo",
+        "http.request.method": method,
+        "url.path": providerPath,
+      },
+      async (span) => {
+        const providerFetch = await getDataforseoFetch();
+        // Resolve the signal once so retries share the overall request timeout
+        // rather than restarting a fresh 60s budget on each attempt.
+        const signal =
+          init?.signal ?? AbortSignal.timeout(DATAFORSEO_REQUEST_TIMEOUT_MS);
+        // Ask for gzip explicitly: the Docker edition's runtime sends no
+        // Accept-Encoding, so DataForSEO answers uncompressed (~9.9 MB vs ~0.6 MB
+        // for the US location list) and slow links hit the timeout. That runtime
+        // then leaves the body gzipped, so read it with readDataforseoText.
+        const headers = new Headers(init?.headers);
+        if (!headers.has("Accept-Encoding"))
+          headers.set("Accept-Encoding", "gzip");
 
-    for (let attempt = 0; ; attempt++) {
-      let response: Response;
-      try {
-        response = await providerFetch(url, { ...init, headers, signal });
-      } catch (error) {
-        // Both abort flavours mean "we ran out of time", and neither carries a
-        // useful name of its own: the shared budget above rejects with
-        // TimeoutError, while Lighthouse passes its own AbortController
-        // deadline via init.signal and rejects with AbortError. Classify them
-        // so callers get a provider-degradation error instead of an anonymous
-        // internal one. Deliberately not retried: a call that ran past the
-        // deadline may already be billed by DataForSEO, and because this is not
-        // a DataforseoChargedTaskError the customer is metered nothing for it,
-        // so replaying would be spend we eat twice.
-        throw asDataforseoTimeoutError(error, url);
-      }
-      if (response.ok) return response;
+        for (let attempt = 0; ; attempt++) {
+          let response: Response;
+          try {
+            response = await providerFetch(url, { ...init, headers, signal });
+          } catch (error) {
+            span?.setAttribute("relay.retry_count", attempt);
+            span?.setAttribute("relay.duration_ms", Date.now() - startedAt);
+            throw asDataforseoTimeoutError(error, url);
+          }
+          if (response.ok) {
+            const durationMs = Date.now() - startedAt;
+            span?.setAttribute("http.response.status_code", response.status);
+            span?.setAttribute("relay.retry_count", attempt);
+            span?.setAttribute("relay.duration_ms", durationMs);
+            if (durationMs >= 5_000) {
+              span?.setAttribute("relay.slow_upstream", true);
+              logWarn("provider.dataforseo.slow", {
+                provider: "dataforseo",
+                path: providerPath,
+                status: response.status,
+                durationMs,
+                retryCount: attempt,
+              });
+            }
+            return response;
+          }
 
-      // A gateway refusal: retrying can't fix it.
-      const refused = await gatewayRefusalError(response);
-      if (refused) throw refused;
+          // A gateway refusal: retrying can't fix it.
+          const refused = await gatewayRefusalError(response);
+          if (refused) {
+            span?.setAttribute("http.response.status_code", response.status);
+            throw refused;
+          }
 
-      // Transient upstream 5xx on an idempotent read -> back off and retry.
-      if (response.status >= 500 && attempt < maxServerErrorRetries) {
-        await new Promise((resolve) =>
-          setTimeout(resolve, DATAFORSEO_RETRY_BACKOFF_MS * (attempt + 1)),
-        );
-        continue;
-      }
+          // Transient upstream 5xx on an idempotent read -> back off and retry.
+          if (response.status >= 500 && attempt < maxServerErrorRetries) {
+            await new Promise((resolve) =>
+              setTimeout(resolve, DATAFORSEO_RETRY_BACKOFF_MS * (attempt + 1)),
+            );
+            continue;
+          }
 
-      const rawText = await readDataforseoText(response);
-      const path = formatDataforseoRequestPath(url);
-      const classified = classify?.(response.status, rawText, path);
-      if (classified) throw classified;
+          const durationMs = Date.now() - startedAt;
+          span?.setAttribute("http.response.status_code", response.status);
+          span?.setAttribute("relay.retry_count", attempt);
+          span?.setAttribute("relay.duration_ms", durationMs);
 
-      // An unverified account (status_code 40104) answers with 403, not 401.
-      const code: ErrorCode =
-        response.status >= 500
-          ? "UPSTREAM_UNAVAILABLE"
-          : response.status === 429
-            ? "RATE_LIMITED"
-            : response.status === 401 || response.status === 403
-              ? "DATAFORSEO_AUTH_FAILED"
-              : "INTERNAL_ERROR";
-      const error = new AppError(
-        code,
-        `DataForSEO HTTP ${response.status} on ${path}`,
-        {
-          provider: "dataforseo",
-          providerStatus: String(response.status),
-          providerPath: path,
-          responseBody: formatDataforseoErrorPayload(rawText),
-        },
-      );
-      error.name = "DataForSEOHttpError";
-      // UPSTREAM_UNAVAILABLE is non-reportable, and the error handlers only log
-      // what they capture, so warn here to keep the provider's failure rate
-      // visible in Workers Observability. Warn, not error: there is nothing in
-      // the app to fix.
-      if (code === "UPSTREAM_UNAVAILABLE")
-        console.warn("dataforseo.upstream-http-failed", {
-          event: "dataforseo.upstream-http-failed",
-          path,
-          status: response.status,
-        });
-      throw error;
-    }
+          const rawText = await readDataforseoText(response);
+          const classified = classify?.(response.status, rawText, providerPath);
+          if (classified) throw classified;
+
+          // An unverified account (status_code 40104) answers with 403, not 401.
+          const code: ErrorCode =
+            response.status >= 500
+              ? "UPSTREAM_UNAVAILABLE"
+              : response.status === 429
+                ? "RATE_LIMITED"
+                : response.status === 401 || response.status === 403
+                  ? "DATAFORSEO_AUTH_FAILED"
+                  : "INTERNAL_ERROR";
+          const error = new AppError(
+            code,
+            `DataForSEO HTTP ${response.status} on ${providerPath}`,
+            {
+              provider: "dataforseo",
+              providerStatus: String(response.status),
+              providerPath,
+              responseBody: formatDataforseoErrorPayload(rawText),
+            },
+          );
+          error.name = "DataForSEOHttpError";
+          if (code === "UPSTREAM_UNAVAILABLE")
+            console.warn("dataforseo.upstream-http-failed", {
+              event: "dataforseo.upstream-http-failed",
+              path: providerPath,
+              status: response.status,
+            });
+          throw error;
+        }
+      },
+    );
   };
 }
 

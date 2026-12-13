@@ -35,6 +35,12 @@ it("records the operation and error code on the span, never the message", async 
     ["db.operation.name", "INSERT"],
     ["db.query.text", "insert into users (email) values ($1)"],
     ["error.type", "23505"],
+    ["error.category", "database"],
+    ["error.retryable", false],
+    [
+      "error.top_frame",
+      expect.stringMatching(/^src\/db\/pg\/querySpan\.test\.ts:\d+$/),
+    ],
   ]);
 });
 

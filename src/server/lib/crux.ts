@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { AppError } from "@/server/lib/errors";
+import { withSpan } from "@/server/lib/tracing";
 
 // RFC-0014 5.2: the Chrome UX Report API. It returns the 75th percentile of
 // real Chrome users over 28 days, for a URL or an origin. A target without
@@ -41,35 +42,51 @@ export async function queryCrux(
   target: { scope: "url" | "origin"; value: string },
   formFactor: FormFactor,
 ) {
-  const response = await fetch(QUERY_URL, {
-    method: "POST",
-    // A header, not ?key=: traces record outbound URLs.
-    headers: { "content-type": "application/json", "x-goog-api-key": apiKey },
-    body: JSON.stringify({
-      [target.scope]: target.value,
-      formFactor: formFactor.toUpperCase(),
-      metrics: METRICS,
-    }),
-    signal: AbortSignal.timeout(15_000),
-  });
-  if (response.status === 404) {
-    await response.body?.cancel();
-    return null;
-  }
-  if (!response.ok) {
-    await response.body?.cancel();
-    throw new AppError(
-      response.status === 429 ? "RATE_LIMITED" : "UPSTREAM_UNAVAILABLE",
-      `The Chrome UX Report answered ${response.status}.`,
-    );
-  }
-  const { record } = recordSchema.parse(await response.json());
-  return {
-    collectionEnd: isoDate(record.collectionPeriod.lastDate),
-    lcpP75Ms: record.metrics.largest_contentful_paint?.percentiles.p75 ?? null,
-    inpP75Ms: record.metrics.interaction_to_next_paint?.percentiles.p75 ?? null,
-    clsP75: record.metrics.cumulative_layout_shift?.percentiles.p75 ?? null,
-  };
+  return withSpan(
+    "provider.crux.query",
+    {
+      "relay.provider": "crux",
+      "relay.crux.scope": target.scope,
+      "relay.crux.form_factor": formFactor,
+    },
+    async (span) => {
+      const response = await fetch(QUERY_URL, {
+        method: "POST",
+        // A header, not ?key=: traces record outbound URLs.
+        headers: {
+          "content-type": "application/json",
+          "x-goog-api-key": apiKey,
+        },
+        body: JSON.stringify({
+          [target.scope]: target.value,
+          formFactor: formFactor.toUpperCase(),
+          metrics: METRICS,
+        }),
+        signal: AbortSignal.timeout(15_000),
+      });
+      span?.setAttribute("http.response.status_code", response.status);
+      if (response.status === 404) {
+        await response.body?.cancel();
+        return null;
+      }
+      if (!response.ok) {
+        await response.body?.cancel();
+        throw new AppError(
+          response.status === 429 ? "RATE_LIMITED" : "UPSTREAM_UNAVAILABLE",
+          `The Chrome UX Report answered ${response.status}.`,
+        );
+      }
+      const { record } = recordSchema.parse(await response.json());
+      return {
+        collectionEnd: isoDate(record.collectionPeriod.lastDate),
+        lcpP75Ms:
+          record.metrics.largest_contentful_paint?.percentiles.p75 ?? null,
+        inpP75Ms:
+          record.metrics.interaction_to_next_paint?.percentiles.p75 ?? null,
+        clsP75: record.metrics.cumulative_layout_shift?.percentiles.p75 ?? null,
+      };
+    },
+  );
 }
 
 const HISTORY_URL =
@@ -103,33 +120,47 @@ export async function queryCruxHistory(
   target: { scope: "url" | "origin"; value: string },
   formFactor: FormFactor,
 ) {
-  const response = await fetch(HISTORY_URL, {
-    method: "POST",
-    // A header, not ?key=: traces record outbound URLs.
-    headers: { "content-type": "application/json", "x-goog-api-key": apiKey },
-    body: JSON.stringify({
-      [target.scope]: target.value,
-      formFactor: formFactor.toUpperCase(),
-      metrics: METRICS,
-    }),
-    signal: AbortSignal.timeout(15_000),
-  });
-  if (response.status === 404) {
-    await response.body?.cancel();
-    return null;
-  }
-  if (!response.ok) {
-    await response.body?.cancel();
-    throw new AppError(
-      response.status === 429 ? "RATE_LIMITED" : "UPSTREAM_UNAVAILABLE",
-      `The Chrome UX Report answered ${response.status}.`,
-    );
-  }
-  const { record } = historySchema.parse(await response.json());
-  return record.collectionPeriods.map((period, index) => ({
-    collectionEnd: isoDate(period.lastDate),
-    lcpP75Ms: pointAt(record.metrics.largest_contentful_paint, index),
-    inpP75Ms: pointAt(record.metrics.interaction_to_next_paint, index),
-    clsP75: pointAt(record.metrics.cumulative_layout_shift, index),
-  }));
+  return withSpan(
+    "provider.crux.history",
+    {
+      "relay.provider": "crux",
+      "relay.crux.scope": target.scope,
+      "relay.crux.form_factor": formFactor,
+    },
+    async (span) => {
+      const response = await fetch(HISTORY_URL, {
+        method: "POST",
+        // A header, not ?key=: traces record outbound URLs.
+        headers: {
+          "content-type": "application/json",
+          "x-goog-api-key": apiKey,
+        },
+        body: JSON.stringify({
+          [target.scope]: target.value,
+          formFactor: formFactor.toUpperCase(),
+          metrics: METRICS,
+        }),
+        signal: AbortSignal.timeout(15_000),
+      });
+      span?.setAttribute("http.response.status_code", response.status);
+      if (response.status === 404) {
+        await response.body?.cancel();
+        return null;
+      }
+      if (!response.ok) {
+        await response.body?.cancel();
+        throw new AppError(
+          response.status === 429 ? "RATE_LIMITED" : "UPSTREAM_UNAVAILABLE",
+          `The Chrome UX Report answered ${response.status}.`,
+        );
+      }
+      const { record } = historySchema.parse(await response.json());
+      return record.collectionPeriods.map((period, index) => ({
+        collectionEnd: isoDate(period.lastDate),
+        lcpP75Ms: pointAt(record.metrics.largest_contentful_paint, index),
+        inpP75Ms: pointAt(record.metrics.interaction_to_next_paint, index),
+        clsP75: pointAt(record.metrics.cumulative_layout_shift, index),
+      }));
+    },
+  );
 }

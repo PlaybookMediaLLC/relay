@@ -7,6 +7,7 @@ import {
   type GscSearchScope,
 } from "@/shared/gsc";
 import { GscApiError, GscTokenError } from "./gscErrors";
+import { withSpan } from "./tracing";
 
 export { GscApiError, GscTokenError } from "./gscErrors";
 
@@ -74,6 +75,14 @@ export type UrlInspectionResult = {
   richResultsResult?: { verdict?: string };
   inspectionResultLink?: string;
 };
+
+function classifyGscOperation(url: string): string {
+  if (url.includes("/searchAnalytics/query")) return "searchAnalytics.query";
+  if (url.includes("urlInspection")) return "urlInspection.inspect";
+  if (url.endsWith("/sites")) return "sites.list";
+  if (url.includes("/userinfo")) return "userinfo";
+  return "request";
+}
 
 function messageForStatus(status: number, body: string): string {
   if (status === 401 || status === 403) {
@@ -146,39 +155,54 @@ export function createGscClient(opts: {
     url: string,
     init?: { method?: string; body?: unknown },
   ): Promise<T> {
-    const hasBody = init?.body !== undefined;
-    let response: Response;
-    try {
-      const { fetch: send, headers } = await authenticated();
-      opts.signal?.throwIfAborted();
-      const timeout = AbortSignal.timeout(GSC_TIMEOUT_MS);
-      response = await send(url, {
-        method: init?.method ?? "GET",
-        headers: {
-          ...headers,
-          ...(hasBody ? { "Content-Type": "application/json" } : {}),
-        },
-        body: hasBody ? JSON.stringify(init?.body) : undefined,
-        signal: opts.signal ? AbortSignal.any([opts.signal, timeout]) : timeout,
-      });
-    } catch (error) {
-      if (error instanceof Error && error.name === "TimeoutError") {
-        throw new GscApiError(
-          504,
-          "Search Console didn't respond in time. Retry shortly.",
-        );
-      }
-      throw error;
-    }
-    if (!response.ok) {
-      const body = await response.text().catch(() => "");
-      throw new GscApiError(
-        response.status,
-        messageForStatus(response.status, body),
-        body,
-      );
-    }
-    return (await response.json()) as T;
+    const method = init?.method ?? "GET";
+    const operation = classifyGscOperation(url);
+    return withSpan(
+      "gsc.api",
+      {
+        "gsc.operation": operation,
+        "http.request.method": method,
+      },
+      async (span) => {
+        const hasBody = init?.body !== undefined;
+        let response: Response;
+        try {
+          const { fetch: send, headers } = await authenticated();
+          opts.signal?.throwIfAborted();
+          const timeout = AbortSignal.timeout(GSC_TIMEOUT_MS);
+          response = await send(url, {
+            method,
+            headers: {
+              ...headers,
+              ...(hasBody ? { "Content-Type": "application/json" } : {}),
+            },
+            body: hasBody ? JSON.stringify(init?.body) : undefined,
+            signal: opts.signal
+              ? AbortSignal.any([opts.signal, timeout])
+              : timeout,
+          });
+        } catch (error) {
+          if (error instanceof Error && error.name === "TimeoutError") {
+            span?.setAttribute("http.response.status_code", 504);
+            throw new GscApiError(
+              504,
+              "Search Console didn't respond in time. Retry shortly.",
+            );
+          }
+          throw error;
+        }
+        span?.setAttribute("http.response.status_code", response.status);
+        if (!response.ok) {
+          const body = await response.text().catch(() => "");
+          throw new GscApiError(
+            response.status,
+            messageForStatus(response.status, body),
+            body,
+          );
+        }
+        return (await response.json()) as T;
+      },
+    );
   }
 
   return {
