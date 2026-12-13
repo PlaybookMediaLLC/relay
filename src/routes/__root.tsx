@@ -17,6 +17,7 @@ import { themePreferenceInitScript } from "@/client/lib/theme";
 import { LandingNotFound } from "@/client/features/landing/LandingNotFound"; // playbook-seam
 import { runtimeAuthModeScript } from "@/lib/auth-mode";
 import { PrivacyBootstrap } from "@/client/components/PrivacyChoices";
+import { AlbusWidgetBootstrap } from "@/client/components/AlbusWidgetBootstrap"; // playbook-seam
 import { TooltipProvider } from "@/client/components/ui/tooltip";
 import { IconContext } from "@phosphor-icons/react"; // playbook-seam
 import { ICON_DEFAULTS } from "@/client/lib/iconDefaults"; // playbook-seam
@@ -118,6 +119,7 @@ function RootDocument({ children }: { children: React.ReactNode }) {
             <IconContext.Provider value={ICON_DEFAULTS} /* playbook-seam */>
               <TooltipProvider>
                 <PrivacyBootstrap />
+                <AlbusWidgetBootstrap /* playbook-seam */ />
                 {children}
                 <React.Suspense fallback={null}>
                   <ExportToSheetsModal />
