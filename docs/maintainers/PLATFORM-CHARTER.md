@@ -1,122 +1,135 @@
-# Relay Platform Charter — The Full-Funnel Customer Acquisition Operating System
+# Relay Platform Charter (Plain-English Edition)
 
-**Adopted:** December 13, 2026  
+**Updated:** December 13, 2026 (Revised after [Council of 9 Review](research/council-9-charter-review.md))  
 **Owner:** Playbook Media LLC  
-**Evidence Foundation:** [626 Semantically Verified Competitor & Market Complaints Dossier](research/competitor-complaints-synopsis.md) ([full catalog](research/competitor-complaints-catalog.md), [JSON dataset](research/competitor-complaints-500.json)), building on and sharpening [vision.md](../../vision.md), [company.md](../../company.md), [Growth Execution Roadmap](GROWTH-EXECUTION-ROADMAP.md), and [Acquisition Execution Scale Plan](ACQUISITION-EXECUTION-SCALE-PLAN.md).  
-**Status:** Governing platform charter and investment boundary. It defines **what Relay must own to be un-commoditizable by foundation-model coding agents (Claude Code, OpenAI Codex, Cursor)**, how Relay turns 626 verified market failures into structural moats, and what Relay explicitly refuses to build. **Charter scope is strategic direction, not a claim that every layer is already deployed or commercially validated.**
+**Evidence Behind This:** [626 Verified Competitor Complaints](research/competitor-complaints-synopsis.md) ([full list](research/competitor-complaints-catalog.md), [JSON data](research/competitor-complaints-500.json)), aligned with [vision.md](../../vision.md), [company.md](../../company.md), and [Growth Execution Roadmap](GROWTH-EXECUTION-ROADMAP.md).  
+**Honesty Note:** This charter says **what Relay is built to own** and **in what order**. It is **not** a claim that every layer below already works in production today.
 
 ---
 
-## 1. The Single-Sentence Charter
+## 1. What Relay Does (In One Sentence)
 
-> **Relay is the closed-loop Customer Acquisition Operating System for software businesses—owning the full loop from permanent Demand & Citation Intelligence (Search + Consumer AI + Off-Site Citations) → Commercial Surface Creation & Live Conversion Experimentation (Pages + Edge Split Tests + 24/7 Protection) → Off-Site Authority & Citation Capture → Stripe Revenue Attribution, with coding agents (MCP) and GitHub PRs serving as execution pipes into Relay's system of record rather than the product itself.**
+> **Relay watches your live website 24/7, tracks which pages and changes actually bring paying Stripe customers, helps ship safe fixes and buyer pages through GitHub pull requests you approve, and learns what works across real software businesses so you stop guessing.**
 
----
-
-## 2. The Existential Thesis: Why a Thin "SEO PR Agent" Will Die
-
-Complaint `#7` in our verified dataset states the threat plainly:
-
-> _"DfS definitely beats all tools for me. No more ahrefs, no more semrush, no more dashboards that make seo look like hard work. **Once you introduce your Claude Code to your DfS, you instantly unsubscribe from all those overpriced and overwhelming tools :)**"_ (`r/bigseo`, Feb 2026)
-
-Generalist AI agents (Anthropic Claude Code, OpenAI Codex, Cursor) are rapidly commoditizing:
-
-- One-off keyword research, crawling, and audit summaries via raw MCP servers.
-- Editing static or dynamic website files (Next.js, MDX, Astro, Shopify, Webflow) and opening GitHub PRs.
-- Running scheduled prompts to check a live URL after deployment.
-
-Simultaneously, our verified complaints (`#591`, `#236`, `#235`, `#610`, `#327`, `#328`) prove two market realities:
-
-1. **Informational SEO clicks are being compressed by AI Overviews and ChatGPT.** Tweaking meta descriptions on existing blog posts touches only ~10–15% of what acquires paying software customers.
-2. **Founders do not want pageviews or dashboards—they want qualified signups and Stripe MRR.** SaaS founders are actively deleting GA4 (`#327`, `#328`), churning off Semrush (`63.4%` churn) and Ahrefs (`33.3%` churn), and rejecting bloated WordPress plugins (`44.7%` churn).
-
-**Strategic conclusion:** Relay cannot win as a careful PR wrapper around DataForSEO + GSC. Anthropic and OpenAI sell horizontal tokens and stateless coding agents; they will **not** own the persistent acquisition data warehouse, live conversion experimentation engine, off-site citation graph, cross-customer revenue benchmarks, or commercial accountability of a software business. **Those five layers are what Relay must own.**
+Think of it like this: **Claude Code or Codex is the builder holding a hammer. Relay is the scoreboard, the 24/7 security alarm, and the coach who knows which plays actually win games.**
 
 ---
 
-## 3. The Five Un-Commoditizable Ownership Layers
+## 2. Why ChatGPT, Claude Code, and Old SEO Tools Don't Solve This
 
-Every major engineering, product, and commercial investment must strengthen one of these five compounding layers:
+We audited **626 real, verified user complaints** from Reddit, Hacker News, GitHub, and WordPress reviews. Two things jumped off the page:
 
-### Layer 1 — The Permanent Closed-Loop Acquisition Ledger (System of Record)
+1. **Old SEO & analytics tools broke everyone's trust:**
+   - **32.9%** of complaints are bloated plugins (Yoast, RankMath, AIOSEO, Site Kit) crashing sites, injecting unwanted `class="ai-optimize"` tags (`#63`), or nagging users with ads.
+   - **18.5%** are billing traps (Semrush has a **63.4% churn rate** in our dataset) — surprise trial charges, no refunds, and hidden AI add-ons (`#281`, `#420`).
+   - **14.1%** are Google Analytics (GA4) & Search Console headaches — founders literally delete GA4 because "pageviews" don't tell them who paid (`#327`, `#328`).
+2. **Coding agents alone aren't enough either (and they WILL crush thin SEO tools):**
+   - A real user in our dataset (`#7`) already canceled Ahrefs and Semrush after plugging DataForSEO into Claude Code.
+   - Any AI coding agent can rewrite a title tag, draft a blog post, or open a GitHub PR in 15 seconds. **If Relay is just a "safe SEO PR button," Anthropic and OpenAI will crush it within a year.**
+   - Worse, Google AI Overviews and ChatGPT answer basic blog questions without sending clicks (`#591`, `#236`). Tweaking meta descriptions alone will never build a $100M company.
 
-- **What Relay owns:** A permanent, queryable acquisition warehouse that outlives stateless agent sessions and platform retention cliffs—joining **Google Search Console (beyond the 1,000-row UI cap and 16-month cutoff) + real consumer AI-search citations (Elmo / M20) + continuous site/SERP/competitor snapshots + consented product activation events + Stripe MRR**.
-- **Market pain solved:** Eliminates GA4 reporting chaos (`#27`, `#325`, `#327`, `#328`), GSC data ceilings (`#250`), retroactive historical metric mutation (`#282`), and agency black boxes (`#222`, `#10`).
-- **Existing codebase anchor:** `src/server/features/{gsc, ga4, revenue, conversion, activity, work}/`, `src/server/billing/spendAdmission.ts`, `vendor/elmo` (M20 planned).
-- **Evidence contract:** Strictly maintain **Four Separate Evidence Clocks** (**Execution** / **Exposure** / **Qualified Behavior** / **Economic Result**) with explicit sample sizes, confounders, and `Inconclusive / Unknown` states—never fabricating causal lift.
+**What Claude Code and OpenAI will NOT own:**
 
-### Layer 2 — Commercial Surface Creation & Code-Native Execution
-
-- **What Relay owns:** Moving beyond minor meta-description edits to create, maintain, and factually ground **high-intent commercial acquisition assets** that capture ready-to-buy software demand: programmatic `X vs Y` comparisons, `Best Alternative to X` pages, integration directories, interactive free micro-tools/calculators, docs-as-acquisition, and conversion-engineered landing/pricing pages—delivered cleanly through the customer's GitHub repo and CI with human approval.
-- **Market pain solved:** Directly addresses AI Overviews cannibalizing generic informational blogs (`#591`, `#236`) while avoiding the plugin bloat, forced `class="ai-optimize"` markup injection (`#63`), and robotic "green score" AI slop (`#174`, `#79`) that users despise.
-- **Existing codebase anchor:** `src/server/features/{publishing, opportunities, docs}/` (`MetadataProposalService`, `CopyProposalService`, `GithubAppService`, `GithubIssueService`, 9 opportunity detectors).
-- **Guardrail:** Zero runtime JS injection, zero unapproved writes/auto-merges, strict product-claim truth verification against the customer's actual product/repo, and clean GitHub Issue fallback when an adapter cannot prove a safe diff.
-
-### Layer 3 — Live Conversion Experimentation & 24/7 Site Protection (The Fast Feedback Loop)
-
-- **What Relay owns:** Closing the 38-day SEO feedback lag by owning **live conversion-rate experimentation (edge/app A/B and multivariate split tests)** on headlines, CTAs, pricing structures, commercial pages, and signup paths—measured directly against **consented activation and Stripe checkout events**—paired with **continuous 24/7 production site protection** that catches silent metadata/canonical/sitemap/indexing regressions (e.g., `next.js#79313` / `#615`, `next.js#35172` / `#613`, `next.js#5214` / `#626`, overnight Cloudflare Workers de-indexing `#221`) and prepares instant, verified repairs or rollbacks.
-- **Market pain solved:** Bridges the gap between "shipping a PR" and "increasing paid subscriptions" (`#327`, `#328`) while eliminating silent framework SEO breakage (`61` verified complaints) and desktop crawler friction (`#11`, `#587`).
-- **Existing codebase anchor:** `src/server/features/{split-tests, experiments, protection, seo-checks, accessibility, performance}/`, `RevertService.ts`, and `relay-seo-check`.
-
-### Layer 4 — Off-Site Authority, AI Citation Capture & Multi-Channel Distribution
-
-- **What Relay owns:** Capturing the **other 75% of organic and AI discovery** that on-site repo edits cannot touch. Both Google and LLMs (ChatGPT, Perplexity, Claude, AI Overviews) synthesize **third-party citations**: Reddit discussions, comparison listicles, software directories, G2/review sites, GitHub repositories, creator/YouTube mentions, and authoritative backlinks. Relay owns the **Off-Site Citation & Authority Graph**—identifying the exact third-party surfaces driving buyer recommendations and competitors' share of voice—and orchestrates permissioned execution across Relay's workflows and Playbook Media's specialized sister products (**Shots** for release kits, visuals, and social distribution; **Verify / Warmbly** for consented digital-PR, partner, and citation outreach) via narrow, receipt-verified contracts.
-- **Market pain solved:** Solves why founders fail to appear in ChatGPT/Perplexity even with perfect on-site SEO (`#591`) and why standalone $500/mo GEO trackers fail the "CEO phone test" without giving any actionable path to win citations (`#610`, `#282`).
-- **Existing codebase anchor:** `src/server/features/{backlinks, ai-visibility, ai-search, local-seo}/`, `vendor/elmo` (M20 planned), and M18 permissioned channel handoffs to Shots and Verify/Warmbly.
-- **Guardrail:** Zero spam backlink schemes, zero unsolicited cold spam, zero astroturfing—every off-site action is explicitly authorized, traceable, and compliance-bound.
-
-### Layer 5 — The Cross-Customer Empirical Growth Brain (Compounding Network Moat)
-
-- **What Relay owns:** Aggregated, strictly anonymized, consented cross-customer outcome intelligence across thousands of software funnels—learning **which exact page archetypes, comparison formats, pricing layouts, schema patterns, split-test treatments, and third-party citation sources actually move qualified signups and Stripe MRR** in specific software categories post-AI Overviews.
-- **Why no stateless agent can copy this:** An individual founder's site rarely has enough traffic to reach statistical significance on every hypothesis, and Claude Code/Codex only ever sees one repository in isolation. Relay's cross-customer empirical priors turn sparse single-site data into high-probability acquisition decisions—compounding with every completed cycle across the platform.
-- **Guardrail:** Strictly opt-in/anonymized aggregate priors only; zero tenant data leakage (`TenantAuthz`), zero sharing of proprietary customer copy, credentials, or raw revenue records.
+- Watching your live site and Stripe cash register **24/7** so you never silently fall off Google (`#221`) or break a signup page.
+- Proving **which specific pages, changes, and experiments actually brought paying customers** (instead of guessing from pageviews).
+- Running **safe, real-world conversion tests** wired straight to Stripe payments.
+- Pooling **opt-in, anonymized win data across many software companies** to learn what actually converts (AI labs promise never to pool one customer's business numbers to help others).
 
 ---
 
-## 4. Non-Negotiable Trust & Product Principles
+## 3. The Five Layers of Relay's Full-Funnel Acquisition OS (Explained Simply)
 
-Born directly from the top churn drivers in our 626-complaint audit, these principles are permanent constraints:
+Instead of pitching five separate startups at once, every piece fits into **one loop** that grows deeper as a founder's business grows:
 
-1. **The Anti-Semrush Trust Contract:** 1-click self-serve cancellation, explicit pre-renewal reminders, zero auto-enrolled AI add-ons, zero punitive credit burn on basic navigation/filtering, and transparent upfront spend caps (`spendAdmission.ts`).
-2. **Zero Runtime Bloat & Explicit Human Authority:** No WordPress plugins, no opaque third-party JS injection that slows customer sites (`#208`) or breaks on cancel (Alli AI), no auto-merging production code without explicit approval, and no silent markup changes (`#63`).
-3. **MCP & Coding Agents as an Interface, Not Our Ceiling:** Relay's native MCP server (`src/server/mcp/`) lets Claude Code, Cursor, and Codex read Relay's Acquisition Ledger, benchmarks, and approved work queues—making Relay the **source of truth** those agents connect to rather than a wrapper they replace.
-4. **Honest Measurement & Valid No-Action Weeks:** Never collapse delivery into search lift or search lift into revenue. Label sparse data honestly and treat a documented **No-Action** week as a legitimate, high-trust outcome.
-5. **Immutable AI-Search Provenance:** Historical AI-visibility snapshots are append-only (never retroactively altered like `#282`), collection surfaces (API vs. consumer app) and run-to-run variance are always disclosed, and models are never blended as equivalent.
+### Layer 1 — The Cash-Register Scoreboard (Permanent Data + Stripe Truth)
+
+- **What it does in plain English:** Saves your Google Search Console data forever (no 1,000-row cap or 16-month cliff), tracks what people click on your site, and connects it straight to **real signups and Stripe payments**—without forcing you to fight GA4.
+- **Keep four things separate (never fake credit):**
+  1. **Did the code go live?** (We checked the real live page, not just a merged PR.)
+  2. **Did more people see it?** (Google clicks, impressions, or AI answers.)
+  3. **Did people take action?** (Pricing clicks, checkout starts, signups.)
+  4. **Did money show up?** (Stripe payments—and if there isn't enough data yet, we honestly say **"Too early to tell."**)
+- **What already exists in code:** `gsc/`, `ga4/`, `revenue/` (Stripe), `conversion/`, `activity/`, `work/`, `spendAdmission.ts`.
+
+### Layer 2 — Safe Fixes & Real Buyer Pages (Code-Native, Zero Plugins)
+
+- **What it does in plain English:** Instead of churning out generic AI blog spam, Relay helps fix real site problems and ship **high-intent buyer pages**—like honest `"Us vs. Competitor"` comparisons, `"Alternative to X"` pages, integration pages, pricing-page clarity fixes, and useful free calculators—always through a clean GitHub Pull Request that **you** approve.
+- **Hard quality rules (from Council of 9):**
+  - **No spam factories:** Cap high-effort comparison/tool pages at **2–3 per month** for proven buyer searches, backed by real product facts/tests—never 30 thin template pages that get flagged by Google as Scaled Content Abuse.
+  - **Auto-flag stale rival claims:** Quarterly checks so outdated competitor pricing or features never create legal (false advertising) headaches.
+  - **Zero runtime plugins:** Relay never installs a bloated WordPress plugin or injects hidden scripts that slow down your site (`#208`) or break when you cancel.
+- **What already exists in code:** `publishing/` (App & Pages Router metadata, copy proposals, GitHub App, GitHub Issue fallback), `opportunities/` (9 detectors), `docs/`. _(Still narrow on dynamic routes; fails closed to a GitHub Issue when unsure.)_
+
+### Layer 3 — 24/7 Site Alarm & Smart Conversion Testing
+
+- **What it does in plain English:** Two jobs—one for **every** founder on Day 1, and one that unlocks as your traffic grows:
+  1. **24/7 Site Alarm (Every Founder, Day 1):** Watches your live pages after every deploy so silent Next.js bugs (`next.js#79313` / `#615`, `#35172` / `#613`, `#5214` / `#626`), broken tags, broken signup forms, or overnight Google drops (`#221`) get caught immediately and turned into a ready-to-review fix PR. **This is infrastructure you don't unplug in Month 2.**
+  2. **Honest Conversion Testing (Matched to Your Traffic):**
+     - **Under 10,000 visits/month (Small/Early Sites):** Do **NOT** run fake 50/50 Stripe A/B tests (at 1,500 visits/month, a 50/50 test takes **~39 months** to prove a 20% lift!). Instead, track **high-volume micro-steps** (pricing page views, CTA clicks, checkout starts—5–10x more data), broken-funnel catches, and honest before/after checks.
+     - **Over 10,000 visits/month or 300+ signups/month (Scaled Sites):** Unlock **live A/B split testing wired to Stripe** so winners compound automatically.
+- **Hard safety rule:** Every split test must follow Google's official testing rules—**Googlebot always sees the exact same page a normal human visitor sees** (zero cloaking risk).
+- **What already exists in code:** `seo-checks/`, `protection/` _(enrollment/readiness exist; durable `page_snapshots`, `site_regressions`, and release-watch jobs are still to be finished)_, `split-tests/` _(currently SEO page-pair tests via `splitStats.ts`, not live visitor CRO yet)_, `experiments/`, `RevertService.ts`.
+
+### Layer 4 — The Off-Site Citation Radar (Winning Google & AI Mentions Honestly)
+
+- **What it does in plain English:** People and AI tools (ChatGPT, Perplexity, Google AI Overviews) don't just read your website—they check **Reddit threads, G2 reviews, GitHub repos, directories, and trusted listicles**. Relay maps the **top 5 external pages and conversations** where buyers are choosing competitors instead of you, and gives you an honest proof kit (facts, benchmarks, release notes) so you can show up as a real human—or, for higher tiers, hand off explicitly approved creative/distribution tasks to Playbook's **Shots** or consented outreach to **Verify / Warmbly**.
+- **Hard trust & margin rules:**
+  - **Zero astroturfing:** Relay never secretly posts, upvotes, or buys fake mentions on Reddit or review sites. Clear disclosure and customer sign-off always.
+  - **Keep AI scraping honest:** Under M20 (**Elmo**, currently an empty submodule awaiting deployment), lock old snapshots permanently (never rewrite history like `#282`) and always show whether data came from an API or real consumer chat app.
+- **What already exists in code:** `backlinks/`, `ai-visibility/`, `ai-search/`, `local-seo/`, `vendor/elmo` _(gitlink pinned; service deployment & REST client still open under M20)_.
+
+### Layer 5 — The Shared Playbook Brain (Network Effect That AI Labs Can't Copy)
+
+- **What it does in plain English:** One small startup doesn't get enough traffic to test every idea alone. Over time, Relay learns from **opt-in, anonymized win data across many software companies**—which pricing layouts, comparison page structures, and signup flows actually turn visitors into Stripe customers.
+- **Three non-negotiable privacy & math rules (from Council of 9):**
+  1. **Private by default:** Every company's Stripe and funnel data stays 100% isolated unless they actively click **opt in**.
+  2. **The 20-Company Rule:** Never compute or show a benchmark unless **at least 20 unrelated companies** are in that group (so no competitor can reverse-engineer your revenue).
+  3. **The 300-Signup Quality Filter:** Only feed the shared brain from funnels with **300+ monthly signups** so tiny, noisy sites don't poison everyone else's advice.
 
 ---
 
-## 5. Explicit Non-Targets (Anti-Drift Boundaries)
+## 4. The "Anti-Semrush" Trust Promise (How We Win Angry Churners)
 
-To protect focus while building a deep Full-Funnel Acquisition OS, Relay explicitly refuses to build:
+Because **62.9%** of billing complaints and **51.9%** of pricing complaints in our dataset end in immediate churn, Relay puts these five promises right on the pricing page:
 
-- **WordPress SMB freemium plugins or admin nagware** (32.9% of market complaints; wrong architecture and wrong buyer).
-- **Bulk AI blog farms or arbitrary NLP "green score" keyword stuffers** (Surfer/Jasper/RankMath anti-pattern).
-- **Standalone vanity GEO prompt-tracking dashboards** detached from on-site/off-site execution and revenue tracking.
-- **Duplicate sister-product engines:** Relay owns acquisition intelligence, web surfaces, live experimentation, protection, and attribution; **Shots** owns visual/release-kit/social creative production; **Verify / Warmbly** own contact discovery and consented outbound execution.
-- **Enterprise procurement / agency white-label seat-farm suites** before founder-led software retention and expansion are proven.
-
----
-
-## 6. Phased Sequencing: Earning Full-Funnel Ownership Step by Step
-
-Owning all five layers is the **company-scale destination**, NOT permission to build five half-finished systems in parallel. Each layer unlocks only after the prior gate proves real customer pull and unit economics:
-
-| Phase                                                                              | Core Ownership Milestone                            | Concrete Technical & Commercial Exit Gate                                                                                                                                                                                                                                                                                                                                              |
-| ---------------------------------------------------------------------------------- | --------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Phase 1 — Wedge & Trust Proof (`P0`: M13 + M7)**                                 | **Verified Code-Native Loop + Developer Wedge**     | Close M13 E0–E5 on a real external founder site (opportunity → approved GitHub PR → **automated independent live production verification**, replacing manual deployment attestation in `EXPERIMENTS.md`). Pair `relay-seo-check` CI + MCP as developer entry. Validate paid Grow vs. Protect demand with 5–10 paying founder partners under the Anti-Semrush Trust Contract.           |
-| **Phase 2 — Fast Revenue Feedback Loop (`P1`: M15 + M16 + Split Tests / Protect)** | **Acquisition Ledger + Live CRO + 24/7 Protection** | Unite permanent GSC storage + consented activation + **Stripe MRR attribution** (solving GA4 deletion `#327`/`#328`). Elevate existing `split-tests/` + `conversion/` into live landing/pricing experiments tied to Stripe outcomes. Finish durable Protect baselines and original-rule repair verification (`relay-release-assurance-audit.md`) for continuous Next.js/web integrity. |
-| **Phase 3 — Commercial Surface Expansion (`P1`: M10 + Expanded Adapters)**         | **Full Commercial Asset Creation**                  | Expand beyond static metadata literals to safe, product-truth-grounded commercial surfaces (MDX/content files, comparison/alternative pages, integration pages, interactive tools, `generateMetadata` maps) with page memory and cooldowns across weekly cycles (`M15`).                                                                                                               |
-| **Phase 4 — Off-Site Citation & Multi-Channel Engine (`P2`: M14/M20 + M18)**       | **AI Citation Graph + Off-Site Authority**          | Deploy pinned read-only **Elmo** (`vendor/elmo`, M20) on consumer AI surfaces + query fan-out; map third-party citation gaps (Reddit, directories, review sites, listicles, backlinks); activate receipt-verified handoffs to **Shots** and **Verify / Warmbly** when ≥2 paying customers demand the same bounded off-site workflow (`M18`).                                           |
-| **Phase 5 — Compounding Network Moat (`P2/P3`: M17 Scale)**                        | **Cross-Customer Empirical Growth Brain**           | Aggregate strictly anonymized, opt-in conversion and discovery priors across paying accounts to power vertical benchmarks, high-confidence test selection, and higher-ACV multi-product acquisition programs (`$750–$8,000+/mo` earned through demonstrated expansion and gross margin).                                                                                               |
+1. **1-click cancel** inside settings—no hidden confirmation emails or support-ticket traps.
+2. **Pre-renewal reminders** before every bill—no sneaky trial rollovers.
+3. **Zero hidden AI add-ons** auto-enrolled behind your back.
+4. **Hard dollar spend caps** on DataForSEO and AI research—no surprise credit-burn lockouts.
+5. **Coding agents welcome (MCP):** Claude Code, Cursor, and Codex can plug into Relay's Scoreboard and work queue via MCP (`src/server/mcp/`), making Relay the source of truth they rely on.
 
 ---
 
-## 7. Kill Criteria & Anti-Drift Guardrails
+## 5. What We Will NOT Build
 
-Stop, narrow, or re-architect any layer if real customer data triggers these conditions:
+- **No WordPress plugins** or runtime JS scripts injected onto customer sites.
+- **No mass AI blog farms** or robotic "green score" keyword stuffers.
+- **No standalone $500/mo AI-visibility vanity dashboards** that fail the "CEO phone test."
+- **No automated Reddit bots, fake reviews, or spammy link schemes.**
+- **No duplicate sister products:** **Shots** owns visuals/release kits/social creative; **Verify / Warmbly** own contact discovery and consented outbound.
+- **No expensive scraping or human editorial hand-holding on cheap plans:** Ban Elmo scraping, custom page writing, and human rescue below **$1,000/mo** so SaaS gross margins stay **above 75%**.
 
-- **Commoditization check:** Paying founders abandon Relay's execution/experimentation loop because raw GSC + DataForSEO + Claude Code / Codex delivers equivalent outcomes with less friction.
-- **Attribution integrity check:** Stripe/conversion coverage is too noisy or sparse to support faster, clearer decisions than GA4/GSC alone.
-- **Operational margin check:** Commercial surface creation, off-site citation workflows, or support require heavy manual human rescue that breaks target gross contribution margin.
-- **Retention & expansion check:** Second-cycle weekly usage decays after initial quick-win fixes ship, or accounts refuse to expand beyond low-ACV research tiers.
-- **Trust check:** Any shipped workflow introduces unapproved site mutations, runtime performance regressions, spammy off-site behavior, or billing friction.
+---
+
+## 6. Build Order: Don't Boil the Ocean (5 Gated Steps)
+
+We own the full-funnel vision, **but we ship one rock-solid spine at a time**—never five half-built features:
+
+| Step                                              | What Ships                                                                                                                                                                                                                                                                                                                   | How We Get Users / Keep Margins                                                                                                                                                                                              | Gate to Unlock Next Step                                                                              |
+| ------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| **Step 1 (Now — `P0`: M13 + Protect Spine + M7)** | **The Verified Change & Site-Alarm Spine:** Save durable live page snapshots (`page_snapshots`), catch real live bugs (`site_regressions`), let both live bugs and real GSC opportunities open safe GitHub PRs, and make the server **automatically prove the live page is fixed** (replacing manual deployment checkboxes). | Use `relay-seo-check` as a **free diagnostic hook** (shows broken Next.js tags, missing buyer pages, and funnel leaks). Charge for 24/7 site alarm + verified PRs + GSC-to-Stripe scoreboard under the Anti-Semrush Promise. | 5–10 paying founder partners complete real verified fixes + stay past Month 2 with >75% gross margin. |
+| **Step 2 (`P1`: M15 + M16)**                      | **Cash-Register Scoreboard & Fast Funnel Checks:** Permanent GSC history + Stripe MRR link + micro-step tracking (pricing clicks, CTA clicks, checkout starts) for low-traffic sites + weekly `This Week` habit (including honest No-Action weeks).                                                                          | Replaces GA4 frustration (`#327`, `#328`) and eliminates the 38-day SEO wait that causes Month-2 churn.                                                                                                                      | Founders return weekly and renew across 3+ months without human support rescue.                       |
+| **Step 3 (`P1`: M10 + Scaled CRO)**               | **High-Intent Buyer Pages & Scaled A/B Testing:** Expand safe GitHub adapters (MDX, comparison/alternative pages capped at 2–3/mo with quarterly staleness checks). Turn on **live Stripe-wired A/B tests** strictly for sites with **10k+ visits/mo** (following Google's anti-cloaking rules).                             | Moves accounts from entry plans ($199–$499/mo) into higher-value recurring programs ($750–$2,500/mo).                                                                                                                        | Measurable expansion revenue and verified conversion wins on scaled sites.                            |
+| **Step 4 (`P2`: M14/M20 + M18)**                  | **Off-Site Citation Gap Radar:** Deploy pinned read-only **Elmo** (`vendor/elmo`) on higher tiers ($1,000+/mo); show the top 5 external threads, reviews, and listicles winning AI/Google picks + honest proof kits; unlock opt-in **Shots** / **Verify** handoffs when ≥2 paying customers ask for the same workflow.       | Hard tier floor protects gross margin from scraping/LLM judge costs.                                                                                                                                                         | Off-site radar produces verified citations and higher retention at positive margin.                   |
+| **Step 5 (`P2/P3`: M17 Scale)**                   | **The Opt-In Shared Playbook Brain:** Pool strictly anonymized wins from opt-in funnels with **300+ monthly signups** across **≥20 unrelated companies per group** to guide tests and pages automatically.                                                                                                                   | Creates the compounding network moat Anthropic and OpenAI cannot copy.                                                                                                                                                       | Proven lift in test win-rate and multi-year account retention.                                        |
+
+---
+
+## 7. When We Stop or Cut Scope (Kill Rules)
+
+We pause or cut any feature immediately if real evidence shows:
+
+- Paying founders leave because raw GSC + DataForSEO + Claude Code gives them the same result for less hassle.
+- Automated PRs or buyer pages need constant human babysitting (dragging gross margin below 75%).
+- Month-2 churn stays high even with the 24/7 Site Alarm and Stripe Scoreboard active.
+- Any test, page, or off-site workflow risks Google penalties, platform bans, false-advertising claims, or customer data leaks.
