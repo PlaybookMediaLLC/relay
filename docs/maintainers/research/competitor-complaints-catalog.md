@@ -5,16 +5,16 @@
 
 ## Jump to Theme
 
-1. [Plugin Bloat, Upsell Nagware & Site Breakage](#1-plugin-bloat-upsell-nagware--site-breakage) (206 complaints)
-2. [Billing, Cancellation Dark Patterns & Poor Support](#2-billing-cancellation-dark-patterns--poor-support) (116 complaints)
-3. [Analytics & Attribution Pain (GA4 & Search Console)](#3-analytics--attribution-pain-ga4--search-console) (88 complaints)
-4. [Technical SEO, Crawling & Framework Friction](#4-technical-seo-crawling--framework-friction) (61 complaints)
-5. [Pricing, Credit Traps & Subscription Fatigue](#5-pricing-credit-traps--subscription-fatigue) (52 complaints)
-6. [Inaccurate, Inflated, or Unreliable Data & Metrics](#6-inaccurate-inflated-or-unreliable-data--metrics) (43 complaints)
-7. [AI Search / GEO / AI Overviews Disruption & Tool Skepticism](#7-ai-search--geo--ai-overviews-disruption--tool-skepticism) (25 complaints)
-8. [Agency Distrust, Lock-In & Unverifiable ROI](#8-agency-distrust-lock-in--unverifiable-roi) (20 complaints)
-9. [Dashboard Overload & The Execution Gap (Insights Without Action)](#9-dashboard-overload--the-execution-gap-insights-without-action) (11 complaints)
-10. [AI Content Slop, Over-Optimization & Algorithm Penalties](#10-ai-content-slop-over-optimization--algorithm-penalties) (4 complaints)
+1. [Plugin Bloat, Upsell Nagware & Site Breakage](#1-plugin-bloat-upsell-nagware--site-breakage-206-complaints) (206 complaints)
+2. [Billing, Cancellation Dark Patterns & Poor Support](#2-billing-cancellation-dark-patterns--poor-support-116-complaints) (116 complaints)
+3. [Analytics & Attribution Pain (GA4 & Search Console)](#3-analytics--attribution-pain-ga4--search-console-88-complaints) (88 complaints)
+4. [Technical SEO, Crawling & Framework Friction](#4-technical-seo-crawling--framework-friction-61-complaints) (61 complaints)
+5. [Pricing, Credit Traps & Subscription Fatigue](#5-pricing-credit-traps--subscription-fatigue-52-complaints) (52 complaints)
+6. [Inaccurate, Inflated, or Unreliable Data & Metrics](#6-inaccurate-inflated-or-unreliable-data--metrics-43-complaints) (43 complaints)
+7. [AI Search / GEO / AI Overviews Disruption & Tool Skepticism](#7-ai-search--geo--ai-overviews-disruption--tool-skepticism-25-complaints) (25 complaints)
+8. [Agency Distrust, Lock-In & Unverifiable ROI](#8-agency-distrust-lock-in--unverifiable-roi-20-complaints) (20 complaints)
+9. [Dashboard Overload & The Execution Gap (Insights Without Action)](#9-dashboard-overload--the-execution-gap-insights-without-action-11-complaints) (11 complaints)
+10. [AI Content Slop, Over-Optimization & Algorithm Penalties](#10-ai-content-slop-over-optimization--algorithm-penalties-4-complaints) (4 complaints)
 
 ## 1. Plugin Bloat, Upsell Nagware & Site Breakage (206 complaints)
 

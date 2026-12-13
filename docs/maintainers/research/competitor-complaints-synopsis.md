@@ -1,6 +1,6 @@
 # Deep Competitive & Market Complaints Dossier — Relay (626 Semantically Verified Public Complaints)
 
-**Date:** December 12, 2026  
+**Date:** December 13, 2026  
 **Prepared for:** Relay (Playbook Media LLC) — Product, Engineering & Positioning Strategy  
 **Dataset Companion Files:**
 
@@ -46,7 +46,7 @@ To map market complaints accurately to Relay rather than hand-waving, we audited
 Per `relay-release-assurance-audit.md`, `GITHUB_PUBLISHING.md`, and `EXPERIMENTS.md`, **code present ≠ commercially validated or universally automated**:
 
 - **Narrow Safe Editing Scope:** Static-route/literal Next.js adapters deliberately refuse dynamic routes, route groups, client components, rewrites, `basePath`, and indirect metadata to avoid unsafe diffs (falling back to reviewable GitHub issues).
-- **Manual Deployment Attestation & Observation Lag:** `EXPERIMENTS.md` relies on human deployment attestation (no universal automated production verification yet) and a 38-day observation turnaround (`28d baseline + 7d exclusion + 28d observation + 3d GSC finalization lag`), requiring ≥100 baseline clicks and ≥1,000 impressions per window for directional classification.
+- **Manual Deployment Attestation & Observation Lag:** `EXPERIMENTS.md` relies on human deployment attestation (no universal automated production verification yet) and a ~38-day post-deployment observation turnaround (`7d exclusion + 28d observation + 3d GSC finalization lag`, compared against a `28d` pre-deployment baseline), requiring ≥100 baseline clicks and ≥1,000 impressions per window for directional classification.
 - **Unfinished Protect & M20 Acceptance Gates:** Continuous production monitoring (`monitored_pages` / `site_regressions`), original-rule repair verification, and live M20 Elmo deployment/API client remain open milestones.
 - **Commercially Unproven Program Tiers:** Pricing ($199–$499 Founder Grow; $750–$2,500 Growth Program) and external founder repeat retention remain active hypotheses under M7/M13/M15–M17.
 
@@ -108,7 +108,7 @@ Per `relay-release-assurance-audit.md`, `GITHUB_PUBLISHING.md`, and `EXPERIMENTS
 
 ### Theme 1: Plugin Bloat, Upsell Nagware & Site Breakage (`206` complaints · `32.9%` · `44.7%` churn)
 
-**Top Competitors:** Yoast SEO (25), MonsterInsights (23), ExactMetrics (21), All in One SEO (20), Google Site Kit (19), Squirrly SEO (16), SEOPress (15), Schema & Structured Data (14), RankMath (11), Internal Link Juicer (11).  
+**Top Competitors:** Yoast SEO (25), MonsterInsights (23), ExactMetrics (21), All in One SEO (20), Google Site Kit (19), Squirrly SEO (16), SEOPress (15), Redirection (WP SEO) (12), Internal Link Juicer (12), RankMath (11), Schema & Structured Data (11).  
 **Dominant Sub-Themes & Root Causes:**
 
 1. **Production Breakage & Performance Regressions After Updates:** Minor plugin updates repeatedly trigger PHP fatal/500/504 errors on post save, WooCommerce HPOS memory exhaustion, theme/builder conflicts (Avada, Oxygen, Elementor), and frontend script blocking (e.g., Google Site Kit loading unused DoubleClick scripts that freeze page interactivity).
@@ -303,7 +303,7 @@ Per `relay-release-assurance-audit.md`, `GITHUB_PUBLISHING.md`, and `EXPERIMENTS
 | **Redirection & Internal Link Juicer**                                                    |           30 |       18 | **66.7%** | Silent 301 failures ruining migrations (`#491`), broken auto-linking slowing DB/frontend                                                                        | Server/edge redirects, manual/PR links                      |
 | **Screaming Frog / Sitebulb / ContentKing / Conductor** _(+ web dossiers)_                |           3+ |       1+ |     66.7% | SF: RAM hog, per-seat annual fee, Shopify 429 throttling, raw CSVs without dev tickets. Sitebulb: slow/no-resume crawls. Conductor: sluggish enterprise lock-in | Scrapfly, cloud CI crawlers                                 |
 | **Surfer / Clearscope / Frase / MarketMuse / Jasper** _(+ web dossiers)_                  |           1+ |       1+ |      100% | Credit anxiety, fabricated NLP terms (`#174`), robotic "green score" stuffing, hallucinated AI drafts, $89–$500+/mo lock-in                                     | Custom SERP scripts, native LLMs + GSC                      |
-| **Search Atlas (OTTO) / Alli AI / Moz Pro / Ubersuggest / SE Ranking** _(+ web dossiers)_ |           4+ |       1+ |     50.0% | OTTO: add-on credits bill after project deletion. Alli AI: $249–$999+ JS snippet risk on cancel. Moz/Ubersuggest: trial rollover traps & stale/inaccurate data. | SE Ranking (value), DataForSEO, direct GSC                  |
+| **Search Atlas (OTTO) / Alli AI / Moz Pro / Ubersuggest / SE Ranking** _(+ web dossiers)_ |           4+ |       1+ |     25.0% | OTTO: add-on credits bill after project deletion. Alli AI: $249–$999+ JS snippet risk on cancel. Moz/Ubersuggest: trial rollover traps & stale/inaccurate data. | SE Ranking (value), DataForSEO, direct GSC                  |
 
 ---
 
