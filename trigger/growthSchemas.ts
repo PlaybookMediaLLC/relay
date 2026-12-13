@@ -1,6 +1,7 @@
-import { createHmac } from "node:crypto";
+import { createHmac, randomUUID } from "node:crypto";
 import { AbortTaskRunError } from "@trigger.dev/sdk";
 import { z } from "zod";
+import { injectTraceHeaders } from "./otel";
 
 export const itemSchema = z.object({
   kind: z.string().min(1),
@@ -110,13 +111,15 @@ export async function callWorker(
   const signature = createHmac("sha256", secret)
     .update(`${timestamp}.${raw}`)
     .digest("hex");
+  const headers = injectTraceHeaders({
+    "content-type": "application/json",
+    "x-relay-timestamp": timestamp,
+    "x-relay-signature": signature,
+    "x-request-id": randomUUID(),
+  });
   return fetch(`${baseUrl}${path}`, {
     method: "POST",
-    headers: {
-      "content-type": "application/json",
-      "x-relay-timestamp": timestamp,
-      "x-relay-signature": signature,
-    },
+    headers,
     body: raw,
     signal: AbortSignal.timeout(timeoutMs),
   });

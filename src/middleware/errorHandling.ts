@@ -3,14 +3,11 @@ import { getRequest } from "@tanstack/react-start/server";
 import { waitUntil } from "cloudflare:workers";
 import { shouldCaptureAppErrorCode } from "@/shared/error-codes";
 import { getAuth } from "@/lib/auth";
-import {
-  AppError,
-  asAppError,
-  toClientError,
-  describeError,
-} from "@/server/lib/errors";
+import { AppError, asAppError, toClientError } from "@/server/lib/errors";
+import { logError } from "@/server/lib/logger";
 import { captureServerError } from "@/server/lib/posthog";
 import { isHostedServerAuthMode } from "@/server/lib/runtime-env";
+import { getRequestCorrelationId, withSpan } from "@/server/lib/tracing";
 
 // This middleware wraps ensureUserMiddleware, so the resolved user context isn't
 // in scope when a downstream handler throws. Re-read the session instead — but
@@ -58,41 +55,59 @@ export const errorHandlingMiddleware = createMiddleware({
   type: "function",
 }).server(async (c) => {
   const { next } = c;
-
+  let request: Request | undefined;
+  let pathname: string | undefined;
   try {
-    return await next();
-  } catch (error) {
-    if (!(error instanceof Error)) {
-      throw new Error("INTERNAL_ERROR", { cause: error });
-    }
-
-    const appError = isValidatorError(error)
-      ? new AppError("VALIDATION_ERROR")
-      : asAppError(error);
-
-    if (shouldCaptureAppErrorCode(appError?.code)) {
-      const request = getRequest();
-      const url = new URL(request.url);
-
-      // Details can quote customer content (a DataForSEO response body), so
-      // they stay in this log line and never reach error tracking.
-      console.error(
-        `server.function error: ${describeError(error)}`,
-        error,
-        appError?.details ?? "",
-      );
-      const properties = {
-        errorCode: appError?.code ?? "INTERNAL_ERROR",
-        method: request.method,
-        path: url.pathname,
-      };
-      waitUntil(
-        resolveErrorDistinctId(request.headers).then((distinctId) =>
-          captureServerError(error, properties, distinctId),
-        ),
-      );
-    }
-
-    throw toClientError(appError ?? error);
+    request = getRequest();
+    pathname = new URL(request.url).pathname;
+  } catch {
+    // Non-request contexts (unit tests) skip request metadata.
   }
+
+  return withSpan(
+    "server.function",
+    {
+      "http.request.method": request?.method,
+      "url.path": pathname,
+      "cloudflare.ray_id": request?.headers.get("cf-ray") ?? undefined,
+    },
+    async () => {
+      try {
+        return await next();
+      } catch (error) {
+        if (!(error instanceof Error)) {
+          throw new Error("INTERNAL_ERROR", { cause: error });
+        }
+
+        const appError = isValidatorError(error)
+          ? new AppError("VALIDATION_ERROR")
+          : asAppError(error);
+
+        if (shouldCaptureAppErrorCode(appError?.code)) {
+          const req = request ?? getRequest();
+          const url = new URL(req.url);
+
+          // Structured log omits `appError.details` so customer/provider
+          // payloads never leak when OTEL_LOGS_ENABLED ships logs to Axiom.
+          logError("server.function.error", error, {
+            requestId: getRequestCorrelationId(req),
+            method: req.method,
+            route: url.pathname,
+          });
+          const properties = {
+            errorCode: appError?.code ?? "INTERNAL_ERROR",
+            method: req.method,
+            path: url.pathname,
+          };
+          waitUntil(
+            resolveErrorDistinctId(req.headers).then((distinctId) =>
+              captureServerError(error, properties, distinctId),
+            ),
+          );
+        }
+
+        throw toClientError(appError ?? error);
+      }
+    },
+  );
 });

@@ -6,6 +6,7 @@ import {
   getDatabaseProvider,
   getPostgresConnectionString,
 } from "@/db/provider";
+import { preloadTracing } from "@/server/lib/tracing"; // playbook-seam
 import { withQueryRetries } from "./retry";
 import * as schema from "./schema";
 
@@ -71,6 +72,7 @@ export async function withPgClient<T>(fn: () => Promise<T>): Promise<T> {
   if (pgClientStore.getStore()) {
     return fn();
   }
+  await preloadTracing(); // playbook-seam: avoid cold-start missing pg_query span
   const sql = withQueryRetries(
     postgres(getPostgresConnectionString(), {
       max: 1,

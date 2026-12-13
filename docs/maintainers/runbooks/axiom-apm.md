@@ -22,10 +22,17 @@ Gaps: no traces outside Cloudflare, no Postgres query spans (Cloudflare traces D
 1. `OTEL_ENABLED=true` exports traces from both workers (`open-seo-playbook` and `open-seo-playbook-audit`) to the Cloudflare destination `axiom-traces`.
 2. `OTEL_LOGS_ENABLED=true` exports request logs to the destination `axiom-logs`.
 3. `OTEL_SAMPLING_RATE` (default `0.01`) samples both.
-4. Each Postgres query runs in a `pg_query` span (`src/db/pg/querySpan.ts`). A transaction gets one span for all its statements, with the operation `BEGIN`.
-5. The Google CrUX and Map Tiles calls send their API key in the `X-Goog-Api-Key` header, so that no trace records a key.
+4. Custom OpenTelemetry spans via `cloudflare:workers` `tracing.enterSpan` (`src/server/lib/tracing.ts`, preloaded on DB scope init to avoid cold-start misses):
+   - `pg_query` (`src/db/pg/querySpan.ts`) for every Postgres query and transaction.
+   - `api.route` (`src/server/lib/errorBoundary.ts`) for TanStack `/api/**` routes and direct Worker routes (`/api/ai-visibility/download`, `/api/autumn/webhook`, `/api/loops/webhook`, `/api/stripe-projects/*`, `/api/internal/health/invariants`).
+   - `server.function` (`src/middleware/errorHandling.ts`) for TanStack server functions.
+   - `mcp.tool` (`src/server/mcp/instrumentation.ts`) for MCP tool calls.
+   - `workflow.run` (`src/server/lib/errorBoundary.ts`) for all Cloudflare Workflows including `WeeklyReportWorkflow`.
+   - `worker.agents` and `cron.scheduled` (`src/server.ts`) for Durable Object agent routing and scheduled cron runs.
+5. Trigger.dev Node.js growth jobs (`trigger.config.ts`, `trigger/otel.ts`, `trigger/growthSchemas.ts`) export OTLP traces and logs directly to Axiom when `AXIOM_API_TOKEN` is set and inject W3C `traceparent`/`tracestate` + `x-request-id` headers into callbacks to `/api/internal/*`.
+6. The Google CrUX and Map Tiles calls send their API key in the `X-Goog-Api-Key` header, so that no trace records a key.
 
-The code is in `deploy/alchemy/relay-env.ts` (`relayObservability`).
+The Cloudflare Worker observability wiring is in `deploy/alchemy/relay-env.ts` (`relayObservability`).
 
 ## Sampling policy
 
@@ -67,8 +74,8 @@ These URLs still reach traces, by design:
 
 ## Set up
 
-1. In Axiom, create two datasets: `relay-traces-production` and `relay-logs-production` (kind Events, 30-day retention). Both exist in the Solomon AI organization.
-2. In Axiom, create an API token (`relay-otel-production-ingest`) that can only ingest into these two datasets. Give read access to the datasets only to the people who operate Relay. Keep the retention short (30 days or less).
+1. In Axiom (`Playbook Interactive Media LLC` org), create two datasets: `relay-traces-production` and `relay-logs-production` (kind Events, 30-day retention).
+2. In Axiom, create a scoped ingest-only API token (`relay-otel-production-ingest`) restricted to `ingest` on `relay-traces-production` and `relay-logs-production`, and store it in Infisical (`Playbook Infrastructure` project → `production` → `/relay` as `AXIOM_API_TOKEN`, alongside `AXIOM_OTLP_ENDPOINT`, `AXIOM_TRACES_DATASET`, `AXIOM_LOGS_DATASET`, `OTEL_ENABLED`, `OTEL_LOGS_ENABLED`, `OTEL_SAMPLING_RATE`). Give read access to the datasets only to the people who operate Relay. Keep the retention short (30 days or less).
 3. In the Cloudflare dashboard of the Playbook account, go to **Observability** > **Destinations**. Add two destinations:
 
    | Name           | Type   | OTLP endpoint                    | Headers                                                                     |
@@ -76,11 +83,16 @@ These URLs still reach traces, by design:
    | `axiom-traces` | Traces | `https://api.axiom.co/v1/traces` | `Authorization: Bearer <token>`, `X-Axiom-Dataset: relay-traces-production` |
    | `axiom-logs`   | Logs   | `https://api.axiom.co/v1/logs`   | `Authorization: Bearer <token>`, `X-Axiom-Dataset: relay-logs-production`   |
 
-   The names are case-sensitive. The token stays in Cloudflare. Do not put it in `ENV_PLAYBOOK` or in the repository.
+   The names are case-sensitive. The token stays in Cloudflare (and in Trigger.dev env vars for growth jobs). Do not put it in `ENV_PLAYBOOK` or in the repository.
 
-4. Set the repository variable `RELAY_OTEL_ENABLED` to `true` (**Settings** > **Secrets and variables** > **Actions** > **Variables**, or `gh variable set RELAY_OTEL_ENABLED --body true`). The deploy appends it to `.env.playbook` after `ENV_PLAYBOOK`, so it wins over a value in the secret. Set `OTEL_LOGS_ENABLED=true` in `ENV_PLAYBOOK` only if you accept what logs send (see [Privacy](#privacy)).
-5. Run the **Deploy (Playbook Media)** workflow.
-6. Make sure that it works:
+4. Set the repository variables (**Settings** > **Secrets and variables** > **Actions** > **Variables**, or `gh variable set`):
+   - `RELAY_OTEL_ENABLED=true`
+   - `RELAY_OTEL_LOGS_ENABLED=true`
+   - `RELAY_OTEL_SAMPLING_RATE=0.01`
+     The deploy appends these to `.env.playbook` after `ENV_PLAYBOOK`, so they override values in the secret.
+5. For Trigger.dev growth jobs, set `AXIOM_API_TOKEN` (from Infisical `/relay`), `AXIOM_TRACES_DATASET=relay-traces-production`, `AXIOM_LOGS_DATASET=relay-logs-production`, and `OTEL_LOGS_ENABLED=true` in the Trigger.dev production environment.
+6. Run the **Deploy (Playbook Media)** workflow.
+7. Make sure that it works:
    1. In **Observability** > **Destinations**, each destination shows "Last: n minutes ago", not "Error" or "Never run".
    2. In Axiom, run `['relay-traces-production'] | take 10`. Data can take several minutes to arrive. At 1%, a quiet hour can have no traces. To test, set `OTEL_SAMPLING_RATE=1`, deploy, check, then set it back.
    3. Open one trace. Find `service.name`, `cloudflare.ray_id` and `cloudflare.script_version.id`.

@@ -6,6 +6,7 @@ import {
 import { asAppError, toClientError } from "@/server/lib/errors";
 import { logError } from "@/server/lib/logger";
 import { captureServerError } from "@/server/lib/posthog";
+import { getRequestCorrelationId, withSpan } from "@/server/lib/tracing";
 
 function statusForAppErrorCode(code: ErrorCode | undefined): number {
   if (!code) return 500;
@@ -68,36 +69,52 @@ export async function withApiErrorBoundary(
 ): Promise<Response> {
   const startMs = Date.now();
   const url = new URL(request.url);
-  try {
-    return await handler();
-  } catch (error) {
-    const appError = asAppError(error);
-    const code = appError?.code ?? "INTERNAL_ERROR";
-    const status = statusForAppErrorCode(code);
-    if (shouldCaptureAppErrorCode(appError?.code)) {
-      logError("api.route.error", error, {
-        route: url.pathname,
-        method: request.method,
-        status,
-        durationMs: Date.now() - startMs,
-      });
-      captureAsync(
-        captureServerError(error, {
-          source: "api_route",
-          errorCode: code,
-          method: request.method,
-          path: url.pathname,
-        }),
-      );
-    }
-    const clientErr = toClientError(
-      error instanceof Error ? error : new Error("INTERNAL_ERROR"),
-    );
-    return Response.json(
-      { error: code, message: clientErr.message },
-      { status, headers: { "Cache-Control": "no-store" } },
-    );
-  }
+  const requestId = getRequestCorrelationId(request);
+  return withSpan(
+    "api.route",
+    {
+      "http.request.method": request.method,
+      "url.path": url.pathname,
+      "cloudflare.ray_id": request.headers.get("cf-ray") ?? undefined,
+    },
+    async (span) => {
+      try {
+        const response = await handler();
+        span?.setAttribute("http.response.status_code", response.status);
+        return response;
+      } catch (error) {
+        const appError = asAppError(error);
+        const code = appError?.code ?? "INTERNAL_ERROR";
+        const status = statusForAppErrorCode(code);
+        span?.setAttribute("http.response.status_code", status);
+        span?.setAttribute("error.type", code);
+        if (shouldCaptureAppErrorCode(appError?.code)) {
+          logError("api.route.error", error, {
+            requestId,
+            route: url.pathname,
+            method: request.method,
+            status,
+            durationMs: Date.now() - startMs,
+          });
+          captureAsync(
+            captureServerError(error, {
+              source: "api_route",
+              errorCode: code,
+              method: request.method,
+              path: url.pathname,
+            }),
+          );
+        }
+        const clientErr = toClientError(
+          error instanceof Error ? error : new Error("INTERNAL_ERROR"),
+        );
+        return Response.json(
+          { error: code, message: clientErr.message },
+          { status, headers: { "Cache-Control": "no-store" } },
+        );
+      }
+    },
+  );
 }
 
 /**
@@ -115,26 +132,37 @@ export async function withWorkflowErrorBoundary<T>(
   } = {},
 ): Promise<T> {
   const startMs = Date.now();
-  try {
-    return await fn();
-  } catch (error) {
-    if (meta.shouldReport && !meta.shouldReport(error)) {
-      throw error;
-    }
-    logError("workflow.run.error", error, {
-      workflow,
-      instanceId,
-      organizationId: meta.organizationId,
-      projectId: meta.projectId,
-      durationMs: Date.now() - startMs,
-    });
-    await captureServerError(error, {
-      source: "workflow",
-      workflow,
-      instanceId,
-      organizationId: meta.organizationId,
-      projectId: meta.projectId,
-    });
-    throw error;
-  }
+  return withSpan(
+    "workflow.run",
+    {
+      "relay.workflow.name": workflow,
+      "relay.workflow.instance_id": instanceId,
+      "relay.organization_id": meta.organizationId,
+      "relay.project_id": meta.projectId,
+    },
+    async () => {
+      try {
+        return await fn();
+      } catch (error) {
+        if (meta.shouldReport && !meta.shouldReport(error)) {
+          throw error;
+        }
+        logError("workflow.run.error", error, {
+          workflow,
+          instanceId,
+          organizationId: meta.organizationId,
+          projectId: meta.projectId,
+          durationMs: Date.now() - startMs,
+        });
+        await captureServerError(error, {
+          source: "workflow",
+          workflow,
+          instanceId,
+          organizationId: meta.organizationId,
+          projectId: meta.projectId,
+        });
+        throw error;
+      }
+    },
+  );
 }
