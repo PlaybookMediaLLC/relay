@@ -163,6 +163,10 @@ jobs:
           # The key has its own secret for the same reason.
           [ -z "$LOOPS_API_KEY" ] || printf 'LOOPS_API_KEY=%s\n' "$LOOPS_API_KEY" >> .env.playbook
           [ -z "$LOOPS_PRODUCT_UPDATES_LIST_ID" ] || printf 'LOOPS_PRODUCT_UPDATES_LIST_ID=%s\n' "$LOOPS_PRODUCT_UPDATES_LIST_ID" >> .env.playbook
+          # Albus embedded support & feedback widget.
+          [ -z "$ALBUS_INSTANCE_URL" ] || printf 'ALBUS_INSTANCE_URL=%s\n' "$ALBUS_INSTANCE_URL" >> .env.playbook
+          [ -z "$ALBUS_WORKSPACE" ] || printf 'ALBUS_WORKSPACE=%s\n' "$ALBUS_WORKSPACE" >> .env.playbook
+          [ -z "$ALBUS_WIDGET_SECRET" ] || printf 'ALBUS_WIDGET_SECRET=%s\n' "$ALBUS_WIDGET_SECRET" >> .env.playbook
         env:
           ENV_PLAYBOOK: ${{ secrets.ENV_PLAYBOOK }}
           HYPERDRIVE_ID: ${{ vars.RELAY_HYPERDRIVE_ID }}
@@ -172,6 +176,9 @@ jobs:
           OTEL_LOGS_SAMPLING_RATE: ${{ vars.RELAY_OTEL_LOGS_SAMPLING_RATE }}
           LOOPS_API_KEY: ${{ secrets.RELAY_LOOPS_API_KEY }}
           LOOPS_PRODUCT_UPDATES_LIST_ID: ${{ vars.RELAY_LOOPS_PRODUCT_UPDATES_LIST_ID }}
+          ALBUS_INSTANCE_URL: ${{ vars.RELAY_ALBUS_INSTANCE_URL }}
+          ALBUS_WORKSPACE: ${{ vars.RELAY_ALBUS_WORKSPACE }}
+          ALBUS_WIDGET_SECRET: ${{ secrets.RELAY_ALBUS_WIDGET_SECRET }}
 
       # Fail in seconds on a misconfigured secret instead of after the build.
       - name: Validate deployment configuration

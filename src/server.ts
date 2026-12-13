@@ -74,6 +74,7 @@ async function appFetch(request: Request): Promise<Response> {
           nonce: cspNonce,
           host: new URL(request.url).host,
           posthogHost: workerEnv.POSTHOG_HOST,
+          albusInstanceUrl: workerEnv.ALBUS_INSTANCE_URL,
         }),
       );
     }

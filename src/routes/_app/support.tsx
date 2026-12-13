@@ -1,6 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { CopyButton } from "@/client/components/CopyButton";
 import { PageHeader } from "@/client/components/PageHeader";
+import { Button } from "@/client/components/ui/button";
 import {
   Card,
   CardContent,
@@ -8,6 +9,7 @@ import {
   CardHeader,
   CardTitle,
 } from "@/client/components/ui/card";
+import { openAlbusWidget } from "@/client/lib/albusWidget"; // playbook-seam
 import { SUPPORT_EMAIL } from "@/client/lib/support";
 import { pageHead } from "@/client/lib/pageHead";
 
@@ -34,6 +36,33 @@ function SupportPage() {
         </div>
 
         <div className="space-y-3">
+          <Card>
+            <CardHeader>
+              <CardTitle>
+                <h2>AI Support & Feedback</h2>
+              </CardTitle>
+              <CardDescription>
+                Chat with our AI support assistant, browse help articles, or
+                submit a feature request without leaving Relay.
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="flex flex-wrap gap-2">
+              <Button
+                size="sm"
+                onClick={() => openAlbusWidget({ view: "messages" })}
+              >
+                Ask AI Support
+              </Button>
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => openAlbusWidget({ view: "new-post" })}
+              >
+                Submit Feedback
+              </Button>
+            </CardContent>
+          </Card>
+
           <Card>
             <CardHeader>
               <CardTitle>

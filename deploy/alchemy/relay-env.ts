@@ -39,6 +39,10 @@ export const relayDataEnv = {
   CRUX_API_KEY: optionalSecret("CRUX_API_KEY"),
   // Support topics from GitHub Issues (RFC-0017 5.4). Off unless "on".
   RELAY_SUPPORT_TOPICS: optionalVar("RELAY_SUPPORT_TOPICS"),
+  // Albus embedded AI support & feedback widget.
+  ALBUS_INSTANCE_URL: optionalVar("ALBUS_INSTANCE_URL"),
+  ALBUS_WORKSPACE: optionalVar("ALBUS_WORKSPACE"),
+  ALBUS_WIDGET_SECRET: optionalSecret("ALBUS_WIDGET_SECRET"),
 };
 
 const flag = z.enum(["", "true", "false"]);

@@ -159,6 +159,10 @@ declare namespace Cloudflare {
     OPENROUTER_BASE_URL?: string;
     // Optional OpenRouter model slug override (defaults in openrouter.ts).
     OPENROUTER_MODEL?: string;
+    // Albus embedded support & feedback widget (playbook-seam).
+    ALBUS_INSTANCE_URL?: string;
+    ALBUS_WORKSPACE?: string;
+    ALBUS_WIDGET_SECRET?: string;
   }
 }
 
