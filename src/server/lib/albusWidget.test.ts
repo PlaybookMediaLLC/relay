@@ -39,7 +39,7 @@ describe("signAlbusWidgetToken", () => {
       name: "Relay User",
       avatarURL: "https://relay.playbookmedia.io/avatar.png",
       companies: [{ id: "org_99", name: "Playbook Media" }],
-      traits: { plan: "pro" },
+      traits: { surface: "app", plan: "pro" },
       iat: 1_700_000_000,
       exp: 1_700_000_900,
     });
@@ -74,6 +74,6 @@ describe("signAlbusWidgetToken", () => {
     expect(payload.name).toBeUndefined();
     expect(payload.avatarURL).toBeUndefined();
     expect(payload.companies).toBeUndefined();
-    expect(payload.traits).toBeUndefined();
+    expect(payload.traits).toEqual({ surface: "app" });
   });
 });

@@ -9,7 +9,7 @@ import {
   CardHeader,
   CardTitle,
 } from "@/client/components/ui/card";
-import { openAlbusWidget } from "@/client/lib/albusWidget"; // playbook-seam
+import { openAlbusWidget, useAlbusUnreadCount } from "@/client/lib/albusWidget"; // playbook-seam
 import { SUPPORT_EMAIL } from "@/client/lib/support";
 import { pageHead } from "@/client/lib/pageHead";
 
@@ -22,6 +22,7 @@ export const Route = createFileRoute("/_app/support")({
 });
 
 function SupportPage() {
+  const unreadCount = useAlbusUnreadCount();
   return (
     <div className="h-full overflow-auto page-pad">
       <div className="mx-auto max-w-7xl space-y-8">
@@ -52,6 +53,11 @@ function SupportPage() {
                 onClick={() => openAlbusWidget({ view: "messages" })}
               >
                 Ask AI Support
+                {unreadCount > 0 ? (
+                  <span className="ml-1.5 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-primary-foreground/20 px-1 text-[10px] font-semibold">
+                    {unreadCount}
+                  </span>
+                ) : null}
               </Button>
               <Button
                 size="sm"

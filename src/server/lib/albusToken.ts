@@ -32,9 +32,11 @@ export async function signAlbusWidgetToken(
       { id: input.organizationId, name: input.organizationName },
     ];
   }
+  const traits: Record<string, string> = { surface: "app" };
   if (input.plan) {
-    payload.traits = { plan: input.plan };
+    traits.plan = input.plan;
   }
+  payload.traits = traits;
 
   return new SignJWT(payload)
     .setProtectedHeader({ alg: "HS256", typ: "JWT" })
