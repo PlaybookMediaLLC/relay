@@ -158,6 +158,7 @@ jobs:
           [ -z "$OTEL_ENABLED" ] || printf 'OTEL_ENABLED=%s\n' "$OTEL_ENABLED" >> .env.playbook
           [ -z "$OTEL_LOGS_ENABLED" ] || printf 'OTEL_LOGS_ENABLED=%s\n' "$OTEL_LOGS_ENABLED" >> .env.playbook
           [ -z "$OTEL_SAMPLING_RATE" ] || printf 'OTEL_SAMPLING_RATE=%s\n' "$OTEL_SAMPLING_RATE" >> .env.playbook
+          [ -z "$OTEL_LOGS_SAMPLING_RATE" ] || printf 'OTEL_LOGS_SAMPLING_RATE=%s\n' "$OTEL_LOGS_SAMPLING_RATE" >> .env.playbook
           # Product updates through Loops (docs/maintainers/playbook-deployment.md).
           # The key has its own secret for the same reason.
           [ -z "$LOOPS_API_KEY" ] || printf 'LOOPS_API_KEY=%s\n' "$LOOPS_API_KEY" >> .env.playbook
@@ -168,6 +169,7 @@ jobs:
           OTEL_ENABLED: ${{ vars.RELAY_OTEL_ENABLED }}
           OTEL_LOGS_ENABLED: ${{ vars.RELAY_OTEL_LOGS_ENABLED }}
           OTEL_SAMPLING_RATE: ${{ vars.RELAY_OTEL_SAMPLING_RATE }}
+          OTEL_LOGS_SAMPLING_RATE: ${{ vars.RELAY_OTEL_LOGS_SAMPLING_RATE }}
           LOOPS_API_KEY: ${{ secrets.RELAY_LOOPS_API_KEY }}
           LOOPS_PRODUCT_UPDATES_LIST_ID: ${{ vars.RELAY_LOOPS_PRODUCT_UPDATES_LIST_ID }}
 

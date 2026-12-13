@@ -42,14 +42,22 @@ export const relayDataEnv = {
 };
 
 const flag = z.enum(["", "true", "false"]);
+const optionalRate = z
+  .string()
+  .transform((value) => (value ? Number(value) : undefined))
+  .pipe(z.number().min(0).max(1).optional());
+
 const otelSchema = z.object({
   OTEL_ENABLED: flag,
-  // Traces and logs. Empty keeps 1%. Cloudflare samples per request.
+  // Traces sampling rate (0..1). Empty keeps 1%. Cloudflare samples per request.
   OTEL_SAMPLING_RATE: z
     .string()
     .transform((value) => (value ? Number(value) : 0.01))
     .pipe(z.number().min(0).max(1)),
   OTEL_LOGS_ENABLED: flag,
+  // Independent logs sampling rate (0..1). When omitted, falls back to
+  // OTEL_SAMPLING_RATE; set to 1 so Worker error logs are not head-dropped.
+  OTEL_LOGS_SAMPLING_RATE: optionalRate,
 });
 
 // Axiom APM (docs/maintainers/runbooks/axiom-apm.md). Cloudflare exports over
@@ -62,11 +70,14 @@ export const relayObservability = <T extends object>(base: T) =>
       OTEL_ENABLED: yield* optionalVar("OTEL_ENABLED"),
       OTEL_SAMPLING_RATE: yield* optionalVar("OTEL_SAMPLING_RATE"),
       OTEL_LOGS_ENABLED: yield* optionalVar("OTEL_LOGS_ENABLED"),
+      OTEL_LOGS_SAMPLING_RATE: yield* optionalVar("OTEL_LOGS_SAMPLING_RATE"),
     });
     if (!parsed.success) {
       return yield* Effect.die(new Error(z.prettifyError(parsed.error)));
     }
     const otel = parsed.data;
+    const logsSamplingRate =
+      otel.OTEL_LOGS_SAMPLING_RATE ?? otel.OTEL_SAMPLING_RATE;
     return {
       ...base,
       ...(otel.OTEL_ENABLED === "true" && {
@@ -78,12 +89,12 @@ export const relayObservability = <T extends object>(base: T) =>
       }),
       // Logs carry console messages, which can quote customer content (see
       // withoutMessage in src/server/lib/posthog.ts), so they have their own
-      // switch. The rate also samples the logs that Cloudflare keeps.
+      // switch and optional sampling rate so error logs aren't dropped at 1%.
       ...(otel.OTEL_LOGS_ENABLED === "true" && {
         logs: {
           enabled: true,
           invocationLogs: true,
-          headSamplingRate: otel.OTEL_SAMPLING_RATE,
+          headSamplingRate: logsSamplingRate,
           destinations: ["axiom-logs"],
         },
       }),

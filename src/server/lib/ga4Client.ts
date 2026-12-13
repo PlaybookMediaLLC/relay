@@ -10,6 +10,7 @@ import {
   Ga4TokenError,
 } from "@/server/lib/ga4Errors";
 import { GA4_OAUTH_PROVIDER_ID } from "@/shared/ga4";
+import { withSpan } from "@/server/lib/tracing";
 
 const GA4_ADMIN_API_BASE = "https://analyticsadmin.googleapis.com/v1beta";
 const GA4_ADMIN_ALPHA_API_BASE =
@@ -159,6 +160,19 @@ async function getGa4AccessToken(opts: {
   }
 }
 
+function classifyGa4AdminOperation(url: string): string {
+  if (url.includes("/userinfo")) return "userinfo";
+  if (url.includes("/accountSummaries")) return "accountSummaries";
+  if (url.includes("/enhancedMeasurementSettings")) {
+    return "enhancedMeasurementSettings";
+  }
+  if (url.includes("/dataStreams")) return "dataStreams";
+  if (url.includes("/keyEvents")) return "keyEvents";
+  if (url.includes("/customDimensions")) return "customDimensions";
+  if (url.includes("/customMetrics")) return "customMetrics";
+  return "property";
+}
+
 function adminMessageForStatus(status: number): string {
   if (status === 401) return "Google Analytics connection expired.";
   if (status === 403) {
@@ -207,26 +221,33 @@ export function createGa4AdminClient(opts: {
   const access = memoizedGa4Access(opts);
 
   async function request(url: string): Promise<unknown> {
-    const { fetch: send, headers } = await access();
-    let response: Response;
-    try {
-      response = await send(url, {
-        headers,
-        signal: AbortSignal.timeout(GA4_TIMEOUT_MS),
-      });
-    } catch {
-      throw new Ga4AdminApiError(
-        0,
-        "Google Analytics Admin API is temporarily unavailable.",
-      );
-    }
-    if (!response.ok) {
-      throw new Ga4AdminApiError(
-        response.status,
-        adminMessageForStatus(response.status),
-      );
-    }
-    return response.json();
+    return withSpan(
+      "ga4.admin_api",
+      { "ga4.operation": classifyGa4AdminOperation(url) },
+      async (span) => {
+        const { fetch: send, headers } = await access();
+        let response: Response;
+        try {
+          response = await send(url, {
+            headers,
+            signal: AbortSignal.timeout(GA4_TIMEOUT_MS),
+          });
+        } catch {
+          throw new Ga4AdminApiError(
+            0,
+            "Google Analytics Admin API is temporarily unavailable.",
+          );
+        }
+        span?.setAttribute("http.response.status_code", response.status);
+        if (!response.ok) {
+          throw new Ga4AdminApiError(
+            response.status,
+            adminMessageForStatus(response.status),
+          );
+        }
+        return response.json();
+      },
+    );
   }
 
   function propertyUrl(base: string, propertyId: string, child: string): URL {
@@ -490,45 +511,68 @@ export function createGa4DataClient(opts: {
     async runReport(
       request: Ga4RunReportRequest,
     ): Promise<Ga4RunReportResponse> {
-      const { fetch: send, headers } = await access();
-      for (let attempt = 0; ; attempt += 1) {
-        let response: Response;
-        try {
-          response = await send(
-            `${GA4_DATA_API_BASE}/${propertyId}:runReport`,
-            {
-              method: "POST",
-              headers: {
-                ...headers,
-                "Content-Type": "application/json",
-              },
-              body: JSON.stringify(request),
-              signal: AbortSignal.timeout(GA4_TIMEOUT_MS),
-            },
-          );
-        } catch {
-          throw new Ga4DataApiError(
-            0,
-            "Google Analytics reporting is temporarily unavailable.",
-          );
-        }
-        if (response.ok) {
-          try {
-            return runReportResponseSchema.parse(await response.json());
-          } catch {
-            throw new Ga4MalformedResponseError();
-          }
-        }
+      return withSpan(
+        "ga4.run_report",
+        {
+          "ga4.dimensions_count": request.dimensions.length,
+          "ga4.metrics_count": request.metrics.length,
+        },
+        async (span) => {
+          const { fetch: send, headers } = await access();
+          for (let attempt = 0; ; attempt += 1) {
+            span?.setAttribute("ga4.retries", attempt);
+            let response: Response;
+            try {
+              response = await send(
+                `${GA4_DATA_API_BASE}/${propertyId}:runReport`,
+                {
+                  method: "POST",
+                  headers: {
+                    ...headers,
+                    "Content-Type": "application/json",
+                  },
+                  body: JSON.stringify(request),
+                  signal: AbortSignal.timeout(GA4_TIMEOUT_MS),
+                },
+              );
+            } catch {
+              throw new Ga4DataApiError(
+                0,
+                "Google Analytics reporting is temporarily unavailable.",
+              );
+            }
+            span?.setAttribute("http.response.status_code", response.status);
+            if (response.ok) {
+              try {
+                const parsed = runReportResponseSchema.parse(
+                  await response.json(),
+                );
+                span?.setAttribute("ga4.row_count", parsed.rows?.length ?? 0);
+                const hrRem = parsed.propertyQuota?.tokensPerHour?.remaining;
+                const dayRem = parsed.propertyQuota?.tokensPerDay?.remaining;
+                if (hrRem !== undefined) {
+                  span?.setAttribute("ga4.quota_hour_remaining", hrRem);
+                }
+                if (dayRem !== undefined) {
+                  span?.setAttribute("ga4.quota_day_remaining", dayRem);
+                }
+                return parsed;
+              } catch {
+                throw new Ga4MalformedResponseError();
+              }
+            }
 
-        const error = await readDataApiError(response);
-        if (error.status !== 429 || attempt === MAX_RATE_LIMIT_RETRIES) {
-          throw error;
-        }
-        // 1–2 s, then 2–4 s. The jitter spreads out the retries of reports
-        // that were refused together.
-        const delayMs = 1000 * 2 ** attempt * (1 + Math.random());
-        await new Promise((resolve) => setTimeout(resolve, delayMs));
-      }
+            const error = await readDataApiError(response);
+            if (error.status !== 429 || attempt === MAX_RATE_LIMIT_RETRIES) {
+              throw error;
+            }
+            // 1–2 s, then 2–4 s. The jitter spreads out the retries of reports
+            // that were refused together.
+            const delayMs = 1000 * 2 ** attempt * (1 + Math.random());
+            await new Promise((resolve) => setTimeout(resolve, delayMs));
+          }
+        },
+      );
     },
   };
 }
