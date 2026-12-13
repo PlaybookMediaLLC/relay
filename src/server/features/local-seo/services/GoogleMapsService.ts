@@ -2,6 +2,7 @@ import { z } from "zod";
 import { AppError } from "@/server/lib/errors";
 import { readJsonResponseWithSchema } from "@/server/lib/jsonParse";
 import { getOptionalEnvValue } from "@/server/lib/runtime-env";
+import { withSpan } from "@/server/lib/tracing";
 import type { GoogleMapsViewport } from "@/types/schemas/google-maps";
 
 const sessionSchema = z.object({
@@ -17,23 +18,36 @@ const SESSION_REFRESH_MARGIN_MS = 60_000;
 let cachedSession: MapSession | null = null;
 
 async function googleRequest(path: string, init: RequestInit = {}) {
-  const apiKey = (await getOptionalEnvValue("GOOGLE_MAPS_API_KEY"))?.trim();
-  if (!apiKey)
-    throw new AppError(
-      "UPSTREAM_UNAVAILABLE",
-      "Google Maps is not configured.",
-    );
-  const url = new URL(path, "https://tile.googleapis.com");
-  // playbook-seam: the key goes in a header, because traces record URLs.
-  const headers = new Headers(init.headers);
-  headers.set("X-Goog-Api-Key", apiKey);
-  // Never forward browser credentials or Google's error bodies/URLs to clients.
-  return fetch(url, {
-    ...init,
-    headers,
-    redirect: "manual",
-    signal: AbortSignal.timeout(10_000),
-  });
+  const cleanPath = path.split("?")[0] ?? path;
+  return withSpan(
+    "provider.google_maps",
+    {
+      "relay.provider": "google_maps",
+      "http.request.method": (init.method ?? "GET").toUpperCase(),
+      "url.path": cleanPath,
+    },
+    async (span) => {
+      const apiKey = (await getOptionalEnvValue("GOOGLE_MAPS_API_KEY"))?.trim();
+      if (!apiKey)
+        throw new AppError(
+          "UPSTREAM_UNAVAILABLE",
+          "Google Maps is not configured.",
+        );
+      const url = new URL(path, "https://tile.googleapis.com");
+      // playbook-seam: the key goes in a header, because traces record URLs.
+      const headers = new Headers(init.headers);
+      headers.set("X-Goog-Api-Key", apiKey);
+      // Never forward browser credentials or Google's error bodies/URLs to clients.
+      const response = await fetch(url, {
+        ...init,
+        headers,
+        redirect: "manual",
+        signal: AbortSignal.timeout(10_000),
+      });
+      span?.setAttribute("http.response.status_code", response.status);
+      return response;
+    },
+  );
 }
 
 async function googleJson<T>(

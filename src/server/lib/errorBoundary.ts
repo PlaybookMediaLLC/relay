@@ -6,6 +6,7 @@ import {
 import { asAppError, toClientError } from "@/server/lib/errors";
 import { logError, logInfo, logWarn } from "@/server/lib/logger";
 import { captureServerError } from "@/server/lib/posthog";
+import { runWithRequestContext } from "@/server/lib/requestContext";
 import { getRequestCorrelationId, withSpan } from "@/server/lib/tracing";
 
 function statusForAppErrorCode(code: ErrorCode | undefined): number {
@@ -63,6 +64,8 @@ function captureAsync(promise: Promise<unknown>): void {
  * Wraps an API route handler so unhandled errors emit structured JSON logs,
  * reach PostHog error tracking, and return a safe JSON error response.
  */
+const SLOW_API_THRESHOLD_MS = 1_000;
+
 export async function withApiErrorBoundary(
   request: Request,
   handler: () => Promise<Response>,
@@ -70,62 +73,88 @@ export async function withApiErrorBoundary(
   const startMs = Date.now();
   const url = new URL(request.url);
   const requestId = getRequestCorrelationId(request);
-  return withSpan(
-    "api.route",
+  const cfRay = request.headers.get("cf-ray") ?? undefined;
+  return runWithRequestContext(
     {
-      "http.request.method": request.method,
-      "url.path": url.pathname,
-      "cloudflare.ray_id": request.headers.get("cf-ray") ?? undefined,
+      requestId,
+      cfRay,
+      route: url.pathname,
+      method: request.method,
+      surface: "api",
     },
-    async (span) => {
-      try {
-        const response = await handler();
-        const durationMs = Date.now() - startMs;
-        span?.setAttribute("http.response.status_code", response.status);
-        span?.setAttribute("relay.duration_ms", durationMs);
-        if (url.pathname !== "/api/health") {
-          const logFn = response.status >= 500 ? logWarn : logInfo;
-          logFn("api.route.completed", {
-            requestId,
-            route: url.pathname,
-            method: request.method,
-            status: response.status,
-            durationMs,
-          });
-        }
-        return response;
-      } catch (error) {
-        const appError = asAppError(error);
-        const code = appError?.code ?? "INTERNAL_ERROR";
-        const status = statusForAppErrorCode(code);
-        span?.setAttribute("http.response.status_code", status);
-        span?.setAttribute("error.type", code);
-        if (shouldCaptureAppErrorCode(appError?.code)) {
-          logError("api.route.error", error, {
-            requestId,
-            route: url.pathname,
-            method: request.method,
-            status,
-            durationMs: Date.now() - startMs,
-          });
-          captureAsync(
-            captureServerError(error, {
-              source: "api_route",
-              errorCode: code,
-              method: request.method,
-              path: url.pathname,
-            }),
-          );
-        }
-        const clientErr = toClientError(
-          error instanceof Error ? error : new Error("INTERNAL_ERROR"),
-        );
-        return Response.json(
-          { error: code, message: clientErr.message },
-          { status, headers: { "Cache-Control": "no-store" } },
-        );
-      }
-    },
+    () =>
+      withSpan(
+        "api.route",
+        {
+          "http.request.method": request.method,
+          "url.path": url.pathname,
+          "cloudflare.ray_id": cfRay,
+        },
+        async (span) => {
+          try {
+            const response = await handler();
+            const durationMs = Date.now() - startMs;
+            const slowRequest = durationMs >= SLOW_API_THRESHOLD_MS;
+            span?.setAttribute("http.response.status_code", response.status);
+            span?.setAttribute("relay.duration_ms", durationMs);
+            if (slowRequest) span?.setAttribute("relay.slow_request", true);
+            if (url.pathname !== "/api/health" || response.status >= 400) {
+              const logFn =
+                response.status >= 500 || slowRequest ? logWarn : logInfo;
+              logFn("api.route.completed", {
+                requestId,
+                route: url.pathname,
+                method: request.method,
+                status: response.status,
+                durationMs,
+                slowRequest,
+              });
+            }
+            return response;
+          } catch (error) {
+            const appError = asAppError(error);
+            const code = appError?.code ?? "INTERNAL_ERROR";
+            const status = statusForAppErrorCode(code);
+            const durationMs = Date.now() - startMs;
+            span?.setAttribute("http.response.status_code", status);
+            span?.setAttribute("error.type", code);
+            span?.setAttribute("relay.duration_ms", durationMs);
+            if (shouldCaptureAppErrorCode(appError?.code)) {
+              logError("api.route.error", error, {
+                requestId,
+                route: url.pathname,
+                method: request.method,
+                status,
+                durationMs,
+              });
+              captureAsync(
+                captureServerError(error, {
+                  source: "api_route",
+                  errorCode: code,
+                  method: request.method,
+                  path: url.pathname,
+                }),
+              );
+            } else {
+              logWarn("api.route.client_error", {
+                requestId,
+                route: url.pathname,
+                method: request.method,
+                status,
+                errorCode: code,
+                durationMs,
+              });
+            }
+            const clientErr = toClientError(
+              error instanceof Error ? error : new Error("INTERNAL_ERROR"),
+            );
+            return Response.json(
+              { error: code, message: clientErr.message },
+              { status, headers: { "Cache-Control": "no-store" } },
+            );
+          }
+        },
+      ),
   );
 }
 

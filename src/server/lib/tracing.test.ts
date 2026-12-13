@@ -1,5 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { AppError } from "@/server/lib/errors";
+import { classifyError } from "@/server/lib/logger";
+import {
+  enrichRequestContext,
+  runWithRequestContext,
+} from "@/server/lib/requestContext";
 import {
   getRequestCorrelationId,
   preloadTracing,
@@ -97,5 +102,47 @@ describe("tracing helper", () => {
         new Request("https://relay.playbookmedia.io/api/health"),
       ),
     ).toBeUndefined();
+  });
+
+  it("propagates ambient request context and rich error classification onto spans", async () => {
+    await preloadTracing();
+    const err = new AppError("UPSTREAM_UNAVAILABLE", "provider 503");
+
+    await expect(
+      runWithRequestContext(
+        { requestId: "req-99", cfRay: "ray-99", surface: "api" },
+        async () => {
+          enrichRequestContext({
+            organizationId: "org-1",
+            projectId: "proj-2",
+          });
+          return withSpan("provider.dataforseo", {}, async () => {
+            throw err;
+          });
+        },
+      ),
+    ).rejects.toBe(err);
+
+    expect(spanCalls[0]?.setAttribute).toHaveBeenCalledWith(
+      "relay.organization_id",
+      "org-1",
+    );
+    expect(spanCalls[0]?.setAttribute).toHaveBeenCalledWith(
+      "relay.project_id",
+      "proj-2",
+    );
+    expect(spanCalls[0]?.setAttribute).toHaveBeenCalledWith(
+      "error.category",
+      "upstream",
+    );
+    expect(spanCalls[0]?.setAttribute).toHaveBeenCalledWith(
+      "error.retryable",
+      true,
+    );
+
+    const classified = classifyError(err);
+    expect(classified.errorCategory).toBe("upstream");
+    expect(classified.retryable).toBe(true);
+    expect(classified.errorCode).toBe("UPSTREAM_UNAVAILABLE");
   });
 });

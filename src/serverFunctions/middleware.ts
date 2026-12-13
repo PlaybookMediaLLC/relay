@@ -1,6 +1,7 @@
 import { createMiddleware } from "@tanstack/react-start";
 import { z } from "zod";
 import { AppError } from "@/server/lib/errors";
+import { enrichRequestContext } from "@/server/lib/requestContext";
 import { errorHandlingMiddleware } from "@/middleware/errorHandling";
 import type { EnsuredUserContext } from "@/middleware/ensure-user/types";
 import { ensureUserMiddleware } from "@/middleware/ensureUser";
@@ -55,6 +56,11 @@ export const globalServerFunctionMiddleware = [
 export const requireAuthenticatedContext = [
   createMiddleware({ type: "function" }).server(async ({ next, context }) => {
     const authenticatedContext = getAuthenticatedContext(context);
+    enrichRequestContext({
+      organizationId: authenticatedContext.organizationId,
+      userId: authenticatedContext.userId,
+      projectId: authenticatedContext.project?.id,
+    });
 
     return next({
       context: authenticatedContext,
@@ -72,6 +78,12 @@ export const requireProjectContext = [
         "Project context missing from authenticated server function",
       );
     }
+
+    enrichRequestContext({
+      organizationId: authenticatedContext.organizationId,
+      userId: authenticatedContext.userId,
+      projectId: authenticatedContext.project.id,
+    });
 
     return next({
       context: {

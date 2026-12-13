@@ -1,4 +1,5 @@
 import { createHmac, randomUUID } from "node:crypto";
+import { SpanKind, SpanStatusCode, trace } from "@opentelemetry/api";
 import { AbortTaskRunError } from "@trigger.dev/sdk";
 import { z } from "zod";
 import { injectTraceHeaders } from "./otel";
@@ -111,18 +112,57 @@ export async function callWorker(
   const signature = createHmac("sha256", secret)
     .update(`${timestamp}.${raw}`)
     .digest("hex");
-  const headers = injectTraceHeaders({
-    "content-type": "application/json",
-    "x-relay-timestamp": timestamp,
-    "x-relay-signature": signature,
-    "x-request-id": randomUUID(),
-  });
-  return fetch(`${baseUrl}${path}`, {
-    method: "POST",
-    headers,
-    body: raw,
-    signal: AbortSignal.timeout(timeoutMs),
-  });
+  const requestId = randomUUID();
+  const startedAt = Date.now();
+  return trace.getTracer("relay-trigger").startActiveSpan(
+    `relay.worker.callback ${path}`,
+    {
+      kind: SpanKind.CLIENT,
+      attributes: {
+        "http.request.method": "POST",
+        "url.path": path,
+        "http.request_id": requestId,
+      },
+    },
+    async (span) => {
+      try {
+        const headers = injectTraceHeaders({
+          "content-type": "application/json",
+          "x-relay-timestamp": timestamp,
+          "x-relay-signature": signature,
+          "x-request-id": requestId,
+        });
+        const response = await fetch(`${baseUrl}${path}`, {
+          method: "POST",
+          headers,
+          body: raw,
+          signal: AbortSignal.timeout(timeoutMs),
+        });
+        span.setAttribute("http.response.status_code", response.status);
+        span.setAttribute("relay.duration_ms", Date.now() - startedAt);
+        if (!response.ok) {
+          span.setStatus({
+            code: SpanStatusCode.ERROR,
+            message: `HTTP ${response.status}`,
+          });
+        }
+        return response;
+      } catch (error) {
+        span.setAttribute("relay.duration_ms", Date.now() - startedAt);
+        span.setAttribute(
+          "error.type",
+          error instanceof Error ? error.name : typeof error,
+        );
+        span.setStatus({
+          code: SpanStatusCode.ERROR,
+          message: error instanceof Error ? error.name : "worker_call_failed",
+        });
+        throw error;
+      } finally {
+        span.end();
+      }
+    },
+  );
 }
 
 export function workerTimeoutMs(maxDurationSeconds: number): number {
