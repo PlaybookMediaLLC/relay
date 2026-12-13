@@ -26,10 +26,6 @@ function getQuills(): QuillsFn | undefined {
   return window.Quills;
 }
 
-export function isAlbusWidgetAvailable(): boolean {
-  return typeof getQuills() === "function";
-}
-
 export function openAlbusWidget(options?: QuillsOpenOptions): boolean {
   const quills = getQuills();
   if (!quills) return false;

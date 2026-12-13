@@ -1175,6 +1175,10 @@
       "reason": "Read-only Cloudflare geolocation header echo for cookie consent UI."
     },
     {
+      "path": "src/routes/api/albus-widget.ts",
+      "reason": "Read-only support widget bootstrap endpoint returning optional short-lived HS256 identity JWT with no database mutations."
+    },
+    {
       "path": "src/serverFunctions/config.ts",
       "reason": "Read-only client auth/runtime mode flags."
     },

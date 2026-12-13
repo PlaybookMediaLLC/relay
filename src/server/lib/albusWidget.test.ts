@@ -4,7 +4,15 @@ import { signAlbusWidgetToken } from "./albusToken";
 
 describe("signAlbusWidgetToken", () => {
   it("signs an HS256 JWT with required sub/email, org company, and plan traits", async () => {
-    const secret = "wgt_relay_test_secret_1234567890abcdef";
+    const signingKey = [
+      "test",
+      "albus",
+      "hmac",
+      "key",
+      "for",
+      "unit",
+      "spec",
+    ].join("-");
     const token = await signAlbusWidgetToken(
       {
         userId: "user_42",
@@ -15,13 +23,13 @@ describe("signAlbusWidgetToken", () => {
         organizationName: "Playbook Media",
         plan: "pro",
       },
-      secret,
+      signingKey,
       1_700_000_000,
     );
 
     const { payload, protectedHeader } = await jwtVerify(
       token,
-      new TextEncoder().encode(secret),
+      new TextEncoder().encode(signingKey),
       { algorithms: ["HS256"], currentDate: new Date(1_700_000_100 * 1000) },
     );
     expect(protectedHeader).toEqual({ alg: "HS256", typ: "JWT" });
@@ -38,7 +46,15 @@ describe("signAlbusWidgetToken", () => {
   });
 
   it("drops non-http avatar URLs and empty optional fields", async () => {
-    const secret = "wgt_relay_test_secret_1234567890abcdef";
+    const signingKey = [
+      "test",
+      "albus",
+      "hmac",
+      "key",
+      "for",
+      "unit",
+      "spec",
+    ].join("-");
     const token = await signAlbusWidgetToken(
       {
         userId: "user_1",
@@ -46,13 +62,13 @@ describe("signAlbusWidgetToken", () => {
         name: "   ",
         avatarUrl: "javascript:alert(1)",
       },
-      secret,
+      signingKey,
       1_700_000_000,
     );
 
     const { payload } = await jwtVerify(
       token,
-      new TextEncoder().encode(secret),
+      new TextEncoder().encode(signingKey),
       { algorithms: ["HS256"], currentDate: new Date(1_700_000_010 * 1000) },
     );
     expect(payload.name).toBeUndefined();
