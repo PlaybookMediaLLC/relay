@@ -14,6 +14,7 @@ export const Route = createFileRoute("/api/csp-report")({
               request,
               env.CSP_REPORT_RATE_LIMIT,
               env.POSTHOG_HOST,
+              env.ALBUS_INSTANCE_URL,
             )
           : new Response("Not found", { status: 404 }),
     },

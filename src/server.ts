@@ -25,6 +25,8 @@ import { maybeSendSelfHostHeartbeat } from "@/server/lib/self-host-telemetry";
 import { EVERY_APP_TRANSFER_PATH } from "@/server/features/every-app-transfer/protocol";
 import { hasOperatorSecret } from "@/server/standalone/operator-auth";
 import { parseRuntimeEnv } from "@/server/lib/runtime-env"; // playbook-seam
+import { withSpan } from "@/server/lib/tracing"; // playbook-seam
+import { runScheduledTasks } from "@/server/scheduled"; // playbook-seam
 import { installGrowthFixtures } from "@/server/e2e/growthFixtures"; // playbook-seam
 installGrowthFixtures(); // playbook-seam: growth E2E provider fake, inert outside E2E builds
 
@@ -72,6 +74,7 @@ async function appFetch(request: Request): Promise<Response> {
           nonce: cspNonce,
           host: new URL(request.url).host,
           posthogHost: workerEnv.POSTHOG_HOST,
+          albusInstanceUrl: workerEnv.ALBUS_INSTANCE_URL,
         }),
       );
     }
@@ -241,35 +244,58 @@ async function handleAppRequest(
   }
 
   if (pathname === "/api/ai-visibility/download") {
-    return import("@/server/features/ai-visibility/services/aiVisibilityExport").then(
-      ({ handleAiVisibilityDownload }) =>
-        handleAiVisibilityDownload(publicRequest),
+    const [{ withApiErrorBoundary }, { handleAiVisibilityDownload }] =
+      await Promise.all([
+        import("@/server/lib/errorBoundary"),
+        import("@/server/features/ai-visibility/services/aiVisibilityExport"),
+      ]);
+    return withApiErrorBoundary(publicRequest, () =>
+      handleAiVisibilityDownload(publicRequest),
     );
   }
 
   if (pathname.startsWith("/agents/")) {
-    return routeChatAgents(publicRequest, env);
+    return withSpan(
+      "worker.agents",
+      { "http.request.method": publicRequest.method, "url.path": "/agents/*" },
+      () => routeChatAgents(publicRequest, env),
+    );
   }
 
   if (isHostedAuthMode(authMode) && pathname === AUTUMN_WEBHOOK_PATH) {
-    const { handleAutumnWebhookRequest } =
-      await import("@/server/billing/autumn-webhook");
-    return handleAutumnWebhookRequest(publicRequest);
+    const [{ withApiErrorBoundary }, { handleAutumnWebhookRequest }] =
+      await Promise.all([
+        import("@/server/lib/errorBoundary"),
+        import("@/server/billing/autumn-webhook"),
+      ]);
+    return withApiErrorBoundary(publicRequest, () =>
+      handleAutumnWebhookRequest(publicRequest),
+    );
   }
 
   if (isHostedAuthMode(authMode) && pathname === LOOPS_WEBHOOK_PATH) {
-    const { handleLoopsWebhookRequest } =
-      await import("@/server/email/loops-webhook");
-    return handleLoopsWebhookRequest(publicRequest);
+    const [{ withApiErrorBoundary }, { handleLoopsWebhookRequest }] =
+      await Promise.all([
+        import("@/server/lib/errorBoundary"),
+        import("@/server/email/loops-webhook"),
+      ]);
+    return withApiErrorBoundary(publicRequest, () =>
+      handleLoopsWebhookRequest(publicRequest),
+    );
   }
 
   if (
     isHostedAuthMode(authMode) &&
     pathname.startsWith(STRIPE_PROJECTS_PATH_PREFIX)
   ) {
-    const { handleStripeProjectsRequest } =
-      await import("@/server/stripe-projects/handler");
-    return handleStripeProjectsRequest(publicRequest);
+    const [{ withApiErrorBoundary }, { handleStripeProjectsRequest }] =
+      await Promise.all([
+        import("@/server/lib/errorBoundary"),
+        import("@/server/stripe-projects/handler"),
+      ]);
+    return withApiErrorBoundary(publicRequest, () =>
+      handleStripeProjectsRequest(publicRequest),
+    );
   }
 
   if (usesBetterAuth(authMode)) {
@@ -304,9 +330,6 @@ export { WeeklyReportWorkflow } from "./server/workflows/WeeklyReportWorkflow";
 // Durable Object class for the Sam in-app agent (Agents SDK).
 export { SamChatAgent } from "./server/features/sam/SamChatAgent";
 
-// Daily OAuth KV garbage collection; must match a trigger in wrangler.jsonc.
-const MCP_OAUTH_PURGE_CRON = "17 3 * * *";
-
 export default {
   fetch,
   async scheduled(
@@ -314,123 +337,13 @@ export default {
     env: Env,
     _ctx: ExecutionContext,
   ) {
-    // A legacy Docker import owns the database until it finishes.
-    if (hasOperatorSecret()) {
-      const { isLegacyImportActive } =
-        await import("@/server/standalone/import");
-      if (await isLegacyImportActive()) return;
-    }
-    // So does a move from a self-hosted install: a tracker that arrived
-    // before its keywords would run half a check.
-    if (getAuthMode(env.AUTH_MODE) === "everyapp") {
-      const { EveryAppTransferReceiver } =
-        await import("@/server/features/every-app-transfer/EveryAppTransferReceiver");
-      if (await EveryAppTransferReceiver.isTransferRunning()) return;
-    }
-    if (controller.cron === MCP_OAUTH_PURGE_CRON) {
-      const authMode = getAuthMode(env.AUTH_MODE);
-      // Only the modes with their own accounts run the OAuth provider (and
-      // have OAUTH_KV bound).
-      if (usesBetterAuth(authMode)) {
-        const result = await openSeoOAuthProvider.purgeExpiredData(
-          env as OpenSeoOAuthEnv,
-        );
-        console.log("[mcp-oauth] purged expired OAuth data", result);
-      }
-      if (isHostedAuthMode(authMode)) {
-        // Daily referral-sale sweep: catches paid Autumn invoices the
-        // billing.updated webhook path misses (renewals, one-time top-ups).
-        try {
-          const { sweepDubReferredOrganizations } =
-            await import("@/server/referrals/dub");
-          await sweepDubReferredOrganizations();
-        } catch (err) {
-          console.error("[cron] Dub referral sale sweep failed:", err);
-        }
-
-        // Daily cleanup of Google grants no project uses any more, as the
-        // hosted privacy policy promises.
-        try {
-          const { purgeUnusedGoogleData } =
-            await import("@/server/features/google/googleDataRetention");
-          const purged = await withPgClient(() => purgeUnusedGoogleData());
-          console.log("[retention] purged unused Google data", purged);
-        } catch (err) {
-          console.error("[cron] Google data cleanup failed:", err);
-        }
-
-        // playbook-seam: AI visibility retention runs once daily instead of 288x/day on the 5-min cron
-        try {
-          const { pruneAiVisibility } =
-            await import("@/server/features/ai-visibility/services/aiVisibilityRetention");
-          await withPgClient(() => pruneAiVisibility());
-        } catch (err) {
-          console.error("[cron] AI visibility retention sweep failed:", err);
-        }
-
-        // Self-serve account deletions whose 14-day wait is over.
-        try {
-          const { AccountDeletionService } =
-            await import("@/server/account-deletion/AccountDeletionService");
-          const result = await withPgClient(() =>
-            AccountDeletionService.runDueDeletions(),
-          );
-          console.log("[account-deletion] daily run", result);
-        } catch (err) {
-          console.error("[cron] Account deletion run failed:", err);
-        }
-      }
-      return;
-    }
-
-    // Watchdog first: reconcile audits stuck in "running" whose workflow died
-    // without reaching mark-failed (OOM/CPU kills, expired instances). Runs
-    // before the rank loop so a slow tick can't delay or starve it. Its
-    // failure is held until after the rank checks so it can't suppress them,
-    // then rethrown so the invocation still reports as failed.
-    let watchdogError: unknown;
-    try {
-      const { reconcileStaleAudits } =
-        await import("@/server/features/audit/services/auditReconciler");
-      await withPgClient(() => reconcileStaleAudits());
-    } catch (err) {
-      watchdogError = err;
-      console.error("[cron] Stale-audit reconcile failed:", err);
-    }
-    // Scope a per-request Postgres client for the cron run (no-op in D1 mode).
-    // The cron itself calls no provider: it starts Workflows, each carrying
-    // the organization that owns the tracker, which every gateway call the
-    // run makes names (gateway-attribution.ts).
-    const checks = await Promise.allSettled([
-      withPgClient(async () => {
-        const { runScheduledRankChecks } =
-          await import("@/server/features/rank-tracking/services/scheduledRankChecks");
-        await runScheduledRankChecks(env);
-      }),
-      withPgClient(async () => {
-        const { runScheduledAiVisibility } =
-          await import("@/server/features/ai-visibility/services/scheduledAiVisibility");
-        await runScheduledAiVisibility();
-      }),
-      withPgClient(async () => {
-        const { runGrowthCron } =
-          await import("@/server/features/growth/cronScheduler"); // playbook-seam
-        await runGrowthCron(controller.scheduledTime);
-      }),
-      withPgClient(async () => {
-        const { sendFirstAuditEmails } =
-          await import("@/server/features/audit/services/firstAuditEmails");
-        await sendFirstAuditEmails();
-      }),
-      withPgClient(async () => {
-        const { enqueueWeeklyReportWorkflow } =
-          await import("@/server/features/weekly-report/sendWeeklyReports");
-        await enqueueWeeklyReportWorkflow(env);
-      }),
-    ]);
-    for (const result of checks)
-      if (result.status === "rejected") throw result.reason;
-    // oxlint-disable-next-line typescript/only-throw-error -- rethrows the caught value unchanged
-    if (watchdogError) throw watchdogError;
+    return withSpan(
+      "cron.scheduled",
+      { "relay.cron.schedule": controller.cron },
+      () =>
+        runScheduledTasks(controller, env, (oauthEnv) =>
+          openSeoOAuthProvider.purgeExpiredData(oauthEnv),
+        ),
+    );
   },
 };

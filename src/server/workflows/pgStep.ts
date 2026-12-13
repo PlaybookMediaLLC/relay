@@ -1,5 +1,6 @@
 import type { WorkflowStep, WorkflowStepConfig } from "cloudflare:workers";
 import { withPgClient } from "@/db";
+import { withSpan } from "@/server/lib/tracing";
 
 /**
  * `step.do` with a request-scoped Postgres client active inside the step body.
@@ -23,7 +24,9 @@ export function pgStep<T extends Rpc.Serializable<T>>(
   config: WorkflowStepConfig | undefined,
   fn: () => Promise<T>,
 ): Promise<T> {
-  return config
-    ? step.do(name, config, () => withPgClient(fn))
-    : step.do(name, () => withPgClient(fn));
+  const run = () =>
+    withSpan("workflow.step", { "workflow.step.name": name }, () =>
+      withPgClient(fn),
+    );
+  return config ? step.do(name, config, run) : step.do(name, run);
 }

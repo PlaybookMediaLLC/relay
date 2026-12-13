@@ -11,6 +11,7 @@
 // (vite-plugin-lean-worker-bundle.ts asserts this at build time).
 import { WorkerEntrypoint } from "cloudflare:workers";
 import { getAuditScratchpad } from "@/server/features/audit/AuditScratchpad";
+import { withSpan } from "@/server/lib/tracing"; // playbook-seam
 import type { LabCheckInput } from "@/server/features/performance/labChecks"; // playbook-seam
 
 export { SiteAuditWorkflow } from "./server/workflows/SiteAuditWorkflow";
@@ -29,12 +30,22 @@ export default class AuditEngine extends WorkerEntrypoint {
 
   /** Wipe an audit's crawl scratch state (storage + alarm). Idempotent. */
   async destroyScratchpad(auditId: string): Promise<void> {
-    await getAuditScratchpad(auditId).destroy();
+    await withSpan(
+      "audit_engine.destroy_scratchpad",
+      { "rpc.system": "cloudflare_service_binding", "relay.audit_id": auditId },
+      () => getAuditScratchpad(auditId).destroy(),
+    );
   }
 
   async runLabChecks(input: LabCheckInput) {
     // playbook-seam: RFC-0014 lab runs
-    const lab = await import("@/server/features/performance/labChecks"); // playbook-seam
-    return lab.runLabChecks(input); // playbook-seam
+    return withSpan(
+      "audit_engine.run_lab_checks",
+      { "rpc.system": "cloudflare_service_binding" },
+      async () => {
+        const lab = await import("@/server/features/performance/labChecks"); // playbook-seam
+        return lab.runLabChecks(input); // playbook-seam
+      },
+    );
   } // playbook-seam
 }

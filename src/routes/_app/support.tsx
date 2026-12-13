@@ -1,6 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { CopyButton } from "@/client/components/CopyButton";
 import { PageHeader } from "@/client/components/PageHeader";
+import { Button } from "@/client/components/ui/button";
 import {
   Card,
   CardContent,
@@ -8,6 +9,7 @@ import {
   CardHeader,
   CardTitle,
 } from "@/client/components/ui/card";
+import { openAlbusWidget, useAlbusUnreadCount } from "@/client/lib/albusWidget"; // playbook-seam
 import { SUPPORT_EMAIL } from "@/client/lib/support";
 import { pageHead } from "@/client/lib/pageHead";
 
@@ -20,6 +22,7 @@ export const Route = createFileRoute("/_app/support")({
 });
 
 function SupportPage() {
+  const unreadCount = useAlbusUnreadCount();
   return (
     <div className="h-full overflow-auto page-pad">
       <div className="mx-auto max-w-7xl space-y-8">
@@ -34,6 +37,38 @@ function SupportPage() {
         </div>
 
         <div className="space-y-3">
+          <Card>
+            <CardHeader>
+              <CardTitle>
+                <h2>AI Support & Feedback</h2>
+              </CardTitle>
+              <CardDescription>
+                Chat with our AI support assistant, browse help articles, or
+                submit a feature request without leaving Relay.
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="flex flex-wrap gap-2">
+              <Button
+                size="sm"
+                onClick={() => openAlbusWidget({ view: "messages" })}
+              >
+                Ask AI Support
+                {unreadCount > 0 ? (
+                  <span className="ml-1.5 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-primary-foreground/20 px-1 text-[10px] font-semibold">
+                    {unreadCount}
+                  </span>
+                ) : null}
+              </Button>
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => openAlbusWidget({ view: "new-post" })}
+              >
+                Submit Feedback
+              </Button>
+            </CardContent>
+          </Card>
+
           <Card>
             <CardHeader>
               <CardTitle>

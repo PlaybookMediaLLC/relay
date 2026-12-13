@@ -46,16 +46,18 @@ export function reportOnlyCsp(options: {
   nonce: string;
   host: string;
   posthogHost: string | undefined;
+  albusInstanceUrl?: string;
 }) {
   const posthog = posthogSources(options.posthogHost).join(" ");
+  const albus = originOf(options.albusInstanceUrl) ?? "";
   return [
     "default-src 'self'",
-    `script-src 'self' 'nonce-${options.nonce}' 'report-sample' ${TURNSTILE} ${posthog}`,
-    "style-src 'self' 'unsafe-inline'",
-    "img-src 'self' data: blob: https://www.google.com https://*.gstatic.com",
-    "font-src 'self' data:",
-    `connect-src 'self' wss://${options.host} ${posthog} ${TURNSTILE}`,
-    `frame-src 'self' ${TURNSTILE}`,
+    `script-src 'self' 'nonce-${options.nonce}' 'report-sample' ${TURNSTILE} ${posthog} ${albus}`,
+    `style-src 'self' 'unsafe-inline' ${albus}`,
+    `img-src 'self' data: blob: https://www.google.com https://*.gstatic.com ${albus}`,
+    `font-src 'self' data: ${albus}`,
+    `connect-src 'self' wss://${options.host} ${posthog} ${TURNSTILE} ${albus}`,
+    `frame-src 'self' ${TURNSTILE} ${albus}`,
     "worker-src 'self' blob:",
     "form-action 'self'",
     ENFORCED_CSP,
@@ -134,10 +136,16 @@ function causedByApp(
   directive: string,
   appOrigin: string,
   posthogHost: string | undefined,
+  albusInstanceUrl?: string,
 ) {
   // Here the blocked URL is the app's own page: another site framed it.
   if (directive === "frame-ancestors") return "no";
-  const scriptOrigins = [TURNSTILE, ...posthogSources(posthogHost)];
+  const albusOrigin = originOf(albusInstanceUrl);
+  const scriptOrigins = [
+    TURNSTILE,
+    ...posthogSources(posthogHost),
+    ...(albusOrigin ? [albusOrigin] : []),
+  ];
   const blocked = originOf(report["blocked-uri"]);
   if (blocked && [appOrigin, ...scriptOrigins].includes(blocked)) return "yes";
   const source = report["source-file"];
@@ -162,6 +170,7 @@ export async function handleCspReport(
   request: Request,
   limiter: RateLimit | undefined,
   posthogHost: string | undefined,
+  albusInstanceUrl?: string,
 ): Promise<Response> {
   const length = Number(request.headers.get("content-length"));
   if (!(length > 0 && length <= MAX_REPORT_BYTES)) {
@@ -189,6 +198,7 @@ export async function handleCspReport(
           directive,
           new URL(request.url).origin,
           posthogHost,
+          albusInstanceUrl,
         ),
         directive: directive.slice(0, 100),
         blocked: withoutQuery(report["blocked-uri"]),

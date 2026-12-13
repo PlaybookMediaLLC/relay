@@ -7,6 +7,7 @@ import {
   processWeeklyReportBatch,
   WEEKLY_REPORT_BATCH_SIZE,
 } from "@/server/features/weekly-report/sendWeeklyReports";
+import { withWorkflowErrorBoundary } from "@/server/lib/errorBoundary";
 import { z } from "zod";
 import { pgStep } from "./pgStep";
 import { yieldingStep } from "./yieldingStep";
@@ -36,50 +37,60 @@ export class WeeklyReportWorkflow extends WorkflowEntrypoint<
     event: WorkflowEvent<WeeklyReportWorkflowPayload>,
     engineStep: WorkflowStep,
   ) {
-    const step = yieldingStep(engineStep);
-    const { week, activeSinceIso } = weeklyPayload.parse(event.payload);
-    let afterUserId: string | undefined;
-    let batches = 0;
-    let sent = 0;
-    let skipped = 0;
-    let failed = 0;
+    return withWorkflowErrorBoundary(
+      "WeeklyReportWorkflow",
+      event.instanceId,
+      async () => {
+        const step = yieldingStep(engineStep);
+        const { week, activeSinceIso } = weeklyPayload.parse(event.payload);
+        let afterUserId: string | undefined;
+        let batches = 0;
+        let sent = 0;
+        let skipped = 0;
+        let failed = 0;
 
-    for (let batchIndex = 0; ; batchIndex++) {
-      const result = await pgStep(step, `batch-${batchIndex}`, BATCH_STEP, () =>
-        processWeeklyReportBatch({
-          week,
-          activeSinceIso,
-          afterUserId,
-          batchSize: WEEKLY_REPORT_BATCH_SIZE,
-        }),
-      );
-      batches++;
-      sent += result.sent;
-      skipped += result.skipped;
-      failed += result.failed;
+        for (let batchIndex = 0; ; batchIndex++) {
+          const result = await pgStep(
+            step,
+            `batch-${batchIndex}`,
+            BATCH_STEP,
+            () =>
+              processWeeklyReportBatch({
+                week,
+                activeSinceIso,
+                afterUserId,
+                batchSize: WEEKLY_REPORT_BATCH_SIZE,
+              }),
+          );
+          batches++;
+          sent += result.sent;
+          skipped += result.skipped;
+          failed += result.failed;
 
-      if (batches % PROGRESS_LOG_EVERY === 0) {
+          if (batches % PROGRESS_LOG_EVERY === 0) {
+            console.log({
+              event: "weekly_report_progress",
+              weekStart: week.weekStart,
+              batches,
+              sent,
+              skipped,
+              failed,
+            });
+          }
+
+          if (!result.nextCursor) break;
+          afterUserId = result.nextCursor;
+        }
+
         console.log({
-          event: "weekly_report_progress",
+          event: "weekly_report_complete",
           weekStart: week.weekStart,
           batches,
           sent,
           skipped,
           failed,
         });
-      }
-
-      if (!result.nextCursor) break;
-      afterUserId = result.nextCursor;
-    }
-
-    console.log({
-      event: "weekly_report_complete",
-      weekStart: week.weekStart,
-      batches,
-      sent,
-      skipped,
-      failed,
-    });
+      },
+    );
   }
 }
