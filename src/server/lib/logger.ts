@@ -35,6 +35,10 @@ function emit(
   }
 }
 
+export function logInfo(event: string, meta?: StructuredLogMeta): void {
+  emit("info", event, meta);
+}
+
 export function logWarn(event: string, meta?: StructuredLogMeta): void {
   emit("warn", event, meta);
 }

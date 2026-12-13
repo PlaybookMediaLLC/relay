@@ -4,7 +4,7 @@ import {
   type ErrorCode,
 } from "@/shared/error-codes";
 import { asAppError, toClientError } from "@/server/lib/errors";
-import { logError } from "@/server/lib/logger";
+import { logError, logInfo, logWarn } from "@/server/lib/logger";
 import { captureServerError } from "@/server/lib/posthog";
 import { getRequestCorrelationId, withSpan } from "@/server/lib/tracing";
 
@@ -80,7 +80,19 @@ export async function withApiErrorBoundary(
     async (span) => {
       try {
         const response = await handler();
+        const durationMs = Date.now() - startMs;
         span?.setAttribute("http.response.status_code", response.status);
+        span?.setAttribute("relay.duration_ms", durationMs);
+        if (url.pathname !== "/api/health") {
+          const logFn = response.status >= 500 ? logWarn : logInfo;
+          logFn("api.route.completed", {
+            requestId,
+            route: url.pathname,
+            method: request.method,
+            status: response.status,
+            durationMs,
+          });
+        }
         return response;
       } catch (error) {
         const appError = asAppError(error);
