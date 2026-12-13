@@ -6,7 +6,7 @@ Shared versioned documentation for maintaining the Playbook Media Relay codebase
 
 | Purpose                                                         | Source                                                                         |
 | --------------------------------------------------------------- | ------------------------------------------------------------------------------ |
-| Platform charter, principles & strategic focus (evidence-based) | [Platform Charter](PLATFORM-CHARTER.md)                                        |
+| Platform charter: Full-Funnel Customer Acquisition OS           | [Platform Charter](PLATFORM-CHARTER.md)                                        |
 | Verified 626-complaint competitive & Reddit research dossier    | [Competitor Complaints Synopsis](research/competitor-complaints-synopsis.md)   |
 | Current product vision and founder customer                     | [Relay vision](../../vision.md)                                                |
 | Commercial thesis, pricing and buyer boundaries                 | [Company](../../company.md)                                                    |
