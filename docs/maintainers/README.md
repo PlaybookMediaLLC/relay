@@ -6,6 +6,9 @@ Shared versioned documentation for maintaining the Playbook Media Relay codebase
 
 | Purpose                                                         | Source                                                                         |
 | --------------------------------------------------------------- | ------------------------------------------------------------------------------ |
+| Platform charter: Full-Funnel Customer Acquisition OS           | [Platform Charter](PLATFORM-CHARTER.md)                                        |
+| Council of 9 stress-test & cuts applied to Platform Charter     | [Council of 9 Charter Review](research/council-9-charter-review.md)            |
+| Verified 626-complaint competitive & Reddit research dossier    | [Competitor Complaints Synopsis](research/competitor-complaints-synopsis.md)   |
 | Current product vision and founder customer                     | [Relay vision](../../vision.md)                                                |
 | Commercial thesis, pricing and buyer boundaries                 | [Company](../../company.md)                                                    |
 | Current engineering and staged investment priorities            | [Growth Execution Roadmap](GROWTH-EXECUTION-ROADMAP.md)                        |
